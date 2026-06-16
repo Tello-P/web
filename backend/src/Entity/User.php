@@ -1,0 +1,215 @@
+<?php
+
+namespace App\Entity;
+
+use ApiPlatform\Metadata\ApiResource;
+use ApiPlatform\Metadata\Get;
+use ApiPlatform\Metadata\GetCollection;
+use App\Repository\UserRepository;
+use Doctrine\ORM\Mapping as ORM;
+use Symfony\Bridge\Doctrine\Validator\Constraints\UniqueEntity;
+use Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface;
+use Symfony\Component\Security\Core\User\UserInterface;
+use Symfony\Component\Serializer\Attribute\Groups;
+use Symfony\Component\Uid\Uuid;
+use Symfony\Component\Validator\Constraints as Assert;
+
+/**
+ * Único recurso de salida pública del usuario es `username` (anonimato por ausencia:
+ * email y password nunca llevan #[Groups], y el recurso fija normalizationContext
+ * explícito para que API Platform no pueda exponer nada fuera de ese grupo).
+ */
+#[ORM\Entity(repositoryClass: UserRepository::class)]
+#[ORM\Table(name: 'app_user')]
+#[UniqueEntity('email')]
+#[UniqueEntity('username')]
+#[ApiResource(
+    operations: [
+        new Get(),
+        new GetCollection(),
+    ],
+    normalizationContext: ['groups' => ['user:read']],
+)]
+class User implements UserInterface, PasswordAuthenticatedUserInterface
+{
+    #[ORM\Id, ORM\Column(type: 'uuid', unique: true)]
+    #[ORM\GeneratedValue(strategy: 'NONE')]
+    private Uuid $id;
+
+    // Email: SOLO uso interno de auth. Nunca en un grupo de salida.
+    #[ORM\Column(length: 180, unique: true)]
+    #[Assert\NotBlank]
+    #[Assert\Email]
+    private string $email = '';
+
+    // Username: alias público para el anonimato.
+    #[ORM\Column(length: 50, unique: true)]
+    #[Groups(['user:read'])]
+    #[Assert\NotBlank]
+    private string $username;
+
+    #[ORM\Column]
+    private string $password = '';
+
+    /** @var list<string> */
+    #[ORM\Column(type: 'json')]
+    private array $roles = ['ROLE_USER'];
+
+    #[ORM\Column]
+    private bool $isVerified = false;
+
+    #[ORM\Column]
+    private bool $isBanned = false;
+
+    // Token de verificación de email de un solo uso (I1.2). Se limpia tras el
+    // primer uso correcto o al expirar; null significa "no hay verificación pendiente".
+    #[ORM\Column(name: 'verification_token', length: 64, unique: true, nullable: true)]
+    private ?string $verificationToken = null;
+
+    #[ORM\Column(name: 'verification_token_expires_at', nullable: true)]
+    private ?\DateTimeImmutable $verificationTokenExpiresAt = null;
+
+    public function __construct()
+    {
+        $this->id = Uuid::v7();
+    }
+
+    public function getId(): Uuid
+    {
+        return $this->id;
+    }
+
+    public function getEmail(): string
+    {
+        return $this->email;
+    }
+
+    public function setEmail(string $email): static
+    {
+        $this->email = $email;
+
+        return $this;
+    }
+
+    public function getUsername(): string
+    {
+        return $this->username;
+    }
+
+    public function setUsername(string $username): static
+    {
+        $this->username = $username;
+
+        return $this;
+    }
+
+    public function getUserIdentifier(): string
+    {
+        // Invariante reforzado en runtime (no solo anotado) para que el tipo de
+        // retorno cumpla con UserInterface::getUserIdentifier(): non-empty-string.
+        if ('' === $this->email) {
+            throw new \LogicException('User::$email no debe estar vacío al autenticar.');
+        }
+
+        return $this->email;
+    }
+
+    public function getPassword(): string
+    {
+        return $this->password;
+    }
+
+    public function setPassword(string $password): static
+    {
+        $this->password = $password;
+
+        return $this;
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function getRoles(): array
+    {
+        $roles = $this->roles;
+        $roles[] = 'ROLE_USER';
+
+        return array_values(array_unique($roles));
+    }
+
+    /**
+     * @param list<string> $roles
+     */
+    public function setRoles(array $roles): static
+    {
+        $this->roles = $roles;
+
+        return $this;
+    }
+
+    public function isVerified(): bool
+    {
+        return $this->isVerified;
+    }
+
+    public function setVerified(bool $isVerified): static
+    {
+        $this->isVerified = $isVerified;
+
+        return $this;
+    }
+
+    public function isBanned(): bool
+    {
+        return $this->isBanned;
+    }
+
+    public function setBanned(bool $isBanned): static
+    {
+        $this->isBanned = $isBanned;
+
+        return $this;
+    }
+
+    public function eraseCredentials(): void
+    {
+        // No datos sensibles temporales que limpiar.
+    }
+
+    /**
+     * Genera un nuevo token de verificación de un solo uso, válido 24h.
+     */
+    public function issueVerificationToken(): string
+    {
+        $token = bin2hex(random_bytes(32));
+        $this->verificationToken = $token;
+        $this->verificationTokenExpiresAt = new \DateTimeImmutable('+24 hours');
+
+        return $token;
+    }
+
+    /**
+     * Comprueba el token recibido contra el almacenado y su expiración, sin
+     * filtrar información por temporización (hash_equals).
+     */
+    public function isVerificationTokenValid(string $token): bool
+    {
+        if (null === $this->verificationToken || null === $this->verificationTokenExpiresAt) {
+            return false;
+        }
+
+        if ($this->verificationTokenExpiresAt < new \DateTimeImmutable()) {
+            return false;
+        }
+
+        return hash_equals($this->verificationToken, $token);
+    }
+
+    public function clearVerificationToken(): static
+    {
+        $this->verificationToken = null;
+        $this->verificationTokenExpiresAt = null;
+
+        return $this;
+    }
+}

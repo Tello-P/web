@@ -1,0 +1,7 @@
+gesdinet_jwt_refresh_token:
+    refresh_token_class: App\Entity\RefreshToken
+    # El bundle reutiliza el refresh token por defecto hasta que expira; con
+    # single_use: true cada refresh invalida el token usado y emite uno nuevo,
+    # que es el criterio de aceptación del documento de planificación.
+    single_use: true
+    ttl: 2592000
