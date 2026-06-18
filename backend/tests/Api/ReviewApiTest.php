@@ -3,7 +3,12 @@
 namespace App\Tests\Api;
 
 use ApiPlatform\Symfony\Bundle\Test\ApiTestCase;
+use App\Entity\Degree;
+use App\Entity\Professor;
+use App\Entity\ProfessorSubject;
 use App\Entity\Review;
+use App\Entity\Subject;
+use App\Entity\University;
 use App\Entity\User;
 use Doctrine\ORM\EntityManagerInterface;
 
@@ -16,6 +21,31 @@ final class ReviewApiTest extends ApiTestCase
 {
     protected static ?bool $alwaysBootKernel = true;
 
+    private function persistProfessorSubject(EntityManagerInterface $em, string $domain): ProfessorSubject
+    {
+        $university = new University();
+        $university->setName('Universidad de Pruebas')->setAcronym('UDP')->setEmailDomain($domain);
+        $em->persist($university);
+
+        $degree = new Degree();
+        $degree->setName('Grado de Pruebas')->setUniversity($university);
+        $em->persist($degree);
+
+        $subject = new Subject();
+        $subject->setName('Asignatura de Pruebas')->setYear(1)->setDegree($degree);
+        $em->persist($subject);
+
+        $professor = new Professor();
+        $professor->setFullName('Profesor de Pruebas');
+        $em->persist($professor);
+
+        $professorSubject = new ProfessorSubject();
+        $professorSubject->setProfessor($professor)->setSubject($subject);
+        $em->persist($professorSubject);
+
+        return $professorSubject;
+    }
+
     public function testGetReviewExposesOnlyUsernameAndDayGranularDate(): void
     {
         $client = self::createClient();
@@ -27,8 +57,12 @@ final class ReviewApiTest extends ApiTestCase
         $author->setEmail('review-author@uni.example')->setUsername('review-author')->setPassword('irrelevant-hash');
         $em->persist($author);
 
+        $professorSubject = $this->persistProfessorSubject($em, 'uni-review-get.example');
+
         $review = new Review();
         $review->setUser($author)
+            ->setProfessorSubject($professorSubject)
+            ->setAcademicYear(2025)
             ->setScoreGlobal(8)
             ->setScoreEase(7)
             ->setScoreLearning(9)

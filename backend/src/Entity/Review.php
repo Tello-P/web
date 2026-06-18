@@ -2,28 +2,64 @@
 
 namespace App\Entity;
 
+use ApiPlatform\Metadata\ApiProperty;
 use ApiPlatform\Metadata\ApiResource;
+use ApiPlatform\Metadata\Delete;
 use ApiPlatform\Metadata\Get;
 use ApiPlatform\Metadata\GetCollection;
+use ApiPlatform\Metadata\Post;
+use ApiPlatform\Metadata\Put;
+use App\ApiResource\ReviewInput;
+use App\ApiResource\ReviewLikeStatus;
 use App\ApiResource\ReviewOutput;
+use App\Enum\ReviewStatus;
 use App\Repository\ReviewRepository;
+use App\State\ReviewDeleteProcessor;
+use App\State\ReviewLikeToggleProcessor;
 use App\State\ReviewOutputProvider;
+use App\State\ReviewProcessor;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Uid\Uuid;
+use Symfony\Component\Validator\Constraints as Assert;
 
-// PARCIAL (creada en I1.4): solo lleva los campos que necesitan ReviewVoter y
-// ReviewOutput. Sprint 3 (I3.1) añade la relación con Professor_Subject, el
-// constraint único anti-spam (user+professor+subject), academic_year,
-// status y soft-delete (deleted_at). Sin operaciones de escritura todavía:
-// las reglas de creación (cooldown, una reseña por profesor+asignatura)
-// pertenecen a I3.1.
+// PARCIAL en I1.4, COMPLETADA en Sprint 3 (I3.1/I3.2): añade la relación con
+// ProfessorSubject (no FKs sueltas a Professor/Subject, ver comentario en
+// ProfessorSubject.php), el constraint único anti-spam [user, professorSubject],
+// academic_year, status y soft-delete (deleted_at + SoftDeleteFilter).
+//
+// status/updatedAt/deletedAt son ApiProperty(writable: false) Y ausentes de
+// ReviewInput a propósito: updatedAt escribible sería una vía directa para
+// saltarse el cooldown de 30 días (ver ReviewProcessor); status escribible
+// permitiría nacer en Hidden, saltándose la moderación de Sprint 4 (mismo
+// vector que Professor::$status en Sprint 2).
 #[ORM\Entity(repositoryClass: ReviewRepository::class)]
 #[ORM\Table(name: 'review')]
+#[ORM\UniqueConstraint(name: 'uniq_user_professor_subject', columns: ['user_id', 'professor_subject_id'])]
 #[ApiResource(
     operations: [
         new Get(provider: ReviewOutputProvider::class),
         new GetCollection(provider: ReviewOutputProvider::class),
+        new Post(security: "is_granted('ROLE_USER')", processor: ReviewProcessor::class),
+        new Put(security: "is_granted('EDIT', object)", processor: ReviewProcessor::class),
+        new Delete(security: "is_granted('DELETE', object)", processor: ReviewDeleteProcessor::class, input: false),
+        // Toggle de like (Sprint 3, I3.4): no es CRUD de ReviewLike, que no
+        // tiene ningún ApiResource propio (sin GetCollection/Get, ver
+        // ReviewLike.php) — esta es la única vía de interactuar con los
+        // likes. input: false porque no necesita body.
+        new Post(
+            uriTemplate: '/reviews/{id}/like',
+            status: 200,
+            input: false,
+            output: ReviewLikeStatus::class,
+            // Sin esto, el normalizationContext de Review (groups:
+            // review:read) se hereda y serializa un body vacío: 'liked'
+            // lleva el grupo review_like:read, no review:read.
+            normalizationContext: ['groups' => ['review_like:read']],
+            security: "is_granted('ROLE_USER')",
+            processor: ReviewLikeToggleProcessor::class,
+        ),
     ],
+    input: ReviewInput::class,
     output: ReviewOutput::class,
     normalizationContext: ['groups' => ['review:read']],
 )]
@@ -37,13 +73,21 @@ class Review
     #[ORM\JoinColumn(nullable: false)]
     private User $user;
 
+    #[ORM\ManyToOne(targetEntity: ProfessorSubject::class)]
+    // NO ACTION en vez de RESTRICT: ver comentario en Degree::$university.
+    #[ORM\JoinColumn(name: 'professor_subject_id', nullable: false, onDelete: 'NO ACTION')]
+    private ProfessorSubject $professorSubject;
+
     #[ORM\Column]
+    #[Assert\Range(min: 1, max: 10)]
     private int $scoreGlobal = 0;
 
     #[ORM\Column]
+    #[Assert\Range(min: 1, max: 10)]
     private int $scoreEase = 0;
 
     #[ORM\Column]
+    #[Assert\Range(min: 1, max: 10)]
     private int $scoreLearning = 0;
 
     #[ORM\Column(type: 'text')]
@@ -52,13 +96,31 @@ class Review
     #[ORM\Column(type: 'text')]
     private string $tips = '';
 
+    #[ORM\Column(name: 'academic_year')]
+    private int $academicYear;
+
+    #[ORM\Column(length: 20, enumType: ReviewStatus::class)]
+    #[ApiProperty(writable: false)]
+    private ReviewStatus $status = ReviewStatus::Published;
+
     #[ORM\Column]
     private \DateTimeImmutable $createdAt;
+
+    // Mutable a propósito: es la marca que mide el cooldown de 30 días
+    // (ReviewProcessor) y la que se actualiza en cada edición/upsert.
+    #[ORM\Column(name: 'updated_at')]
+    #[ApiProperty(writable: false)]
+    private \DateTime $updatedAt;
+
+    #[ORM\Column(name: 'deleted_at', nullable: true)]
+    #[ApiProperty(writable: false)]
+    private ?\DateTime $deletedAt = null;
 
     public function __construct()
     {
         $this->id = Uuid::v7();
         $this->createdAt = new \DateTimeImmutable();
+        $this->updatedAt = new \DateTime();
     }
 
     public function getId(): Uuid
@@ -74,6 +136,18 @@ class Review
     public function setUser(User $user): static
     {
         $this->user = $user;
+
+        return $this;
+    }
+
+    public function getProfessorSubject(): ProfessorSubject
+    {
+        return $this->professorSubject;
+    }
+
+    public function setProfessorSubject(ProfessorSubject $professorSubject): static
+    {
+        $this->professorSubject = $professorSubject;
 
         return $this;
     }
@@ -138,8 +212,56 @@ class Review
         return $this;
     }
 
+    public function getAcademicYear(): int
+    {
+        return $this->academicYear;
+    }
+
+    public function setAcademicYear(int $academicYear): static
+    {
+        $this->academicYear = $academicYear;
+
+        return $this;
+    }
+
+    public function getStatus(): ReviewStatus
+    {
+        return $this->status;
+    }
+
+    public function setStatus(ReviewStatus $status): static
+    {
+        $this->status = $status;
+
+        return $this;
+    }
+
     public function getCreatedAt(): \DateTimeImmutable
     {
         return $this->createdAt;
+    }
+
+    public function getUpdatedAt(): \DateTime
+    {
+        return $this->updatedAt;
+    }
+
+    public function setUpdatedAt(\DateTime $updatedAt): static
+    {
+        $this->updatedAt = $updatedAt;
+
+        return $this;
+    }
+
+    public function getDeletedAt(): ?\DateTime
+    {
+        return $this->deletedAt;
+    }
+
+    public function setDeletedAt(?\DateTime $deletedAt): static
+    {
+        $this->deletedAt = $deletedAt;
+
+        return $this;
     }
 }

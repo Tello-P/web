@@ -1,0 +1,202 @@
+<?php
+
+namespace App\Entity;
+
+use ApiPlatform\Metadata\ApiProperty;
+use ApiPlatform\Metadata\ApiResource;
+use ApiPlatform\Metadata\Delete;
+use ApiPlatform\Metadata\Get;
+use ApiPlatform\Metadata\GetCollection;
+use ApiPlatform\Metadata\Post;
+use ApiPlatform\Metadata\Put;
+use App\Enum\ProfessorStatus;
+use App\Repository\ProfessorRepository;
+use Doctrine\ORM\Mapping as ORM;
+use Symfony\Component\Uid\Uuid;
+use Symfony\Component\Validator\Constraints as Assert;
+
+// Creada en Sprint 2 (I2.2). Agregados incrementales (sum_score_global,
+// review_count, global_rating_cache): los mutadores addReviewScore/
+// removeReviewScore/applyReviewScoreDelta (Sprint 3, I3.2/I3.3) los llaman
+// directamente los write processors de Review (no un listener Doctrine con
+// scheduleExtraUpdate) para que el ajuste viaje en el mismo flush() que la
+// propia Review y comparta su transacción. La validación de caracteres del nombre
+// (Assert\Regex anti-inyección) y el flujo de moderación/fast-track
+// pertenecen a Sprint 4 (I4.1/I4.4) — aquí solo NotBlank.
+//
+// Post abierto a ROLE_USER (es contenido generado por usuarios, nace en
+// 'pending'); Put/Delete solo ROLE_ADMIN (decisión confirmada: la edición
+// de un Professor es siempre una acción de moderación, no del autor).
+// status/sumScoreGlobal/reviewCount/globalRatingCache/isClaimed son
+// readable pero NUNCA writable vía API: sin esto, un ROLE_USER podría
+// enviar "status": "published" en el POST y saltarse la moderación de
+// Sprint 4, o falsear los agregados que solo debe tocar el subscriber.
+#[ORM\Entity(repositoryClass: ProfessorRepository::class)]
+#[ORM\Table(name: 'professor')]
+#[ApiResource(
+    operations: [
+        new GetCollection(),
+        new Get(),
+        new Post(security: "is_granted('ROLE_USER')"),
+        new Put(security: "is_granted('ROLE_ADMIN')"),
+        new Delete(security: "is_granted('ROLE_ADMIN')"),
+    ],
+)]
+class Professor
+{
+    #[ORM\Id, ORM\Column(type: 'uuid', unique: true)]
+    #[ORM\GeneratedValue(strategy: 'NONE')]
+    private Uuid $id;
+
+    #[ORM\Column(name: 'full_name', length: 100)]
+    #[Assert\NotBlank]
+    private string $fullName = '';
+
+    #[ORM\Column(length: 20, enumType: ProfessorStatus::class)]
+    #[ApiProperty(writable: false)]
+    private ProfessorStatus $status = ProfessorStatus::Pending;
+
+    #[ORM\Column(name: 'sum_score_global')]
+    #[ApiProperty(writable: false)]
+    private int $sumScoreGlobal = 0;
+
+    #[ORM\Column(name: 'review_count')]
+    #[ApiProperty(writable: false)]
+    private int $reviewCount = 0;
+
+    #[ORM\Column(name: 'global_rating_cache')]
+    #[ApiProperty(writable: false)]
+    private float $globalRatingCache = 0.0;
+
+    #[ORM\Column(name: 'is_claimed')]
+    #[ApiProperty(writable: false)]
+    private bool $isClaimed = false;
+
+    public function __construct()
+    {
+        $this->id = Uuid::v7();
+    }
+
+    public function getId(): Uuid
+    {
+        return $this->id;
+    }
+
+    public function getFullName(): string
+    {
+        return $this->fullName;
+    }
+
+    public function setFullName(string $fullName): static
+    {
+        $this->fullName = $fullName;
+
+        return $this;
+    }
+
+    public function getStatus(): ProfessorStatus
+    {
+        return $this->status;
+    }
+
+    public function setStatus(ProfessorStatus $status): static
+    {
+        $this->status = $status;
+
+        return $this;
+    }
+
+    public function getSumScoreGlobal(): int
+    {
+        return $this->sumScoreGlobal;
+    }
+
+    public function setSumScoreGlobal(int $sumScoreGlobal): static
+    {
+        $this->sumScoreGlobal = $sumScoreGlobal;
+
+        return $this;
+    }
+
+    public function getReviewCount(): int
+    {
+        return $this->reviewCount;
+    }
+
+    public function setReviewCount(int $reviewCount): static
+    {
+        $this->reviewCount = $reviewCount;
+
+        return $this;
+    }
+
+    public function getGlobalRatingCache(): float
+    {
+        return $this->globalRatingCache;
+    }
+
+    public function setGlobalRatingCache(float $globalRatingCache): static
+    {
+        $this->globalRatingCache = $globalRatingCache;
+
+        return $this;
+    }
+
+    public function isClaimed(): bool
+    {
+        return $this->isClaimed;
+    }
+
+    public function setClaimed(bool $isClaimed): static
+    {
+        $this->isClaimed = $isClaimed;
+
+        return $this;
+    }
+
+    /**
+     * Registra una reseña nueva en el agregado (Sprint 3, I3.2/I3.3): suma su
+     * score y cuenta, luego recalcula la media cacheada. O(1), nunca un AVG()
+     * sobre todas las reseñas — ver razonamiento en el plan de Sprint 3.
+     */
+    public function addReviewScore(int $score): static
+    {
+        $this->sumScoreGlobal += $score;
+        ++$this->reviewCount;
+
+        return $this->recomputeRatingCache();
+    }
+
+    /**
+     * Quita una reseña del agregado (soft-delete de Review). Simétrico a
+     * addReviewScore: resta score y cuenta, recalcula la media.
+     */
+    public function removeReviewScore(int $score): static
+    {
+        $this->sumScoreGlobal -= $score;
+        --$this->reviewCount;
+
+        return $this->recomputeRatingCache();
+    }
+
+    /**
+     * Ajusta el agregado cuando una reseña existente cambia de score (edición
+     * vía PUT, o upsert tras expirar el cooldown de 30 días): solo la suma se
+     * mueve, el recuento no cambia.
+     */
+    public function applyReviewScoreDelta(int $delta): static
+    {
+        $this->sumScoreGlobal += $delta;
+
+        return $this->recomputeRatingCache();
+    }
+
+    private function recomputeRatingCache(): static
+    {
+        $this->globalRatingCache = $this->reviewCount > 0
+            ? $this->sumScoreGlobal / $this->reviewCount
+            : 0.0;
+
+        return $this;
+    }
+}

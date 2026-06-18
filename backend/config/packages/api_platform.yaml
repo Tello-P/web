@@ -5,3 +5,24 @@ api_platform:
         stateless: true
         cache_headers:
             vary: ['Content-Type', 'Authorization', 'Origin']
+    # OJO: este nodo REEMPLAZA el default de API Platform entero, no lo
+    # combina (confirmado en Configuration.php::addExceptionToStatusSection:
+    # useAttributeAsKey sin merge). Por eso se repiten aquí los 3 mapeos por
+    # defecto (SerializerExceptionInterface, InvalidArgumentException,
+    # OptimisticLockException) además de los 2 nuevos de Sprint 2 — omitirlos
+    # rompería en silencio el 400 que API Platform da hoy a un IRI
+    # inexistente en un POST (UnexpectedValueException implementa
+    # SerializerExceptionInterface), convirtiéndolo en un 500 sin traducir.
+    exception_to_status:
+        Symfony\Component\Serializer\Exception\ExceptionInterface: 400
+        ApiPlatform\Metadata\Exception\InvalidArgumentException: 400
+        Doctrine\ORM\OptimisticLockException: 409
+        # I2.1/I2.3 (Sprint 2): violación de la política ON DELETE RESTRICT
+        # (borrar un padre con hijos dependientes) -> 409, nunca 500. Mismo
+        # mapeo para el duplicado de ProfessorSubject (UNIQUE constraint).
+        # Verificado con test (DegreeApiTest::testPostDegreeWithNonExistentUniversityIriDoesNotLeakAsConflict)
+        # que una IRI inexistente en un POST se resuelve en 400 en la
+        # deserialización (vía el mapeo de arriba), sin llegar nunca a esta
+        # excepción de FK.
+        Doctrine\DBAL\Exception\ForeignKeyConstraintViolationException: 409
+        Doctrine\DBAL\Exception\UniqueConstraintViolationException: 409

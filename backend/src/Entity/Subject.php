@@ -1,0 +1,93 @@
+<?php
+
+namespace App\Entity;
+
+use ApiPlatform\Metadata\ApiResource;
+use ApiPlatform\Metadata\Delete;
+use ApiPlatform\Metadata\Get;
+use ApiPlatform\Metadata\GetCollection;
+use ApiPlatform\Metadata\Post;
+use ApiPlatform\Metadata\Put;
+use App\Repository\SubjectRepository;
+use Doctrine\ORM\Mapping as ORM;
+use Symfony\Component\Uid\Uuid;
+use Symfony\Component\Validator\Constraints as Assert;
+
+// Creada en Sprint 2 (I2.1). Mismo esquema de seguridad que Degree:
+// creación abierta a ROLE_USER, edición/borrado solo ROLE_ADMIN.
+#[ORM\Entity(repositoryClass: SubjectRepository::class)]
+#[ORM\Table(name: 'subject')]
+#[ApiResource(
+    operations: [
+        new GetCollection(),
+        new Get(),
+        new Post(security: "is_granted('ROLE_USER')"),
+        new Put(security: "is_granted('ROLE_ADMIN')"),
+        new Delete(security: "is_granted('ROLE_ADMIN')"),
+    ],
+)]
+class Subject
+{
+    #[ORM\Id, ORM\Column(type: 'uuid', unique: true)]
+    #[ORM\GeneratedValue(strategy: 'NONE')]
+    private Uuid $id;
+
+    #[ORM\Column(length: 255)]
+    #[Assert\NotBlank]
+    private string $name = '';
+
+    #[ORM\Column]
+    #[Assert\Positive]
+    private int $year = 1;
+
+    #[ORM\ManyToOne(targetEntity: Degree::class, inversedBy: 'subjects')]
+    // NO ACTION en vez de RESTRICT: ver comentario equivalente en Degree::$university.
+    #[ORM\JoinColumn(nullable: false, onDelete: 'NO ACTION')]
+    private Degree $degree;
+
+    public function __construct()
+    {
+        $this->id = Uuid::v7();
+    }
+
+    public function getId(): Uuid
+    {
+        return $this->id;
+    }
+
+    public function getName(): string
+    {
+        return $this->name;
+    }
+
+    public function setName(string $name): static
+    {
+        $this->name = $name;
+
+        return $this;
+    }
+
+    public function getYear(): int
+    {
+        return $this->year;
+    }
+
+    public function setYear(int $year): static
+    {
+        $this->year = $year;
+
+        return $this;
+    }
+
+    public function getDegree(): Degree
+    {
+        return $this->degree;
+    }
+
+    public function setDegree(Degree $degree): static
+    {
+        $this->degree = $degree;
+
+        return $this;
+    }
+}

@@ -10,6 +10,13 @@ use Symfony\Component\Serializer\Attribute\Groups;
  */
 final class ReviewOutput
 {
+    // El id de la propia Review (no identifica al usuario, ver username más
+    // abajo). Necesario en Sprint 3 (I3.2): el 409 del cooldown apunta a
+    // PUT /api/reviews/{id}, y sin esto un cliente que acaba de crear una
+    // reseña no tendría forma de saber qué id editar/borrar después.
+    #[Groups(['review:read'])]
+    public string $id = '';
+
     #[Groups(['review:read'])]
     public string $username = '';
 

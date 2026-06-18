@@ -47,9 +47,15 @@ final class ReviewOutputProvider implements ProviderInterface
         return null !== $review ? self::map($review) : null;
     }
 
-    private static function map(Review $review): ReviewOutput
+    /**
+     * Pública: la reutilizan ReviewProcessor/ReviewDeleteProcessor (Sprint 3)
+     * para devolver el mismo contrato de salida desde las operaciones de
+     * escritura sin duplicar el mapeo.
+     */
+    public static function map(Review $review): ReviewOutput
     {
         $output = new ReviewOutput();
+        $output->id = (string) $review->getId();
         $output->username = $review->getUser()->getUsername();
         $output->scoreGlobal = $review->getScoreGlobal();
         $output->scoreEase = $review->getScoreEase();
