@@ -82,6 +82,9 @@ final class DegreeApiTest extends ApiTestCase
         $hasher = self::getContainer()->get(UserPasswordHasherInterface::class);
 
         $university = $this->persistUniversity($em, 'uni-degree-edit.example');
+        // createdBy = null a propósito (Sprint 4, extra): fila "legacy", sin
+        // autor conocido. DegreeVoter::EDIT solo concede a ROLE_ADMIN en
+        // ese caso, nunca a un ROLE_USER cualquiera.
         $degree = new Degree();
         $degree->setName('Grado Original')->setUniversity($university);
         $em->persist($degree);
@@ -96,8 +99,60 @@ final class DegreeApiTest extends ApiTestCase
         ]);
         self::assertResponseStatusCodeSame(403);
 
+        // DELETE se queda admin-only siempre (Sprint 4, extra): ni siquiera
+        // el propio creador puede borrar, solo editar.
         $client->request('DELETE', '/api/degrees/'.$degree->getId(), ['auth_bearer' => $token]);
         self::assertResponseStatusCodeSame(403);
+    }
+
+    public function testCreatorCanEditOwnDegreeButNotAnothersAndAdminCanEditAny(): void
+    {
+        $client = self::createClient();
+        $client->disableReboot();
+        /** @var EntityManagerInterface $em */
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        /** @var UserPasswordHasherInterface $hasher */
+        $hasher = self::getContainer()->get(UserPasswordHasherInterface::class);
+
+        $university = $this->persistUniversity($em, 'uni-degree-own-edit.example');
+        $creatorToken = $this->jwtFor($client, $em, $hasher, 'creator-degree@uni.example');
+
+        $createResponse = $client->request('POST', '/api/degrees', [
+            'auth_bearer' => $creatorToken,
+            'headers' => ['Content-Type' => 'application/ld+json'],
+            'body' => json_encode([
+                'name' => 'Grado Propio',
+                'university' => '/api/universities/'.$university->getId(),
+            ], \JSON_THROW_ON_ERROR),
+        ]);
+        self::assertResponseStatusCodeSame(201);
+        $id = $createResponse->toArray()['id'];
+
+        // El propio creador puede editar su Degree.
+        $client->request('PUT', '/api/degrees/'.$id, [
+            'auth_bearer' => $creatorToken,
+            'headers' => ['Content-Type' => 'application/ld+json'],
+            'body' => json_encode(['name' => 'Grado Propio Renombrado'], \JSON_THROW_ON_ERROR),
+        ]);
+        self::assertResponseIsSuccessful();
+
+        // Otro ROLE_USER, que no lo creó, no puede.
+        $otherToken = $this->jwtFor($client, $em, $hasher, 'intruder-degree@uni.example');
+        $client->request('PUT', '/api/degrees/'.$id, [
+            'auth_bearer' => $otherToken,
+            'headers' => ['Content-Type' => 'application/ld+json'],
+            'body' => json_encode(['name' => 'Intento Ajeno'], \JSON_THROW_ON_ERROR),
+        ]);
+        self::assertResponseStatusCodeSame(403);
+
+        // ROLE_ADMIN puede editar cualquiera, incluido el de otro usuario.
+        $adminToken = $this->jwtFor($client, $em, $hasher, 'admin-degree-own-edit@uni.example', ['ROLE_ADMIN']);
+        $client->request('PUT', '/api/degrees/'.$id, [
+            'auth_bearer' => $adminToken,
+            'headers' => ['Content-Type' => 'application/ld+json'],
+            'body' => json_encode(['name' => 'Renombrado Por Admin'], \JSON_THROW_ON_ERROR),
+        ]);
+        self::assertResponseIsSuccessful();
     }
 
     public function testPostDegreeWithNonExistentUniversityIriDoesNotLeakAsConflict(): void

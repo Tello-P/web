@@ -11,6 +11,15 @@ use App\Repository\ReviewRepository;
 use Symfony\Component\Uid\Uuid;
 
 /**
+ * GET de Review: usa findAllVisible()/findVisibleById() (Sprint 4, I4.4),
+ * no findAll()/find() — una Review solo es pública si además su Professor
+ * está Published (visibilidad encadenada, calculada en lectura, sin
+ * cascada de escritura al moderar el Professor). Sigue siendo un array PHP
+ * plano envuelto en array_map, igual que desde Sprint 3: nunca ha pasado
+ * por el Paginator/COUNT automático de Doctrine de API Platform, así que
+ * añadir el JOIN no introduce el riesgo clásico de "COUNT incorrecto con
+ * JOIN a una colección" — ese mecanismo nunca estuvo en juego aquí.
+ *
  * @implements ProviderInterface<ReviewOutput>
  */
 final class ReviewOutputProvider implements ProviderInterface
@@ -28,7 +37,7 @@ final class ReviewOutputProvider implements ProviderInterface
     public function provide(Operation $operation, array $uriVariables = [], array $context = []): ReviewOutput|array|null
     {
         if ($operation instanceof CollectionOperationInterface) {
-            return array_map(self::map(...), $this->reviews->findAll());
+            return array_map(self::map(...), $this->reviews->findAllVisible());
         }
 
         $id = $uriVariables['id'] ?? null;
@@ -42,7 +51,7 @@ final class ReviewOutputProvider implements ProviderInterface
             return null;
         }
 
-        $review = $this->reviews->find($uuid);
+        $review = $this->reviews->findVisibleById($uuid);
 
         return null !== $review ? self::map($review) : null;
     }

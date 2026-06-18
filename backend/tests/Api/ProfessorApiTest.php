@@ -106,4 +106,31 @@ final class ProfessorApiTest extends ApiTestCase
         self::assertNotNull($professor);
         self::assertSame(ProfessorStatus::Pending, $professor->getStatus());
     }
+
+    public function testFullNameRejectsHtmlInjectionButAcceptsAccentsAndHyphens(): void
+    {
+        $client = self::createClient();
+        $client->disableReboot();
+        /** @var EntityManagerInterface $em */
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        /** @var UserPasswordHasherInterface $hasher */
+        $hasher = self::getContainer()->get(UserPasswordHasherInterface::class);
+
+        $token = $this->jwtFor($client, $em, $hasher, 'user-fullname-regex@uni.example');
+
+        $client->request('POST', '/api/professors', [
+            'auth_bearer' => $token,
+            'headers' => ['Content-Type' => 'application/ld+json'],
+            'body' => json_encode(['fullName' => '<script>alert(1)</script>'], \JSON_THROW_ON_ERROR),
+        ]);
+        self::assertResponseStatusCodeSame(422);
+
+        $response = $client->request('POST', '/api/professors', [
+            'auth_bearer' => $token,
+            'headers' => ['Content-Type' => 'application/ld+json'],
+            'body' => json_encode(['fullName' => "María José Pérez-García O'Connor"], \JSON_THROW_ON_ERROR),
+        ]);
+        self::assertResponseStatusCodeSame(201);
+        self::assertSame("María José Pérez-García O'Connor", $response->toArray()['fullName']);
+    }
 }

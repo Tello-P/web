@@ -10,6 +10,7 @@ use App\Entity\Review;
 use App\Entity\Subject;
 use App\Entity\University;
 use App\Entity\User;
+use App\Enum\ProfessorStatus;
 use Doctrine\ORM\EntityManagerInterface;
 
 /**
@@ -36,7 +37,10 @@ final class ReviewApiTest extends ApiTestCase
         $em->persist($subject);
 
         $professor = new Professor();
-        $professor->setFullName('Profesor de Pruebas');
+        // Published a propósito (Sprint 4, I4.4): la visibilidad de una
+        // Review está encadenada al status de su Professor, sin esto el GET
+        // que este test ejercita devolvería 404.
+        $professor->setFullName('Profesor de Pruebas')->setStatus(ProfessorStatus::Published);
         $em->persist($professor);
 
         $professorSubject = new ProfessorSubject();

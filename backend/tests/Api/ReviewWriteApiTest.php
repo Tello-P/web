@@ -10,6 +10,7 @@ use App\Entity\Review;
 use App\Entity\Subject;
 use App\Entity\University;
 use App\Entity\User;
+use App\Enum\ProfessorStatus;
 use App\Enum\ReviewStatus;
 use App\Repository\ReviewRepository;
 use Doctrine\ORM\EntityManagerInterface;
@@ -42,7 +43,9 @@ final class ReviewWriteApiTest extends ApiTestCase
         $em->persist($subject);
 
         $professor = new Professor();
-        $professor->setFullName('Profesor de Pruebas');
+        // Published a propósito (Sprint 4, I4.4): visibilidad de Review
+        // encadenada al status de su Professor.
+        $professor->setFullName('Profesor de Pruebas')->setStatus(ProfessorStatus::Published);
         $em->persist($professor);
 
         $professorSubject = new ProfessorSubject();

@@ -1,0 +1,81 @@
+<?php
+
+namespace App\State;
+
+use ApiPlatform\Metadata\Operation;
+use ApiPlatform\State\ProcessorInterface;
+use App\ApiResource\ReviewModerationInput;
+use App\ApiResource\ReviewOutput;
+use App\Entity\Review;
+use App\Enum\ReviewStatus;
+use App\Repository\ReviewRepository;
+use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
+use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Symfony\Component\Uid\Uuid;
+
+/**
+ * POST /reviews/{id}/moderate (Sprint 4, I4.2): hide/restore restringido a
+ * ROLE_ADMIN. Usa $this->reviews->find() directo, sin trucos: el filtro
+ * soft_delete solo excluye deleted_at (ver su comentario), nunca status —
+ * así que encuentra a una Review Hidden con la misma normalidad que a una
+ * Published, y restore funciona sin tener que deshabilitar nada. Si la
+ * Review está soft-deleted, find() devuelve null por el propio filtro y
+ * esto da 404, igual que ReviewProcessor::loadEditable.
+ *
+ * @implements ProcessorInterface<ReviewModerationInput, ReviewOutput>
+ */
+final class ReviewModerationProcessor implements ProcessorInterface
+{
+    public function __construct(
+        private readonly EntityManagerInterface $entityManager,
+        private readonly ReviewRepository $reviews,
+    ) {
+    }
+
+    public function process(mixed $data, Operation $operation, array $uriVariables = [], array $context = []): ReviewOutput
+    {
+        $id = $uriVariables['id'] ?? null;
+        $uuid = $id instanceof Uuid ? $id : (\is_string($id) && Uuid::isValid($id) ? Uuid::fromString($id) : null);
+        $review = null !== $uuid ? $this->reviews->find($uuid) : null;
+
+        if (null === $review) {
+            throw new NotFoundHttpException();
+        }
+
+        return $this->moderate($review, $data);
+    }
+
+    private function moderate(Review $review, ReviewModerationInput $input): ReviewOutput
+    {
+        match ($input->action) {
+            'hide' => $this->hide($review),
+            'restore' => $this->restore($review),
+            default => throw new ConflictHttpException('Acción de moderación desconocida.'),
+        };
+
+        $this->entityManager->flush();
+
+        return ReviewOutputProvider::map($review);
+    }
+
+    private function hide(Review $review): void
+    {
+        if (ReviewStatus::Published !== $review->getStatus()) {
+            throw new ConflictHttpException('Solo se puede ocultar una reseña publicada.');
+        }
+
+        $review->setStatus(ReviewStatus::Hidden);
+        $review->getProfessorSubject()->getProfessor()->removeReviewScore($review->getScoreGlobal());
+    }
+
+    private function restore(Review $review): void
+    {
+        if (ReviewStatus::Hidden !== $review->getStatus()) {
+            throw new ConflictHttpException('Solo se puede restaurar una reseña oculta.');
+        }
+
+        $review->setStatus(ReviewStatus::Published);
+        $review->getProfessorSubject()->getProfessor()->addReviewScore($review->getScoreGlobal());
+    }
+}

@@ -2,6 +2,7 @@
 
 namespace App\Entity;
 
+use ApiPlatform\Metadata\ApiProperty;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Delete;
 use ApiPlatform\Metadata\Get;
@@ -9,6 +10,7 @@ use ApiPlatform\Metadata\GetCollection;
 use ApiPlatform\Metadata\Post;
 use ApiPlatform\Metadata\Put;
 use App\Repository\DegreeRepository;
+use App\State\DegreeProcessor;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
@@ -17,16 +19,30 @@ use Symfony\Component\Validator\Constraints as Assert;
 
 // Creada en Sprint 2 (I2.1). Creación abierta a cualquier ROLE_USER
 // autenticado; edición/borrado restringidos a ROLE_ADMIN (consistente con
-// University y Professor — evita vandalismo de UGC sin control hasta que
-// Sprint 4 defina un flujo de edición propio).
+// University y Professor) hasta Sprint 4.
+//
+// Sprint 4 (extra, flujo de edición propio): quien crea un Degree puede
+// editarlo él mismo (DegreeVoter::EDIT), no solo ROLE_ADMIN. DELETE se
+// queda admin-only a propósito: la integridad del catálogo académico ante
+// borrados en cascada (ver el 409 si tiene Subjects) no cambia. createdBy
+// es nullable porque filas previas a esta migración no tienen autor
+// conocido — DegreeVoter trata createdBy === null como "solo ROLE_ADMIN
+// puede editarla", sin rama especial.
 #[ORM\Entity(repositoryClass: DegreeRepository::class)]
 #[ORM\Table(name: 'degree')]
 #[ApiResource(
     operations: [
         new GetCollection(),
         new Get(),
-        new Post(security: "is_granted('ROLE_USER')"),
-        new Put(security: "is_granted('ROLE_ADMIN')"),
+        new Post(security: "is_granted('ROLE_USER')", processor: DegreeProcessor::class),
+        // processor propio también en Put (no el PersistProcessor por
+        // defecto): un PUT que solo envía {"name": "..."} (sin university)
+        // hace que PersistProcessor reviente leyendo por reflexión la
+        // propiedad no-nullable sin default $university sobre el objeto
+        // deserializado — mismo problema que ReviewComment::$review/$user
+        // en Sprint 3, ver ReviewCommentProcessor. DegreeProcessor solo
+        // toca $data->getName() en el camino de edición.
+        new Put(security: "is_granted('EDIT', object)", processor: DegreeProcessor::class),
         new Delete(security: "is_granted('ROLE_ADMIN')"),
     ],
 )]
@@ -39,6 +55,11 @@ class Degree
     #[ORM\Column(length: 255)]
     #[Assert\NotBlank]
     private string $name = '';
+
+    #[ORM\ManyToOne(targetEntity: User::class)]
+    #[ORM\JoinColumn(name: 'created_by_id', nullable: true, onDelete: 'NO ACTION')]
+    #[ApiProperty(writable: false)]
+    private ?User $createdBy = null;
 
     #[ORM\ManyToOne(targetEntity: University::class, inversedBy: 'degrees')]
     // NO ACTION en vez de RESTRICT: en PostgreSQL, RESTRICT lanza SQLSTATE
@@ -86,6 +107,18 @@ class Degree
     public function setUniversity(University $university): static
     {
         $this->university = $university;
+
+        return $this;
+    }
+
+    public function getCreatedBy(): ?User
+    {
+        return $this->createdBy;
+    }
+
+    public function setCreatedBy(?User $createdBy): static
+    {
+        $this->createdBy = $createdBy;
 
         return $this;
     }

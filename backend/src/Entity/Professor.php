@@ -9,8 +9,12 @@ use ApiPlatform\Metadata\Get;
 use ApiPlatform\Metadata\GetCollection;
 use ApiPlatform\Metadata\Post;
 use ApiPlatform\Metadata\Put;
+use App\ApiResource\ProfessorModerationInput;
+use App\ApiResource\ProfessorSearchResult;
 use App\Enum\ProfessorStatus;
 use App\Repository\ProfessorRepository;
+use App\State\ProfessorModerationProcessor;
+use App\State\ProfessorSearchProvider;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Uid\Uuid;
 use Symfony\Component\Validator\Constraints as Assert;
@@ -20,9 +24,22 @@ use Symfony\Component\Validator\Constraints as Assert;
 // removeReviewScore/applyReviewScoreDelta (Sprint 3, I3.2/I3.3) los llaman
 // directamente los write processors de Review (no un listener Doctrine con
 // scheduleExtraUpdate) para que el ajuste viaje en el mismo flush() que la
-// propia Review y comparta su transacción. La validación de caracteres del nombre
-// (Assert\Regex anti-inyección) y el flujo de moderación/fast-track
-// pertenecen a Sprint 4 (I4.1/I4.4) — aquí solo NotBlank.
+// propia Review y comparta su transacción.
+//
+// Sprint 4: I4.1 añade el Assert\Regex anti-inyección + normalización NFC de
+// fullName (ver setFullName), I4.4 añade el endpoint de moderación
+// (/professors/{id}/moderate) y restringe el LISTADO público (GetCollection,
+// ver ProfessorVisibilityExtension) a status=Published para anónimo/
+// ROLE_USER — ROLE_ADMIN sigue viendo todos los estados (cola de
+// moderación). El Get de item (por id) NO se filtra a propósito: Review/
+// ProfessorSubject necesitan resolver la IRI de un Professor recién creado
+// por su propio autor (todavía Pending) para poder enlazarle subjects/
+// reviews antes de que un admin lo apruebe — filtrar también el item
+// rompería esa resolución de IRI. El agregado de un Professor oculto queda
+// deliberadamente "stale" (no se recalcula al moderar); ya no puede
+// descubrirse navegando el listado público, aunque sigue siendo legible
+// por quien ya conoce el id exacto (mismo nivel de exposición que antes de
+// Sprint 4, no es una regresión nueva).
 //
 // Post abierto a ROLE_USER (es contenido generado por usuarios, nace en
 // 'pending'); Put/Delete solo ROLE_ADMIN (decisión confirmada: la edición
@@ -35,11 +52,29 @@ use Symfony\Component\Validator\Constraints as Assert;
 #[ORM\Table(name: 'professor')]
 #[ApiResource(
     operations: [
+        // Declarada antes que Get() a propósito: la ruta literal
+        // /professors/search debe registrarse antes que /professors/{id}
+        // (sin requirements en {id}), o el router le asigna "search" como
+        // id y MainController revienta con "Invalid uri variables" en vez
+        // de despachar a ProfessorSearchProvider.
+        new GetCollection(
+            uriTemplate: '/professors/search',
+            paginationEnabled: false,
+            provider: ProfessorSearchProvider::class,
+            output: ProfessorSearchResult::class,
+        ),
         new GetCollection(),
         new Get(),
         new Post(security: "is_granted('ROLE_USER')"),
         new Put(security: "is_granted('ROLE_ADMIN')"),
         new Delete(security: "is_granted('ROLE_ADMIN')"),
+        new Post(
+            uriTemplate: '/professors/{id}/moderate',
+            status: 200,
+            security: "is_granted('ROLE_ADMIN')",
+            input: ProfessorModerationInput::class,
+            processor: ProfessorModerationProcessor::class,
+        ),
     ],
 )]
 class Professor
@@ -48,8 +83,13 @@ class Professor
     #[ORM\GeneratedValue(strategy: 'NONE')]
     private Uuid $id;
 
+    // Solo letras Unicode (con marcas combinantes para acentos), espacios,
+    // puntos, guiones y apóstrofes (Sprint 4, I4.1): rechaza HTML/script y
+    // caracteres de control sin bloquear nombres reales (p. ej. "María José
+    // Pérez-García", "O'Connor", "J. Smith").
     #[ORM\Column(name: 'full_name', length: 100)]
     #[Assert\NotBlank]
+    #[Assert\Regex(pattern: "/^[\p{L}\p{M}.'\-\s]+$/u")]
     private string $fullName = '';
 
     #[ORM\Column(length: 20, enumType: ProfessorStatus::class)]
@@ -87,9 +127,16 @@ class Professor
         return $this->fullName;
     }
 
+    /**
+     * Normaliza a NFC (forma compuesta) antes de guardar (Sprint 4, I4.1):
+     * sin esto, dos formas Unicode del mismo nombre (compuesta vs. con marca
+     * combinante separada) se guardan como bytes distintos y pg_trgm las
+     * trata como cadenas diferentes, rompiendo silenciosamente la búsqueda
+     * de duplicados de I4.3 para el caso exacto que debería atrapar.
+     */
     public function setFullName(string $fullName): static
     {
-        $this->fullName = $fullName;
+        $this->fullName = \Normalizer::normalize($fullName, \Normalizer::FORM_C) ?: $fullName;
 
         return $this;
     }

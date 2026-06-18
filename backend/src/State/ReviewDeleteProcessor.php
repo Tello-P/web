@@ -5,6 +5,7 @@ namespace App\State;
 use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\ProcessorInterface;
 use App\Entity\Review;
+use App\Enum\ReviewStatus;
 use App\Repository\ReviewRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -37,7 +38,13 @@ final class ReviewDeleteProcessor implements ProcessorInterface
             throw new NotFoundHttpException();
         }
 
-        $review->getProfessorSubject()->getProfessor()->removeReviewScore($review->getScoreGlobal());
+        // Sprint 4 (I4.2): si un admin ya ocultó esta Review, su score ya se
+        // restó del agregado en ese momento. Si el autor la borra después,
+        // no hay que restarlo otra vez — solo las Review que siguen
+        // Published de verdad cuentan en el agregado.
+        if (ReviewStatus::Published === $review->getStatus()) {
+            $review->getProfessorSubject()->getProfessor()->removeReviewScore($review->getScoreGlobal());
+        }
         $review->setDeletedAt(new \DateTime());
 
         $this->entityManager->flush();

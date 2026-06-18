@@ -11,11 +11,13 @@ use ApiPlatform\Metadata\Post;
 use ApiPlatform\Metadata\Put;
 use App\ApiResource\ReviewInput;
 use App\ApiResource\ReviewLikeStatus;
+use App\ApiResource\ReviewModerationInput;
 use App\ApiResource\ReviewOutput;
 use App\Enum\ReviewStatus;
 use App\Repository\ReviewRepository;
 use App\State\ReviewDeleteProcessor;
 use App\State\ReviewLikeToggleProcessor;
+use App\State\ReviewModerationProcessor;
 use App\State\ReviewOutputProvider;
 use App\State\ReviewProcessor;
 use Doctrine\ORM\Mapping as ORM;
@@ -57,6 +59,17 @@ use Symfony\Component\Validator\Constraints as Assert;
             normalizationContext: ['groups' => ['review_like:read']],
             security: "is_granted('ROLE_USER')",
             processor: ReviewLikeToggleProcessor::class,
+        ),
+        // Moderación (Sprint 4, I4.2): hide/restore restringido a
+        // ROLE_ADMIN. No es CRUD de Review vía PUT a propósito — status
+        // sigue siendo ApiProperty(writable: false) y ausente de
+        // ReviewInput, este es el único punto de entrada para moverlo.
+        new Post(
+            uriTemplate: '/reviews/{id}/moderate',
+            status: 200,
+            input: ReviewModerationInput::class,
+            security: "is_granted('ROLE_ADMIN')",
+            processor: ReviewModerationProcessor::class,
         ),
     ],
     input: ReviewInput::class,
