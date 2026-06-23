@@ -40,6 +40,17 @@ final class ReviewInput
     public int $academicYear = 0;
 
     /**
+     * IDs (no IRIs) de App\Entity\ReviewTag (Sprint 5, I5.3). Texto plano de
+     * UUIDs, no tipado a la entidad: a diferencia de professorSubject, aquí
+     * se necesita poder distinguir "id no existe/desactivado" para dar el
+     * 422 correcto en ReviewProcessor antes de tocar agregados — dejar que
+     * el denormalizador de IRIs resuelva esto perdería esa distinción.
+     *
+     * @var list<string>
+     */
+    public array $tags = [];
+
+    /**
      * No se puede expresar "año actual" con un Assert\Range estático (sus
      * argumentos deben ser constantes de compilación) y un límite superior
      * fijo quedaría obsoleto en silencio. Se calcula en tiempo de petición.

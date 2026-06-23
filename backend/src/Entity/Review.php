@@ -20,6 +20,8 @@ use App\State\ReviewLikeToggleProcessor;
 use App\State\ReviewModerationProcessor;
 use App\State\ReviewOutputProvider;
 use App\State\ReviewProcessor;
+use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Uid\Uuid;
 use Symfony\Component\Validator\Constraints as Assert;
@@ -129,11 +131,44 @@ class Review
     #[ApiProperty(writable: false)]
     private ?\DateTime $deletedAt = null;
 
+    /**
+     * Marca que una Review fue excluida del agregado de Professor por el
+     * baneo de su autor (Sprint 5, I5.1) — NO por moderación ni soft-delete,
+     * que ya tienen su propio mecanismo (status/deletedAt). Deliberadamente
+     * un campo distinto: status/deletedAt no se tocan al banear (la Review
+     * sigue siendo "Published, no borrada" desde el punto de vista de
+     * moderación/RGPD), solo deja de contar en el agregado público mientras
+     * su autor está baneado. Permite a UserBanProcessor saber exactamente
+     * qué reseñas reincorporar al desbanear, sin tener que re-derivar nada.
+     */
+    #[ORM\Column(name: 'excluded_from_aggregate')]
+    #[ApiProperty(writable: false)]
+    private bool $excludedFromAggregate = false;
+
+    /**
+     * Catálogo cerrado (Sprint 5, I5.3): la tabla de unión usa NO ACTION en
+     * la FK hacia review_tag (no RESTRICT, ver comentario en ReviewTag) para
+     * que borrar un tag en uso dé un 409 traducible, no un 500. No es
+     * ApiProperty(writable: false): a diferencia de status/updatedAt, esto
+     * SÍ lo elige el autor — pero nunca a través del PersistProcessor por
+     * defecto, siempre vía ReviewProcessor (ver su validación de tags antes
+     * de tocar agregados).
+     *
+     * @var Collection<int, ReviewTag>
+     */
+    #[ORM\ManyToMany(targetEntity: ReviewTag::class)]
+    #[ORM\JoinTable(name: 'review_tag_pivot')]
+    #[ORM\JoinColumn(name: 'review_id', onDelete: 'CASCADE')]
+    #[ORM\InverseJoinColumn(name: 'review_tag_id', onDelete: 'NO ACTION')]
+    #[ApiProperty(writable: false)]
+    private Collection $tags;
+
     public function __construct()
     {
         $this->id = Uuid::v7();
         $this->createdAt = new \DateTimeImmutable();
         $this->updatedAt = new \DateTime();
+        $this->tags = new ArrayCollection();
     }
 
     public function getId(): Uuid
@@ -274,6 +309,40 @@ class Review
     public function setDeletedAt(?\DateTime $deletedAt): static
     {
         $this->deletedAt = $deletedAt;
+
+        return $this;
+    }
+
+    public function isExcludedFromAggregate(): bool
+    {
+        return $this->excludedFromAggregate;
+    }
+
+    public function setExcludedFromAggregate(bool $excludedFromAggregate): static
+    {
+        $this->excludedFromAggregate = $excludedFromAggregate;
+
+        return $this;
+    }
+
+    /**
+     * @return Collection<int, ReviewTag>
+     */
+    public function getTags(): Collection
+    {
+        return $this->tags;
+    }
+
+    /**
+     * Reemplaza la lista completa (no add/remove incremental): ReviewProcessor
+     * ya resolvió y validó la lista entera de IDs antes de llamar a esto, no
+     * hay un caso de uso parcial.
+     *
+     * @param list<ReviewTag> $tags
+     */
+    public function setTags(array $tags): static
+    {
+        $this->tags = new ArrayCollection($tags);
 
         return $this;
     }

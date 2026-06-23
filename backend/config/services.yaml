@@ -7,6 +7,9 @@
 # Put parameters here that don't need to change on each machine where the app is deployed
 # https://symfony.com/doc/current/best_practices.html#use-parameters-for-application-configuration
 parameters:
+    # Sprint 5, I5.2: SLA legal (Art. 12 RGPD: 1 mes desde la recepción,
+    # prorrogable a 3 — aquí solo el plazo base, no se modela la prórroga).
+    data_request.sla_days: 30
 
 services:
     # default configuration for services in *this* file

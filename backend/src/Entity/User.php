@@ -2,10 +2,14 @@
 
 namespace App\Entity;
 
+use ApiPlatform\Metadata\ApiProperty;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Get;
 use ApiPlatform\Metadata\GetCollection;
+use ApiPlatform\Metadata\Post;
+use App\ApiResource\UserBanInput;
 use App\Repository\UserRepository;
+use App\State\UserBanProcessor;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Bridge\Doctrine\Validator\Constraints\UniqueEntity;
 use Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface;
@@ -27,6 +31,17 @@ use Symfony\Component\Validator\Constraints as Assert;
     operations: [
         new Get(),
         new GetCollection(),
+        // Sprint 5, I5.1: ban/unban restringido a ROLE_ADMIN. No es un PUT
+        // de User a propósito (mismo motivo que ReviewModerationInput): un
+        // input mínimo con solo `action`, sin abrir el resto de campos del
+        // usuario a edición admin.
+        new Post(
+            uriTemplate: '/users/{id}/ban',
+            status: 200,
+            input: UserBanInput::class,
+            security: "is_granted('ROLE_ADMIN')",
+            processor: UserBanProcessor::class,
+        ),
     ],
     normalizationContext: ['groups' => ['user:read']],
 )]
@@ -60,6 +75,18 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
 
     #[ORM\Column]
     private bool $isBanned = false;
+
+    // Auditoría del baneo (Sprint 5, I5.1): igual semántica que resolvedBy en
+    // Report/DataRequest — SET NULL si se borra la cuenta del admin, el
+    // registro histórico no debe romperse.
+    #[ORM\ManyToOne(targetEntity: self::class)]
+    #[ORM\JoinColumn(name: 'banned_by_id', nullable: true, onDelete: 'SET NULL')]
+    #[ApiProperty(writable: false)]
+    private ?User $bannedBy = null;
+
+    #[ORM\Column(name: 'banned_at', nullable: true)]
+    #[ApiProperty(writable: false)]
+    private ?\DateTimeImmutable $bannedAt = null;
 
     // Token de verificación de email de un solo uso (I1.2). Se limpia tras el
     // primer uso correcto o al expirar; null significa "no hay verificación pendiente".
@@ -167,6 +194,34 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     public function setBanned(bool $isBanned): static
     {
         $this->isBanned = $isBanned;
+
+        return $this;
+    }
+
+    public function getBannedBy(): ?self
+    {
+        return $this->bannedBy;
+    }
+
+    public function getBannedAt(): ?\DateTimeImmutable
+    {
+        return $this->bannedAt;
+    }
+
+    public function ban(self $admin): static
+    {
+        $this->isBanned = true;
+        $this->bannedBy = $admin;
+        $this->bannedAt = new \DateTimeImmutable();
+
+        return $this;
+    }
+
+    public function unban(): static
+    {
+        $this->isBanned = false;
+        $this->bannedBy = null;
+        $this->bannedAt = null;
 
         return $this;
     }

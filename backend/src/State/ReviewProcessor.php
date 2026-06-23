@@ -9,11 +9,13 @@ use App\ApiResource\ReviewOutput;
 use App\Entity\Review;
 use App\Entity\User;
 use App\Repository\ReviewRepository;
+use App\Repository\ReviewTagRepository;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 use Symfony\Component\Uid\Uuid;
 
 /**
@@ -32,6 +34,7 @@ final class ReviewProcessor implements ProcessorInterface
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
         private readonly ReviewRepository $reviews,
+        private readonly ReviewTagRepository $reviewTags,
         private readonly Security $security,
     ) {
     }
@@ -70,8 +73,37 @@ final class ReviewProcessor implements ProcessorInterface
         return $review;
     }
 
+    /**
+     * Resuelve y valida los tags ANTES de cualquier otra cosa (Sprint 5,
+     * I5.3): es la comprobación más barata (una sola query, sin tocar
+     * ProfessorSubject ni el cooldown de 30 días), así que un id de tag
+     * inválido/desactivado aborta con 422 sin haber rozado todavía el
+     * agregado de Professor ni el estado de la Review — nunca a medias.
+     *
+     * @param list<string> $ids
+     *
+     * @return list<\App\Entity\ReviewTag>
+     */
+    private function resolveTags(array $ids): array
+    {
+        $uuids = array_map(
+            static fn (string $id) => Uuid::isValid($id) ? Uuid::fromString($id) : throw new UnprocessableEntityHttpException('Tag de reseña no válido.'),
+            $ids,
+        );
+
+        $tags = $this->reviewTags->findActiveByIds($uuids);
+
+        if (\count($tags) !== \count(array_unique($ids))) {
+            throw new UnprocessableEntityHttpException('Uno o más tags no existen o no están activos en el catálogo.');
+        }
+
+        return $tags;
+    }
+
     private function createOrCooldown(ReviewInput $input, User $user): ReviewOutput
     {
+        $tags = $this->resolveTags($input->tags);
+
         $professorSubject = $input->professorSubject;
         \assert(null !== $professorSubject); // Assert\NotNull en ReviewInput ya lo garantiza tras la validación
 
@@ -89,6 +121,7 @@ final class ReviewProcessor implements ProcessorInterface
         $review = new Review();
         $review->setUser($user)->setProfessorSubject($professorSubject);
         $this->applyInput($review, $input);
+        $review->setTags($tags);
 
         $professorSubject->getProfessor()->addReviewScore($input->scoreGlobal);
 
@@ -109,9 +142,16 @@ final class ReviewProcessor implements ProcessorInterface
 
     private function update(Review $review, ReviewInput $input): ReviewOutput
     {
+        // Tags se resuelven aquí también (no solo en createOrCooldown): este
+        // método es el único punto de entrada tanto para el Put directo como
+        // para el upsert tras expirar el cooldown, y ambos deben validar
+        // antes de tocar el agregado de Professor más abajo.
+        $tags = $this->resolveTags($input->tags);
+
         $scoreDelta = $input->scoreGlobal - $review->getScoreGlobal();
 
         $this->applyInput($review, $input);
+        $review->setTags($tags);
         $review->setUpdatedAt(new \DateTime());
 
         $review->getProfessorSubject()->getProfessor()->applyReviewScoreDelta($scoreDelta);

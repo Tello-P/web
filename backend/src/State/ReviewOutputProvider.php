@@ -7,6 +7,7 @@ use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\ProviderInterface;
 use App\ApiResource\ReviewOutput;
 use App\Entity\Review;
+use App\Entity\ReviewTag;
 use App\Repository\ReviewRepository;
 use Symfony\Component\Uid\Uuid;
 
@@ -72,6 +73,7 @@ final class ReviewOutputProvider implements ProviderInterface
         $output->description = $review->getDescription();
         $output->tips = $review->getTips();
         $output->date = $review->getCreatedAt()->format('Y-m-d');
+        $output->tags = array_values(array_map(static fn (ReviewTag $tag): string => $tag->getName(), $review->getTags()->toArray()));
 
         return $output;
     }

@@ -75,12 +75,58 @@ class ReviewRepository extends ServiceEntityRepository
 
     private function visibleQueryBuilder(): QueryBuilder
     {
+        // u.isBanned = false (Sprint 5, I5.1): filtro de visibilidad pública
+        // por query, reversible al desbanear — no toca status/deletedAt de
+        // la Review (ver Review::$excludedFromAggregate). El JOIN a User es
+        // obligatorio porque, a diferencia de Professor (siempre joineado
+        // aquí ya), Review no lo trae por defecto.
         return $this->createQueryBuilder('r')
             ->join('r.professorSubject', 'ps')
             ->join('ps.professor', 'p')
+            ->join('r.user', 'u')
             ->andWhere('r.status = :reviewStatus')
             ->andWhere('p.status = :professorStatus')
+            ->andWhere('u.isBanned = false')
             ->setParameter('reviewStatus', ReviewStatus::Published)
             ->setParameter('professorStatus', ProfessorStatus::Published);
+    }
+
+    /**
+     * Reviews de un usuario que SÍ cuentan hoy en el agregado de su
+     * Professor (Sprint 5, I5.1): Published, todavía no excluidas por un
+     * baneo anterior. UserBanProcessor las usa al banear — deliberadamente
+     * NO mira el status del Professor (a diferencia de visibleQueryBuilder):
+     * el agregado interno de un Professor Pending/Hidden también incluye
+     * estas Reviews en sus contadores, aunque no sean visibles públicamente.
+     *
+     * @return list<Review>
+     */
+    public function findScoredByUser(User $user): array
+    {
+        return $this->createQueryBuilder('r')
+            ->andWhere('r.user = :user')
+            ->andWhere('r.status = :status')
+            ->andWhere('r.excludedFromAggregate = false')
+            ->setParameter('user', $user)
+            ->setParameter('status', ReviewStatus::Published)
+            ->getQuery()
+            ->getResult();
+    }
+
+    /**
+     * Inverso de findScoredByUser (Sprint 5, I5.1): las que un baneo previo
+     * excluyó, para que UserBanProcessor las reincorpore simétricamente al
+     * desbanear.
+     *
+     * @return list<Review>
+     */
+    public function findExcludedByUserBan(User $user): array
+    {
+        return $this->createQueryBuilder('r')
+            ->andWhere('r.user = :user')
+            ->andWhere('r.excludedFromAggregate = true')
+            ->setParameter('user', $user)
+            ->getQuery()
+            ->getResult();
     }
 }

@@ -38,4 +38,12 @@ final class ReviewOutput
     /** Fecha a día, formato Y-m-d — nunca hora exacta. */
     #[Groups(['review:read'])]
     public string $date = '';
+
+    /**
+     * Nombres del catálogo cerrado (Sprint 5, I5.3), no IDs.
+     *
+     * @var list<string>
+     */
+    #[Groups(['review:read'])]
+    public array $tags = [];
 }
