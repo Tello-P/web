@@ -1,0 +1,7 @@
+framework:
+    cache:
+        # Use in-memory (array) adapter for the rate limiter pool in tests so
+        # state never accumulates across test processes or test runs.
+        pools:
+            cache.rate_limiter:
+                adapter: cache.adapter.array

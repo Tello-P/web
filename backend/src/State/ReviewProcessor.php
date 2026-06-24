@@ -13,9 +13,11 @@ use App\Repository\ReviewTagRepository;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\SecurityBundle\Security;
+use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
+use Symfony\Component\RateLimiter\RateLimiterFactory;
 use Symfony\Component\Uid\Uuid;
 
 /**
@@ -36,6 +38,7 @@ final class ReviewProcessor implements ProcessorInterface
         private readonly ReviewRepository $reviews,
         private readonly ReviewTagRepository $reviewTags,
         private readonly Security $security,
+        private readonly RateLimiterFactory $reviewCreateLimiter,
     ) {
     }
 
@@ -102,6 +105,16 @@ final class ReviewProcessor implements ProcessorInterface
 
     private function createOrCooldown(ReviewInput $input, User $user): ReviewOutput
     {
+        // Sprint 6 (I6.3): solo en la vía de creación (POST), no en update()
+        // — el cooldown de 30 días ya limita la frecuencia de ediciones de
+        // una misma reseña, esto protege contra muchas reseñas nuevas
+        // distintas en poco tiempo. Clave por usuario (ya autenticado),
+        // no por IP, igual que el cooldown.
+        $limiter = $this->reviewCreateLimiter->create((string) $user->getId());
+        if (!$limiter->consume(1)->isAccepted()) {
+            throw new TooManyRequestsHttpException(null, 'Demasiadas reseñas creadas en poco tiempo. Inténtalo más tarde.');
+        }
+
         $tags = $this->resolveTags($input->tags);
 
         $professorSubject = $input->professorSubject;

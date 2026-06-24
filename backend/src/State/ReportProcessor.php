@@ -14,8 +14,10 @@ use App\Repository\ReviewRepository;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\SecurityBundle\Security;
+use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Symfony\Component\RateLimiter\RateLimiterFactory;
 use Symfony\Component\Uid\Uuid;
 
 /**
@@ -38,6 +40,7 @@ final class ReportProcessor implements ProcessorInterface
         private readonly ReviewRepository $reviews,
         private readonly ProfessorRepository $professors,
         private readonly Security $security,
+        private readonly RateLimiterFactory $reportCreateLimiter,
     ) {
     }
 
@@ -46,6 +49,13 @@ final class ReportProcessor implements ProcessorInterface
         $user = $this->security->getUser();
         \assert($user instanceof User);
         \assert(null !== $data->reason); // Assert\NotNull en ReportInput ya lo garantiza tras la validación
+
+        // Sprint 6 (I6.3): clave por usuario autenticado (ROLE_USER ya
+        // exigido por la operación POST de Report).
+        $limiter = $this->reportCreateLimiter->create((string) $user->getId());
+        if (!$limiter->consume(1)->isAccepted()) {
+            throw new TooManyRequestsHttpException(null, 'Demasiadas denuncias creadas en poco tiempo. Inténtalo más tarde.');
+        }
 
         $report = new Report();
         $report->setReporter($user)->setReason($data->reason)->setReasonOtherText($data->reasonOtherText);

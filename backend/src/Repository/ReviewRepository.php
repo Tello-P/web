@@ -73,6 +73,23 @@ class ReviewRepository extends ServiceEntityRepository
             ->getOneOrNullResult();
     }
 
+    /**
+     * GET /reviews?professor=<id> (Sprint 6, I6.1): la ficha de profesor del
+     * frontend necesita las reviews de un profesor concreto, no el listado
+     * completo que devolvía findAllVisible(). Reutiliza visibleQueryBuilder
+     * para no duplicar las condiciones de visibilidad (status/baneo).
+     *
+     * @return list<Review>
+     */
+    public function findAllVisibleByProfessor(Uuid $professorId): array
+    {
+        return $this->visibleQueryBuilder()
+            ->andWhere('p.id = :professorId')
+            ->setParameter('professorId', $professorId)
+            ->getQuery()
+            ->getResult();
+    }
+
     private function visibleQueryBuilder(): QueryBuilder
     {
         // u.isBanned = false (Sprint 5, I5.1): filtro de visibilidad pública

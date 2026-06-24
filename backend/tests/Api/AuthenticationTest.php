@@ -5,6 +5,7 @@ namespace App\Tests\Api;
 use App\Entity\User;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\WebTestCase;
+use Symfony\Component\BrowserKit\Cookie;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 
 final class AuthenticationTest extends WebTestCase
@@ -45,7 +46,14 @@ final class AuthenticationTest extends WebTestCase
         self::assertResponseIsSuccessful();
         $data = json_decode((string) $client->getResponse()->getContent(), true, flags: JSON_THROW_ON_ERROR);
         self::assertArrayHasKey('token', $data);
-        self::assertArrayHasKey('refresh_token', $data);
+
+        // Sprint 6 (I6.3): refresh token lives in an HttpOnly cookie, not in the
+        // response body (remove_token_from_body: true in gesdinet config).
+        self::assertArrayNotHasKey('refresh_token', $data);
+        self::assertNotNull(
+            $client->getCookieJar()->get('refresh_token'),
+            'Refresh token must be delivered as an HttpOnly Set-Cookie, not in the JSON body.',
+        );
     }
 
     public function testLoginWithUnverifiedAccountIsRejected(): void
@@ -90,24 +98,28 @@ final class AuthenticationTest extends WebTestCase
         $this->login($client, 'rotate@uni.example');
 
         self::assertResponseIsSuccessful();
-        $loginData = json_decode((string) $client->getResponse()->getContent(), true, flags: JSON_THROW_ON_ERROR);
-        $firstRefreshToken = $loginData['refresh_token'];
 
-        // Primer uso: debe funcionar y devolver un refresh token DISTINTO (rotación).
-        $client->request('POST', '/token/refresh', server: ['CONTENT_TYPE' => 'application/json'], content: json_encode([
-            'refresh_token' => $firstRefreshToken,
-        ], JSON_THROW_ON_ERROR));
+        // Sprint 6: refresh token is in an HttpOnly cookie — the BrowserKit
+        // cookie jar carries it automatically for subsequent requests.
+        $firstCookie = $client->getCookieJar()->get('refresh_token');
+        self::assertNotNull($firstCookie, 'Login must set a refresh_token cookie.');
+        $firstRefreshToken = $firstCookie->getValue();
+
+        // Primer uso: el token viaja automáticamente como cookie; sin body.
+        $client->request('POST', '/token/refresh', server: ['CONTENT_TYPE' => 'application/json'], content: '{}');
 
         self::assertResponseIsSuccessful();
-        $refreshData = json_decode((string) $client->getResponse()->getContent(), true, flags: JSON_THROW_ON_ERROR);
-        $secondRefreshToken = $refreshData['refresh_token'];
-        self::assertNotSame($firstRefreshToken, $secondRefreshToken);
+        $secondCookie = $client->getCookieJar()->get('refresh_token');
+        self::assertNotNull($secondCookie, 'Refresh must set a rotated refresh_token cookie.');
+        $secondRefreshToken = $secondCookie->getValue();
+        self::assertNotSame($firstRefreshToken, $secondRefreshToken, 'Each refresh must rotate the token (single_use: true).');
 
-        // Segundo uso del MISMO token original: debe fallar, ya fue invalidado (single_use).
-        $client->request('POST', '/token/refresh', server: ['CONTENT_TYPE' => 'application/json'], content: json_encode([
-            'refresh_token' => $firstRefreshToken,
-        ], JSON_THROW_ON_ERROR));
+        // Segundo uso del MISMO token original: la cookie del jar ahora contiene
+        // el segundo token. Para reproducir el replay, sobreescribimos la cookie
+        // con el primer token y volvemos a intentarlo.
+        $client->getCookieJar()->set(new Cookie('refresh_token', $firstRefreshToken));
+        $client->request('POST', '/token/refresh', server: ['CONTENT_TYPE' => 'application/json'], content: '{}');
 
-        self::assertFalse($client->getResponse()->isSuccessful());
+        self::assertFalse($client->getResponse()->isSuccessful(), 'Replayed refresh token must be rejected (single_use: true).');
     }
 }

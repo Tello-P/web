@@ -14,3 +14,6 @@ lexik_jwt_authentication:
     # email. 'user_identifier' fuerza a usar User::getUserIdentifier()
     # (email) tanto al emitir como al decodificar el token.
     user_id_claim: user_identifier
+    # Sprint 6 (I6.1): access token corto, el refresh token rotativo (ver
+    # gesdinet_jwt_refresh_token.yaml) es quien sostiene la sesión larga.
+    token_ttl: 900

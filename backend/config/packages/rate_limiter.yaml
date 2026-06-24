@@ -1,0 +1,35 @@
+framework:
+    rate_limiter:
+        # Sprint 6 (I6.3). Límites de DEV deliberadamente generosos: no hay
+        # producción real todavía (se sigue iterando en local), y un límite
+        # estricto aquí solo entorpecería las pruebas manuales del propio
+        # sprint. Los valores de PROD quedan decididos y escritos abajo,
+        # comentados — activarlos cuando exista despliegue real, no
+        # inventarlos de memoria en ese momento.
+        login:
+            policy: 'sliding_window'
+            limit: 20
+            interval: '1 minute'
+        register:
+            policy: 'sliding_window'
+            limit: 10
+            interval: '10 minutes'
+        review_create:
+            policy: 'sliding_window'
+            limit: 30
+            interval: '1 hour'
+        report_create:
+            policy: 'sliding_window'
+            limit: 20
+            interval: '10 minutes'
+        data_request_create:
+            policy: 'sliding_window'
+            limit: 20
+            interval: '1 day'
+
+        # --- PROD (activar al decidir infraestructura, ver plan I6.4) ---
+        # login:               { policy: 'sliding_window', limit: 5,  interval: '1 minute' }
+        # register:            { policy: 'sliding_window', limit: 3,  interval: '10 minutes' }
+        # review_create:       { policy: 'sliding_window', limit: 10, interval: '1 hour' }
+        # report_create:       { policy: 'sliding_window', limit: 5,  interval: '10 minutes' }
+        # data_request_create: { policy: 'sliding_window', limit: 5,  interval: '1 day' }

@@ -1,0 +1,15 @@
+nelmio_cors:
+    defaults:
+        origin_regex: true
+        allow_origin: ['%env(CORS_ALLOW_ORIGIN)%']
+        allow_methods: ['GET', 'OPTIONS', 'POST', 'PUT', 'PATCH', 'DELETE']
+        allow_headers: ['Content-Type', 'Authorization']
+        expose_headers: ['Link']
+        max_age: 3600
+        # Sprint 6 (I6.1): el refresh token viaja en cookie HttpOnly, no en
+        # el body — el navegador solo la envía/acepta en peticiones CORS si
+        # allow_credentials es true. Por eso allow_origin NUNCA puede ser
+        # '*' (incompatible con credentials, y exigido también por I6.3).
+        allow_credentials: true
+    paths:
+        '^/': null

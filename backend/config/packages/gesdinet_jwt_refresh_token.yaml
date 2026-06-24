@@ -5,3 +5,12 @@ gesdinet_jwt_refresh_token:
     # que es el criterio de aceptación del documento de planificación.
     single_use: true
     ttl: 2592000
+    # Sprint 6 (I6.1): el refresh token sale en cookie HttpOnly, no en el
+    # body JSON — el JS del frontend nunca lo toca, solo el navegador la
+    # reenvía automáticamente a POST /token/refresh.
+    cookie:
+        enabled: true
+        same_site: lax
+        http_only: true
+        secure: '%env(bool:COOKIE_SECURE)%'
+        remove_token_from_body: true

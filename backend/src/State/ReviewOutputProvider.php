@@ -9,6 +9,7 @@ use App\ApiResource\ReviewOutput;
 use App\Entity\Review;
 use App\Entity\ReviewTag;
 use App\Repository\ReviewRepository;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Uid\Uuid;
 
 /**
@@ -38,6 +39,14 @@ final class ReviewOutputProvider implements ProviderInterface
     public function provide(Operation $operation, array $uriVariables = [], array $context = []): ReviewOutput|array|null
     {
         if ($operation instanceof CollectionOperationInterface) {
+            /** @var Request|null $request */
+            $request = $context['request'] ?? null;
+            $professorId = $request?->query->get('professor');
+
+            if (\is_string($professorId) && Uuid::isValid($professorId)) {
+                return array_map(self::map(...), $this->reviews->findAllVisibleByProfessor(Uuid::fromString($professorId)));
+            }
+
             return array_map(self::map(...), $this->reviews->findAllVisible());
         }
 

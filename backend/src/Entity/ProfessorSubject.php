@@ -2,6 +2,8 @@
 
 namespace App\Entity;
 
+use ApiPlatform\Doctrine\Orm\Filter\SearchFilter;
+use ApiPlatform\Metadata\ApiFilter;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Get;
 use ApiPlatform\Metadata\GetCollection;
@@ -17,9 +19,16 @@ use Symfony\Component\Uid\Uuid;
 // exception_to_status global (config/packages/api_platform.yaml), no un
 // State Processor propio — no hay processors de escritura en el proyecto
 // todavía y esta asociación no necesita más lógica que un POST simple.
+//
+// ApiFilter (Sprint 6, I6.1): GET /professor_subjects?professor=<id>, para
+// que la ficha de profesor del frontend resuelva qué asignaturas puede
+// reseñar sin traer la colección completa. Entidad estándar sin provider
+// propio, así que el SearchFilter de Doctrine ya cubre esto sin código
+// adicional.
 #[ORM\Entity(repositoryClass: ProfessorSubjectRepository::class)]
 #[ORM\Table(name: 'professor_subject')]
 #[ORM\UniqueConstraint(name: 'uniq_professor_subject', columns: ['professor_id', 'subject_id'])]
+#[ApiFilter(SearchFilter::class, properties: ['professor' => 'exact'])]
 #[ApiResource(
     operations: [
         new GetCollection(),
