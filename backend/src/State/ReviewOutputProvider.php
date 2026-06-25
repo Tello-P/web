@@ -98,10 +98,17 @@ final class ReviewOutputProvider implements ProviderInterface
         $o = new ReviewOutput();
         $rid = (string) $review->getId();
 
-        $o->id = $rid;
-        $o->username = $review->getUser()->getUsername();
-        $o->date = $review->getCreatedAt()->format('Y-m-d');
-        $o->subjectName = $review->getProfessorSubject()->getSubject()->getName();
+        $subject = $review->getProfessorSubject()->getSubject();
+        $degree  = $subject->getDegree();
+
+        $o->id          = $rid;
+        $o->username    = $review->getUser()->getUsername();
+        $o->userId      = (string) $review->getUser()->getId();
+        $o->date        = $review->getCreatedAt()->format('Y-m-d');
+        $o->subjectName = $subject->getName();
+        $o->subjectIri  = '/api/subjects/' . $subject->getId();
+        $o->degreeIri   = '/api/degrees/' . $degree->getId();
+        $o->degreeName  = $degree->getName();
 
         $o->likeCount = $counts[$rid] ?? 0;
         $o->likedByMe = $likedByMe[$rid] ?? false;

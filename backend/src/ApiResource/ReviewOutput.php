@@ -20,6 +20,18 @@ final class ReviewOutput
     public string $subjectName = '';
 
     #[Groups(['review:read'])]
+    public string $subjectIri = '';
+
+    #[Groups(['review:read'])]
+    public string $degreeIri = '';
+
+    #[Groups(['review:read'])]
+    public string $degreeName = '';
+
+    #[Groups(['review:read'])]
+    public string $userId = '';
+
+    #[Groups(['review:read'])]
     public int $likeCount = 0;
 
     #[Groups(['review:read'])]

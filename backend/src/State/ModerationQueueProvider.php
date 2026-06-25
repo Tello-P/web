@@ -6,11 +6,7 @@ use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\ProviderInterface;
 use App\ApiResource\ModerationQueueItem;
 use App\Entity\Professor;
-use App\Entity\Review;
 use App\Repository\ProfessorRepository;
-use App\Repository\ReportRepository;
-use App\Repository\ReviewRepository;
-use Symfony\Component\Uid\Uuid;
 
 /**
  * GET /admin/moderation (Sprint 5, I5.1): lo denunciado (Report pending)
@@ -25,8 +21,6 @@ use Symfony\Component\Uid\Uuid;
 final class ModerationQueueProvider implements ProviderInterface
 {
     public function __construct(
-        private readonly ReportRepository $reports,
-        private readonly ReviewRepository $reviews,
         private readonly ProfessorRepository $professors,
     ) {
     }
@@ -39,55 +33,23 @@ final class ModerationQueueProvider implements ProviderInterface
      */
     public function provide(Operation $operation, array $uriVariables = [], array $context = []): array
     {
-        $reportedReviewIds = $this->reports->findReviewIdsWithPendingReport();
-        $reportedProfessorIds = $this->reports->findProfessorIdsWithPendingReport();
-
         $items = [];
 
-        foreach ($reportedReviewIds as $id) {
-            $review = $this->reviews->find(Uuid::fromString($id));
-            if (null !== $review) {
-                $items[] = self::reviewItem($review, reported: true);
-            }
-        }
-
-        foreach ($reportedProfessorIds as $id) {
-            $professor = $this->professors->find(Uuid::fromString($id));
-            if (null !== $professor) {
-                $items[] = self::professorItem($professor, reported: true);
-            }
-        }
-
         foreach ($this->professors->findBy(['needsReview' => true]) as $professor) {
-            if (\in_array((string) $professor->getId(), $reportedProfessorIds, true)) {
-                continue; // ya añadido arriba, con reported=true
-            }
-            $items[] = self::professorItem($professor, reported: false);
+            $items[] = self::professorItem($professor);
         }
 
         return $items;
     }
 
-    private static function reviewItem(Review $review, bool $reported): ModerationQueueItem
-    {
-        $item = new ModerationQueueItem();
-        $item->type = 'review';
-        $item->id = (string) $review->getId();
-        $item->summary = sprintf('Review de %s', $review->getUser()->getUsername());
-        $item->status = $review->getStatus()->value;
-        $item->reported = $reported;
-
-        return $item;
-    }
-
-    private static function professorItem(Professor $professor, bool $reported): ModerationQueueItem
+    private static function professorItem(Professor $professor): ModerationQueueItem
     {
         $item = new ModerationQueueItem();
         $item->type = 'professor';
         $item->id = (string) $professor->getId();
         $item->summary = $professor->getFullName();
         $item->status = $professor->getStatus()->value;
-        $item->reported = $reported;
+        $item->reported = false;
 
         return $item;
     }

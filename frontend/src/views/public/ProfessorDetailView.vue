@@ -151,14 +151,14 @@ async function toggleLike(reviewId: string) {
 // ── Reporte ───────────────────────────────────────────────────────────────────
 
 // type: 'professor' envía como professor IRI; 'review' envía como review IRI (para reportar username via su reseña)
-const reportTarget = ref<{ type: 'professor' | 'review'; label: string; iri: string } | null>(null)
+const reportTarget = ref<{ type: 'professor' | 'user' | 'subject' | 'degree'; label: string; iri: string } | null>(null)
 const reportReason = ref('nombre_inapropiado')
 const reportNote = ref('')
 const reportSending = ref(false)
 const reportSuccess = ref(false)
 const reportError = ref<string | null>(null)
 
-function openReport(type: 'professor' | 'review', label: string, iri: string) {
+function openReport(type: 'professor' | 'user' | 'subject' | 'degree', label: string, iri: string) {
   reportTarget.value = { type, label, iri }
   reportReason.value = 'nombre_inapropiado'
   reportNote.value = ''
@@ -175,8 +175,11 @@ async function sendReport() {
       reason: reportReason.value,
       reasonOtherText: reportReason.value === 'otro' ? reportNote.value.trim() || null : null,
     }
-    if (reportTarget.value.type === 'professor') payload.professor = reportTarget.value.iri
-    else payload.review = reportTarget.value.iri
+    const { type, iri } = reportTarget.value
+    if (type === 'professor') payload.professor = iri
+    else if (type === 'user') payload.targetUser = iri
+    else if (type === 'subject') payload.subject = iri
+    else if (type === 'degree') payload.degree = iri
     await submitReport(payload as Parameters<typeof submitReport>[0])
     reportSuccess.value = true
   } catch (e: unknown) {
@@ -486,10 +489,27 @@ function answeredBoolFields(review: ReviewOutput, fields: BoolSection[]) {
                   <button
                     v-if="auth.isAuthenticated"
                     class="rounded-full border border-gray-100 px-1.5 py-0.5 text-xs text-gray-300 hover:border-red-300 hover:text-red-400 transition"
-                    @click.stop="openReport('review', r.username, r['@id'])"
+                    @click.stop="openReport('user', r.username, '/api/users/' + r.userId)"
                   >!</button>
                 </div>
-                <p class="text-xs text-purple-600 font-medium">{{ r.subjectName }}</p>
+                <div class="flex items-center gap-1.5">
+                  <p class="text-xs text-purple-600 font-medium">{{ r.subjectName }}</p>
+                  <button
+                    v-if="auth.isAuthenticated"
+                    class="rounded-full border border-gray-100 px-1 py-0.5 text-xs text-gray-300 hover:border-red-300 hover:text-red-400 transition leading-none"
+                    @click.stop="openReport('subject', r.subjectName, r.subjectIri)"
+                    title="Reportar asignatura"
+                  >!</button>
+                </div>
+                <div class="flex items-center gap-1.5">
+                  <p class="text-xs text-gray-400">{{ r.degreeName }}</p>
+                  <button
+                    v-if="auth.isAuthenticated"
+                    class="rounded-full border border-gray-100 px-1 py-0.5 text-xs text-gray-300 hover:border-red-300 hover:text-red-400 transition leading-none"
+                    @click.stop="openReport('degree', r.degreeName, r.degreeIri)"
+                    title="Reportar grado"
+                  >!</button>
+                </div>
               </div>
             </div>
             <span class="text-xs text-gray-400">{{ r.date }}</span>

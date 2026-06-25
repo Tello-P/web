@@ -77,16 +77,18 @@ final class ReportResolutionProcessor implements ProcessorInterface
 
     private function applyContentAction(Report $report): void
     {
-        $review = $report->getReview();
-        if (null !== $review) {
-            $this->hideReview($review);
-
+        if (null !== $report->getReview()) {
+            $this->hideReview($report->getReview());
             return;
         }
 
-        $professor = $report->getProfessor();
-        \assert(null !== $professor); // ReportInput ya garantiza exactamente uno de los dos
-        $this->demoteProfessor($professor);
+        if (null !== $report->getProfessor()) {
+            $this->demoteProfessor($report->getProfessor());
+            return;
+        }
+
+        // Subject, Degree y User no tienen estado automático gestionable aquí:
+        // el admin edita o elimina manualmente desde CatalogView / gestión de usuarios.
     }
 
     /**

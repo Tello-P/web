@@ -77,6 +77,10 @@ export interface ReviewOutput {
   username: string
   date: string
   subjectName: string
+  subjectIri: string
+  degreeIri: string
+  degreeName: string
+  userId: string
   likeCount: number
   likedByMe: boolean
   scoreGlobal: number
@@ -199,6 +203,9 @@ export interface Report {
   id: string
   review: string | null
   professor: string | null
+  subject: string | null
+  degree: string | null
+  targetUser: string | null
   reason: string
   reasonOtherText: string | null
   status: 'pending' | 'resolved' | 'dismissed'

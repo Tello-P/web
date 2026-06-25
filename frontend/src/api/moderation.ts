@@ -26,8 +26,9 @@ export async function listReports(): Promise<Report[]> {
   return data.member
 }
 
-export function resolveReport(id: string, payload: ReportResolutionPayload) {
-  return http.post(`/api/reports/${id}/resolve`, payload)
+export async function resolveReport(id: string, payload: ReportResolutionPayload): Promise<Report> {
+  const { data } = await http.post<Report>(`/api/reports/${id}/resolve`, payload)
+  return data
 }
 
 export async function listDataRequests(): Promise<DataRequest[]> {
