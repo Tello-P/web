@@ -1,40 +1,41 @@
 <script setup lang="ts">
 import { ref, onMounted, computed } from 'vue'
-import { getProfessor, listProfessorSubjects, getSubject } from '../../api/professors'
-import { listReviewsByProfessor, listReviewTags, createReview, likeReview } from '../../api/reviews'
+import { useRouter } from 'vue-router'
+import {
+  getProfessor, listProfessorSubjects, getSubject,
+  listUniversities, listDegreesByUniversity, listSubjectsByDegree,
+  createProfessorSubject,
+} from '../../api/professors'
+import { listReviewsByProfessor, createReview, likeReview } from '../../api/reviews'
+import { submitProfessorClaim } from '../../api/moderation'
 import { useAuthStore } from '../../stores/auth'
-import type { Professor, ProfessorSubject, ReviewOutput, ReviewTag } from '../../types/api'
+import type { Professor, ProfessorSubject, ReviewOutput, ReviewInputPayload, University, Degree, Subject } from '../../types/api'
 
 const props = defineProps<{ id: string }>()
 const auth = useAuthStore()
+const router = useRouter()
 
 const professor = ref<Professor | null>(null)
 const reviews = ref<ReviewOutput[]>([])
 const subjectOptions = ref<{ professorSubjectIri: string; subjectName: string }[]>([])
-const tags = ref<ReviewTag[]>([])
+const filterSubject = ref<string>('')
 
-const selectedProfessorSubject = ref('')
-const scoreGlobal = ref(8)
-const scoreEase = ref(8)
-const scoreLearning = ref(8)
-const description = ref('')
-const tips = ref('')
-const academicYear = ref(new Date().getFullYear())
-const selectedTags = ref<string[]>([])
+const filteredReviews = computed(() =>
+  filterSubject.value
+    ? reviews.value.filter(r => r.subjectName === filterSubject.value)
+    : reviews.value
+)
 
-const formError = ref<string | null>(null)
-const submitting = ref(false)
+const reviewSubjects = computed(() => [...new Set(reviews.value.map(r => r.subjectName))].sort())
 
 async function loadAll() {
-  const [profData, reviewsData, tagsData, professorSubjects] = await Promise.all([
+  const [profData, reviewsData, professorSubjects] = await Promise.all([
     getProfessor(props.id),
     listReviewsByProfessor(props.id),
-    listReviewTags(),
     listProfessorSubjects(props.id),
   ])
   professor.value = profData
   reviews.value = reviewsData
-  tags.value = tagsData
 
   subjectOptions.value = await Promise.all(
     professorSubjects.map(async (ps: ProfessorSubject) => {
@@ -51,36 +52,72 @@ onMounted(loadAll)
 
 const averageLabel = computed(() => professor.value?.globalRatingCache.toFixed(1) ?? '—')
 
+// ── Formulario ────────────────────────────────────────────────────────────────
+
+const selectedProfessorSubject = ref('')
+const formError = ref<string | null>(null)
+const submitting = ref(false)
+
+function emptyForm(): ReviewInputPayload {
+  return {
+    professorSubject: '',
+    scoreGlobal: 5,
+    scoreDifficulty: null,
+    scoreWorkload: null,
+    scoreExamDifficulty: null,
+    attendanceMandatory: null,
+    attendanceCountsForGrade: null,
+    manyAssignments: null,
+    assignmentsWeightMoreThanExam: null,
+    allowsNotesInExam: null,
+    participationBoostsGrade: null,
+    explainsWell: null,
+    accessible: null,
+    examIsTest: null,
+    givesSecondChances: null,
+    followsFixedSyllabus: null,
+    gradesQuickly: null,
+    repeatsOldExams: null,
+    wrongAnswerPenalty: null,
+    wrongAnswerPenaltyAmount: null,
+    reusesOldQuestions: null,
+    givesClosedSyllabus: null,
+    unexpectedExams: null,
+    sharesSampleExams: null,
+    allowsCalculatorFormulaSheet: null,
+    roundsUpFinalGrade: null,
+    hasPartialExams: null,
+    savesPartialGrades: null,
+    assignmentsBoostGradeALot: null,
+    hasFinalExam: null,
+    canPassWithoutAttending: null,
+    extraPoints: null,
+    averagesEvenIfFail: null,
+    reputationHard: null,
+    takesAttendance: null,
+    attendanceFrequency: null,
+    penalizesSpelling: null,
+    allowsLateSubmissions: null,
+    requiresTutoringSessions: null,
+    hasRecordedClassesOrOnlineMaterial: null,
+  }
+}
+
+const form = ref<ReviewInputPayload>(emptyForm())
+
 async function submitReview() {
   formError.value = null
   submitting.value = true
   try {
-    await createReview({
-      professorSubject: selectedProfessorSubject.value,
-      scoreGlobal: scoreGlobal.value,
-      scoreEase: scoreEase.value,
-      scoreLearning: scoreLearning.value,
-      description: description.value,
-      tips: tips.value,
-      academicYear: academicYear.value,
-      tags: selectedTags.value,
-    })
-    description.value = ''
-    tips.value = ''
-    selectedTags.value = []
-    // Los agregados se calculan en backend: tras crear, recargamos en vez
-    // de actualizar la media localmente.
+    await createReview({ ...form.value, professorSubject: selectedProfessorSubject.value })
+    form.value = emptyForm()
     await loadAll()
   } catch (e: unknown) {
     const status = (e as { response?: { status?: number } })?.response?.status
     const detail = (e as { response?: { data?: { detail?: string } } })?.response?.data?.detail
     if (status === 409) {
-      // El cooldown se reinicia con cada edición (incluida la propia
-      // creación inicial): el mensaje aclara que es por la última vez que
-      // se tocó esta reseña, no por la reseña original, para que una
-      // corrección menor no sorprenda al usuario con 30 días de espera.
       formError.value = detail
-        ? `${detail} (el plazo se cuenta desde tu última edición de esta reseña, no desde la primera vez que la creaste)`
+        ? `${detail} (el plazo se cuenta desde tu última edición de esta reseña)`
         : 'Ya reseñaste esto recientemente.'
     } else {
       formError.value = 'No se pudo enviar la reseña.'
@@ -93,65 +130,819 @@ async function submitReview() {
 async function toggleLike(reviewId: string) {
   await likeReview(reviewId)
 }
+
+// ── Añadir asignatura a este profesor ────────────────────────────────────────
+
+const showAddSubject = ref(false)
+const addSubjUnis = ref<University[]>([])
+const addSubjDegrees = ref<Degree[]>([])
+const addSubjSubjects = ref<Subject[]>([])
+const addSubjForm = ref({ uniId: '', degreeId: '', subjectId: '' })
+const addSubjSaving = ref(false)
+const addSubjError = ref('')
+const addSubjSuccess = ref('')
+
+async function openAddSubject() {
+  showAddSubject.value = true
+  if (!addSubjUnis.value.length) addSubjUnis.value = await listUniversities()
+}
+
+async function onAddSubjUni(id: string) {
+  addSubjDegrees.value = id ? await listDegreesByUniversity(id) : []
+  addSubjForm.value.degreeId = ''
+  addSubjForm.value.subjectId = ''
+  addSubjSubjects.value = []
+}
+
+async function onAddSubjDegree(id: string) {
+  addSubjSubjects.value = id ? await listSubjectsByDegree(id) : []
+  addSubjForm.value.subjectId = ''
+}
+
+async function submitAddSubject() {
+  addSubjError.value = ''
+  addSubjSuccess.value = ''
+  const subject = addSubjSubjects.value.find(s => s.id === addSubjForm.value.subjectId)
+  if (!subject || !professor.value) return
+  addSubjSaving.value = true
+  try {
+    await createProfessorSubject({ professor: professor.value['@id'], subject: subject['@id'] })
+    subjectOptions.value = [...subjectOptions.value, { professorSubjectIri: '', subjectName: subject.name }]
+    addSubjSuccess.value = `"${subject.name}" añadida correctamente.`
+    addSubjForm.value = { uniId: '', degreeId: '', subjectId: '' }
+    addSubjDegrees.value = []
+    addSubjSubjects.value = []
+  } catch {
+    addSubjError.value = 'No se pudo añadir la asignatura. Puede que ya exista.'
+  } finally {
+    addSubjSaving.value = false
+  }
+}
+
+// ── Reclamación de perfil ─────────────────────────────────────────────────────
+
+const showClaimForm = ref(false)
+const claimForm = ref({ requesterName: '', requesterEmail: '', message: '', type: 'supresion' as 'supresion' | 'oposicion' | 'rectificacion' })
+const claimSubmitting = ref(false)
+const claimError = ref<string | null>(null)
+const claimSuccess = ref(false)
+
+async function submitClaim() {
+  claimError.value = null
+  claimSubmitting.value = true
+  try {
+    await submitProfessorClaim({
+      ...claimForm.value,
+      professor: `/api/professors/${props.id}`,
+      honeypot: '',
+    })
+    claimSuccess.value = true
+    showClaimForm.value = false
+  } catch {
+    claimError.value = 'No se pudo enviar la solicitud. Inténtalo de nuevo.'
+  } finally {
+    claimSubmitting.value = false
+  }
+}
+
+// ── Helpers de visualización ──────────────────────────────────────────────────
+
+function scoreColor(v: number, max: number): string {
+  const ratio = v / max
+  if (ratio >= 0.7) return 'text-green-600'
+  if (ratio >= 0.4) return 'text-yellow-600'
+  return 'text-red-500'
+}
+
+function globalScoreColor(v: number): string {
+  if (v >= 7) return 'text-green-600'
+  if (v >= 5) return 'text-yellow-600'
+  return 'text-red-500'
+}
+
+// Campos booleanos por sección para mostrar en las reseñas (solo los que no son null)
+type BoolSection = { label: string; key: keyof ReviewOutput }
+
+const generalFields: BoolSection[] = [
+  { label: 'Asistencia obligatoria', key: 'attendanceMandatory' },
+  { label: 'Asistencia cuenta para nota', key: 'attendanceCountsForGrade' },
+  { label: 'Muchos trabajos', key: 'manyAssignments' },
+  { label: 'Trabajos pesan más que el examen', key: 'assignmentsWeightMoreThanExam' },
+  { label: 'Permite apuntes en el examen', key: 'allowsNotesInExam' },
+  { label: 'Sube nota con participación', key: 'participationBoostsGrade' },
+  { label: 'Explica bien', key: 'explainsWell' },
+  { label: 'Resuelve dudas / accesible', key: 'accessible' },
+  { label: 'Examen tipo test', key: 'examIsTest' },
+  { label: 'Da segundas oportunidades', key: 'givesSecondChances' },
+  { label: 'Sigue temario fijo', key: 'followsFixedSyllabus' },
+  { label: 'Corrige rápido', key: 'gradesQuickly' },
+]
+
+const examFields: BoolSection[] = [
+  { label: 'Repite exámenes de años anteriores', key: 'repeatsOldExams' },
+  { label: 'Reutiliza preguntas de exámenes pasados', key: 'reusesOldQuestions' },
+  { label: 'Da temario cerrado', key: 'givesClosedSyllabus' },
+  { label: 'Exámenes sorpresa', key: 'unexpectedExams' },
+  { label: 'Sube modelos de examen', key: 'sharesSampleExams' },
+  { label: 'Permite calculadora / formulario', key: 'allowsCalculatorFormulaSheet' },
+  { label: 'Redondea la nota hacia arriba', key: 'roundsUpFinalGrade' },
+]
+
+const tricksFields: BoolSection[] = [
+  { label: 'Tiene liberatorios (parciales)', key: 'hasPartialExams' },
+  { label: 'Guarda notas de parciales', key: 'savesPartialGrades' },
+  { label: 'Los trabajos suben mucho la nota', key: 'assignmentsBoostGradeALot' },
+  { label: 'Hay examen final', key: 'hasFinalExam' },
+  { label: 'Se puede aprobar sin asistir', key: 'canPassWithoutAttending' },
+  { label: 'Da puntos extra', key: 'extraPoints' },
+  { label: 'Hace media aunque suspendas una parte', key: 'averagesEvenIfFail' },
+]
+
+const logisticsFields: BoolSection[] = [
+  { label: 'Penaliza faltas de ortografía', key: 'penalizesSpelling' },
+  { label: 'Permite entregar tarde', key: 'allowsLateSubmissions' },
+  { label: 'Exige tutorías', key: 'requiresTutoringSessions' },
+  { label: 'Clases grabadas / material online', key: 'hasRecordedClassesOrOnlineMaterial' },
+]
+
+function answeredBoolFields(review: ReviewOutput, fields: BoolSection[]) {
+  return fields.filter(f => review[f.key] !== null && review[f.key] !== undefined)
+}
 </script>
 
 <template>
   <div v-if="professor" class="space-y-8">
-    <header>
-      <h1 class="text-2xl font-semibold">{{ professor.fullName }}</h1>
-      <p class="text-gray-600">
-        Media: <strong>{{ averageLabel }}</strong> ({{ professor.reviewCount }} reseñas)
-      </p>
-    </header>
 
+    <!-- Header del profesor -->
+    <div class="rounded-xl border border-gray-200 bg-white shadow-sm p-6 space-y-3">
+      <button
+        class="flex items-center gap-1 text-sm text-gray-500 hover:text-gray-700 transition"
+        @click="router.back()"
+      >
+        <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7" />
+        </svg>
+        Volver
+      </button>
+
+      <h1 class="text-2xl font-bold text-gray-800">{{ professor.fullName }}</h1>
+
+      <div class="flex items-center gap-3">
+        <div class="flex items-center gap-1.5">
+          <svg class="h-5 w-5 text-yellow-400" fill="currentColor" viewBox="0 0 20 20">
+            <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
+          </svg>
+          <span :class="['text-2xl font-bold', globalScoreColor(professor.globalRatingCache)]">{{ averageLabel }}</span>
+          <span class="text-sm text-gray-400">/ 10</span>
+        </div>
+        <span class="text-sm text-gray-400">({{ professor.reviewCount }} reseñas)</span>
+      </div>
+    </div>
+
+    <!-- Reclamación de perfil -->
+    <div v-if="claimSuccess" class="rounded-xl border border-green-200 bg-green-50 p-4 text-sm text-green-700">
+      Solicitud enviada correctamente. El equipo de administración la revisará y se pondrá en contacto contigo.
+    </div>
+
+    <div v-else class="rounded-xl border border-gray-200 bg-white shadow-sm p-4">
+      <div v-if="!showClaimForm" class="flex items-center justify-between">
+        <p class="text-sm text-gray-500">¿Eres este profesor y quieres gestionar tu perfil o reseñas?</p>
+        <button
+          class="shrink-0 ml-4 rounded-lg border border-purple-700 px-3 py-1.5 text-sm text-purple-700 hover:bg-purple-50 transition"
+          @click="showClaimForm = true"
+        >
+          Soy este profesor
+        </button>
+      </div>
+
+      <form v-else class="space-y-4" @submit.prevent="submitClaim">
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm font-semibold text-gray-700">Solicitud sobre tu perfil</h3>
+          <button type="button" class="text-xs text-gray-400 hover:text-gray-600" @click="showClaimForm = false">Cancelar</button>
+        </div>
+
+        <div class="space-y-1">
+          <label class="block text-xs font-medium text-gray-600">¿Qué solicitas?</label>
+          <div class="flex gap-2 flex-wrap">
+            <label v-for="opt in [
+              { value: 'supresion', label: 'Eliminación de mis datos / reseñas' },
+              { value: 'oposicion', label: 'Oposición al tratamiento' },
+              { value: 'rectificacion', label: 'Corrección de datos incorrectos' },
+            ]" :key="opt.value" class="flex items-center gap-1.5 text-xs cursor-pointer">
+              <input type="radio" :value="opt.value" v-model="claimForm.type" class="accent-purple-700" />
+              {{ opt.label }}
+            </label>
+          </div>
+        </div>
+
+        <div class="grid gap-3 sm:grid-cols-2">
+          <div class="space-y-1">
+            <label class="block text-xs font-medium text-gray-600">Tu nombre completo <span class="text-red-500">*</span></label>
+            <input
+              v-model="claimForm.requesterName"
+              required
+              placeholder="Nombre Apellido"
+              class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500"
+            />
+          </div>
+          <div class="space-y-1">
+            <label class="block text-xs font-medium text-gray-600">Email institucional <span class="text-red-500">*</span></label>
+            <input
+              v-model="claimForm.requesterEmail"
+              type="email"
+              required
+              placeholder="nombre@universidad.es"
+              class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500"
+            />
+          </div>
+        </div>
+
+        <div class="space-y-1">
+          <label class="block text-xs font-medium text-gray-600">Explica brevemente tu solicitud</label>
+          <textarea
+            v-model="claimForm.message"
+            rows="3"
+            placeholder="Describe el motivo de tu solicitud o qué información consideras incorrecta…"
+            class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500 resize-none"
+          ></textarea>
+        </div>
+
+        <p class="text-xs text-gray-400">
+          Verificaremos tu identidad por email antes de tomar ninguna acción. Plazo de respuesta: 1 mes (Art. 12 RGPD).
+        </p>
+
+        <p v-if="claimError" class="rounded-lg bg-red-50 px-3 py-2 text-xs text-red-600">{{ claimError }}</p>
+
+        <button
+          type="submit"
+          :disabled="claimSubmitting"
+          class="rounded-lg bg-purple-700 px-4 py-2 text-sm text-white font-medium hover:bg-purple-800 transition disabled:opacity-50"
+        >
+          {{ claimSubmitting ? 'Enviando…' : 'Enviar solicitud' }}
+        </button>
+      </form>
+    </div>
+
+    <!-- Lista de reseñas -->
     <section>
-      <h2 class="mb-2 text-lg font-medium">Reseñas</h2>
-      <ul class="space-y-3">
-        <li v-for="r in reviews" :key="r.id" class="rounded border p-3">
-          <div class="flex items-center justify-between text-sm text-gray-500">
-            <span>{{ r.username }} · {{ r.date }}</span>
-            <button v-if="auth.isAuthenticated" class="text-purple-700" @click="toggleLike(r.id)">Me gusta</button>
+      <div class="mb-3 flex items-center justify-between gap-3 flex-wrap">
+        <h2 class="text-lg font-semibold text-gray-700">
+          Reseñas
+          <span v-if="filterSubject" class="text-sm font-normal text-gray-400">({{ filteredReviews.length }} de {{ reviews.length }})</span>
+        </h2>
+        <div v-if="reviewSubjects.length > 1" class="flex items-center gap-2">
+          <label class="text-xs text-gray-500 shrink-0">Filtrar por asignatura:</label>
+          <select
+            v-model="filterSubject"
+            class="rounded-lg border border-gray-300 px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-purple-500"
+          >
+            <option value="">Todas</option>
+            <option v-for="s in reviewSubjects" :key="s" :value="s">{{ s }}</option>
+          </select>
+        </div>
+      </div>
+      <div class="space-y-4">
+
+        <div
+          v-for="r in filteredReviews"
+          :key="r.id"
+          class="rounded-xl border border-gray-200 bg-white shadow-sm p-5 space-y-4"
+        >
+          <!-- Cabecera -->
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <div class="h-8 w-8 rounded-full bg-purple-100 flex items-center justify-center text-purple-700 text-sm font-bold">
+                {{ r.username.charAt(0).toUpperCase() }}
+              </div>
+              <div>
+                <span class="text-sm font-medium text-gray-700">{{ r.username }}</span>
+                <p class="text-xs text-purple-600 font-medium">{{ r.subjectName }}</p>
+              </div>
+            </div>
+            <span class="text-xs text-gray-400">{{ r.date }}</span>
           </div>
-          <p class="mt-1">{{ r.description }}</p>
-          <p v-if="r.tips" class="mt-1 text-sm text-gray-600">Consejo: {{ r.tips }}</p>
-          <div class="mt-2 flex gap-1">
-            <span v-for="t in r.tags" :key="t" class="rounded bg-gray-100 px-2 py-0.5 text-xs">{{ t }}</span>
+
+          <!-- Puntuación global -->
+          <div class="flex items-center gap-4">
+            <div class="flex flex-col items-center">
+              <span :class="['text-3xl font-bold', globalScoreColor(r.scoreGlobal)]">{{ r.scoreGlobal }}</span>
+              <span class="text-xs text-gray-400">/ 10</span>
+            </div>
+            <div class="flex-1 space-y-1.5">
+              <div v-if="r.scoreDifficulty !== null" class="flex items-center gap-2">
+                <span class="text-xs text-gray-500 w-28 shrink-0">Dificultad de aprobar</span>
+                <div class="flex gap-0.5">
+                  <span
+                    v-for="i in 5" :key="i"
+                    :class="['h-2 w-5 rounded-sm', i <= r.scoreDifficulty! ? 'bg-orange-400' : 'bg-gray-200']"
+                  ></span>
+                </div>
+                <span class="text-xs text-gray-500">{{ r.scoreDifficulty }}/5</span>
+              </div>
+              <div v-if="r.scoreWorkload !== null" class="flex items-center gap-2">
+                <span class="text-xs text-gray-500 w-28 shrink-0">Carga de trabajo</span>
+                <div class="flex gap-0.5">
+                  <span
+                    v-for="i in 5" :key="i"
+                    :class="['h-2 w-5 rounded-sm', i <= r.scoreWorkload! ? 'bg-blue-400' : 'bg-gray-200']"
+                  ></span>
+                </div>
+                <span class="text-xs text-gray-500">{{ r.scoreWorkload }}/5</span>
+              </div>
+              <div v-if="r.scoreExamDifficulty !== null" class="flex items-center gap-2">
+                <span class="text-xs text-gray-500 w-28 shrink-0">Exámenes</span>
+                <div class="flex gap-0.5">
+                  <span
+                    v-for="i in 5" :key="i"
+                    :class="['h-2 w-5 rounded-sm', i <= r.scoreExamDifficulty! ? 'bg-red-400' : 'bg-gray-200']"
+                  ></span>
+                </div>
+                <span class="text-xs text-gray-500">{{ r.scoreExamDifficulty }}/5</span>
+              </div>
+            </div>
           </div>
-        </li>
-        <li v-if="reviews.length === 0" class="text-gray-500">Aún no hay reseñas.</li>
-      </ul>
+
+          <!-- Reputación (campo especial) -->
+          <div v-if="r.reputationHard !== null">
+            <span
+              :class="['inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-medium',
+                r.reputationHard ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700']"
+            >
+              {{ r.reputationHard ? '💀 Fama de hueso' : '😊 Fama de fácil' }}
+            </span>
+          </div>
+
+          <!-- General -->
+          <div v-if="answeredBoolFields(r, generalFields).length > 0">
+            <p class="text-xs font-semibold uppercase tracking-wide text-gray-400 mb-1.5">General</p>
+            <div class="flex flex-wrap gap-1.5">
+              <span
+                v-for="f in answeredBoolFields(r, generalFields)"
+                :key="f.key"
+                :class="['inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs',
+                  r[f.key] ? 'border-green-200 bg-green-50 text-green-700' : 'border-red-200 bg-red-50 text-red-600']"
+              >
+                <span>{{ r[f.key] ? '✓' : '✗' }}</span>
+                {{ f.label }}
+              </span>
+            </div>
+          </div>
+
+          <!-- Exámenes -->
+          <div v-if="answeredBoolFields(r, examFields).length > 0 || r.wrongAnswerPenalty !== null">
+            <p class="text-xs font-semibold uppercase tracking-wide text-gray-400 mb-1.5">Exámenes</p>
+            <div class="flex flex-wrap gap-1.5">
+              <span
+                v-for="f in answeredBoolFields(r, examFields)"
+                :key="f.key"
+                :class="['inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs',
+                  r[f.key] ? 'border-green-200 bg-green-50 text-green-700' : 'border-red-200 bg-red-50 text-red-600']"
+              >
+                <span>{{ r[f.key] ? '✓' : '✗' }}</span>
+                {{ f.label }}
+              </span>
+              <span
+                v-if="r.wrongAnswerPenalty !== null"
+                :class="['inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs',
+                  r.wrongAnswerPenalty ? 'border-red-200 bg-red-50 text-red-600' : 'border-green-200 bg-green-50 text-green-700']"
+              >
+                <span>{{ r.wrongAnswerPenalty ? '✗' : '✓' }}</span>
+                Los fallos restan<template v-if="r.wrongAnswerPenalty && r.wrongAnswerPenaltyAmount"> ({{ r.wrongAnswerPenaltyAmount }})</template>
+              </span>
+            </div>
+          </div>
+
+          <!-- Trucos para aprobar -->
+          <div v-if="answeredBoolFields(r, tricksFields).length > 0">
+            <p class="text-xs font-semibold uppercase tracking-wide text-gray-400 mb-1.5">Trucos para aprobar</p>
+            <div class="flex flex-wrap gap-1.5">
+              <span
+                v-for="f in answeredBoolFields(r, tricksFields)"
+                :key="f.key"
+                :class="['inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs',
+                  r[f.key] ? 'border-green-200 bg-green-50 text-green-700' : 'border-red-200 bg-red-50 text-red-600']"
+              >
+                <span>{{ r[f.key] ? '✓' : '✗' }}</span>
+                {{ f.label }}
+              </span>
+            </div>
+          </div>
+
+          <!-- Logística -->
+          <div v-if="answeredBoolFields(r, logisticsFields).length > 0 || r.takesAttendance !== null">
+            <p class="text-xs font-semibold uppercase tracking-wide text-gray-400 mb-1.5">Logística</p>
+            <div class="flex flex-wrap gap-1.5">
+              <span
+                v-if="r.takesAttendance !== null"
+                :class="['inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs',
+                  r.takesAttendance ? 'border-orange-200 bg-orange-50 text-orange-700' : 'border-green-200 bg-green-50 text-green-700']"
+              >
+                <span>{{ r.takesAttendance ? '✓' : '✗' }}</span>
+                Pasa lista<template v-if="r.takesAttendance && r.attendanceFrequency"> ({{ r.attendanceFrequency }})</template>
+              </span>
+              <span
+                v-for="f in answeredBoolFields(r, logisticsFields)"
+                :key="f.key"
+                :class="['inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs',
+                  r[f.key] ? 'border-green-200 bg-green-50 text-green-700' : 'border-red-200 bg-red-50 text-red-600']"
+              >
+                <span>{{ r[f.key] ? '✓' : '✗' }}</span>
+                {{ f.label }}
+              </span>
+            </div>
+          </div>
+
+          <!-- Like -->
+          <div class="pt-1 border-t border-gray-100">
+            <button
+              v-if="auth.isAuthenticated"
+              class="flex items-center gap-1 text-sm text-gray-500 hover:text-purple-700 transition"
+              @click="toggleLike(r.id)"
+            >
+              <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round"
+                  d="M14 10h4.764a2 2 0 011.789 2.894l-3.5 7A2 2 0 0115.263 21h-4.017c-.163 0-.326-.02-.485-.06L7 20m7-10V5a2 2 0 00-2-2h-.095c-.5 0-.905.405-.905.905 0 .714-.211 1.412-.608 1.91L7 9m7 1H7m0 0H4a1 1 0 00-1 1v6a1 1 0 001 1h2.5" />
+              </svg>
+              Útil
+            </button>
+          </div>
+        </div>
+
+        <p v-if="filteredReviews.length === 0" class="text-center text-gray-400 py-8">
+          {{ reviews.length === 0 ? 'Aún no hay reseñas para este profesor.' : 'No hay reseñas para esta asignatura.' }}
+        </p>
+      </div>
     </section>
 
+    <!-- Añadir asignatura -->
+    <section v-if="auth.isAuthenticated">
+      <div v-if="!showAddSubject">
+        <button
+          type="button"
+          class="flex items-center gap-2 rounded-lg border border-dashed border-purple-300 px-4 py-2.5 text-sm text-purple-700 hover:bg-purple-50 transition"
+          @click="openAddSubject"
+        >
+          <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+          </svg>
+          Añadir asignatura a este profesor
+        </button>
+      </div>
+
+      <div v-else class="rounded-xl border border-gray-200 bg-white shadow-sm p-5 space-y-4">
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm font-semibold text-gray-700">Añadir asignatura a {{ professor?.fullName }}</h3>
+          <button type="button" class="text-gray-400 hover:text-gray-600 text-lg leading-none" @click="showAddSubject = false">✕</button>
+        </div>
+
+        <div class="grid gap-3 sm:grid-cols-3">
+          <div class="space-y-1">
+            <label class="block text-xs font-medium text-gray-600">Universidad</label>
+            <select
+              v-model="addSubjForm.uniId"
+              class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500"
+              @change="onAddSubjUni(addSubjForm.uniId)"
+            >
+              <option value="">Selecciona…</option>
+              <option v-for="u in addSubjUnis" :key="u.id" :value="u.id">{{ u.acronym }}</option>
+            </select>
+          </div>
+          <div class="space-y-1">
+            <label class="block text-xs font-medium text-gray-600">Grado</label>
+            <select
+              v-model="addSubjForm.degreeId"
+              :disabled="!addSubjForm.uniId"
+              class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500 disabled:bg-gray-100 disabled:text-gray-400"
+              @change="onAddSubjDegree(addSubjForm.degreeId)"
+            >
+              <option value="">Selecciona…</option>
+              <option v-for="d in addSubjDegrees" :key="d.id" :value="d.id">{{ d.name }}</option>
+            </select>
+          </div>
+          <div class="space-y-1">
+            <label class="block text-xs font-medium text-gray-600">Asignatura</label>
+            <select
+              v-model="addSubjForm.subjectId"
+              :disabled="!addSubjForm.degreeId"
+              class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500 disabled:bg-gray-100 disabled:text-gray-400"
+            >
+              <option value="">Selecciona…</option>
+              <option v-for="s in addSubjSubjects" :key="s.id" :value="s.id">{{ s.name }}</option>
+            </select>
+          </div>
+        </div>
+
+        <p v-if="addSubjError" class="text-xs text-red-600">{{ addSubjError }}</p>
+        <p v-if="addSubjSuccess" class="text-xs text-green-700">{{ addSubjSuccess }}</p>
+
+        <button
+          type="button"
+          :disabled="addSubjSaving || !addSubjForm.subjectId"
+          class="rounded-lg bg-purple-700 px-4 py-2 text-sm text-white font-medium hover:bg-purple-800 transition disabled:opacity-50"
+          @click="submitAddSubject"
+        >
+          {{ addSubjSaving ? 'Guardando…' : 'Añadir asignatura' }}
+        </button>
+      </div>
+    </section>
+
+    <!-- Formulario de reseña -->
     <section v-if="auth.isAuthenticated && subjectOptions.length > 0">
-      <h2 class="mb-2 text-lg font-medium">Escribir reseña</h2>
-      <form class="space-y-3 rounded border p-4" @submit.prevent="submitReview">
-        <select v-model="selectedProfessorSubject" class="w-full rounded border px-3 py-2">
-          <option v-for="o in subjectOptions" :key="o.professorSubjectIri" :value="o.professorSubjectIri">
-            {{ o.subjectName }}
-          </option>
-        </select>
-        <div class="grid grid-cols-3 gap-2">
-          <label class="text-sm">Global <input v-model.number="scoreGlobal" type="number" min="1" max="10" class="w-full rounded border px-2 py-1" /></label>
-          <label class="text-sm">Facilidad <input v-model.number="scoreEase" type="number" min="1" max="10" class="w-full rounded border px-2 py-1" /></label>
-          <label class="text-sm">Aprendizaje <input v-model.number="scoreLearning" type="number" min="1" max="10" class="w-full rounded border px-2 py-1" /></label>
+      <h2 class="mb-3 text-lg font-semibold text-gray-700">Escribir reseña</h2>
+      <form class="rounded-xl border border-gray-200 bg-white shadow-sm p-6 space-y-6" @submit.prevent="submitReview">
+
+        <!-- Asignatura -->
+        <div class="space-y-1">
+          <label class="block text-sm font-medium text-gray-700">Asignatura</label>
+          <select
+            v-model="selectedProfessorSubject"
+            class="w-full rounded-lg border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-purple-500"
+          >
+            <option v-for="o in subjectOptions" :key="o.professorSubjectIri" :value="o.professorSubjectIri">
+              {{ o.subjectName }}
+            </option>
+          </select>
         </div>
-        <textarea v-model="description" placeholder="Descripción" required class="w-full rounded border px-3 py-2"></textarea>
-        <textarea v-model="tips" placeholder="Consejos (opcional)" class="w-full rounded border px-3 py-2"></textarea>
-        <input v-model.number="academicYear" type="number" class="w-full rounded border px-3 py-2" />
-        <div class="flex flex-wrap gap-2">
-          <label v-for="t in tags" :key="t.id" class="flex items-center gap-1 text-sm">
-            <input type="checkbox" :value="t.id" v-model="selectedTags" />
-            {{ t.name }}
+
+        <!-- Valoración global -->
+        <div class="space-y-2">
+          <label class="block text-sm font-medium text-gray-700">
+            Valoración global <span class="text-red-500">*</span>
           </label>
+          <div class="flex items-center gap-4">
+            <input
+              v-model.number="form.scoreGlobal"
+              type="range" min="1" max="10" step="1"
+              class="flex-1 accent-purple-700"
+            />
+            <span :class="['text-2xl font-bold w-12 text-right', globalScoreColor(form.scoreGlobal)]">
+              {{ form.scoreGlobal }}
+            </span>
+          </div>
+          <div class="flex justify-between text-xs text-gray-400 px-0.5">
+            <span>Muy malo</span><span>Regular</span><span>Excelente</span>
+          </div>
         </div>
-        <p v-if="formError" class="text-sm text-red-600">{{ formError }}</p>
-        <button type="submit" :disabled="submitting" class="rounded bg-purple-700 px-4 py-2 text-white disabled:opacity-50">
+
+        <!-- Selectores 1-5 -->
+        <div class="space-y-3">
+          <label class="block text-sm font-medium text-gray-700">Selectores (opcional)</label>
+          <div class="grid gap-3 sm:grid-cols-3">
+            <div v-for="(cfg, idx) in [
+              { label: 'Dificultad de aprobar', key: 'scoreDifficulty', color: 'bg-orange-400' },
+              { label: 'Carga de trabajo', key: 'scoreWorkload', color: 'bg-blue-400' },
+              { label: 'Dificultad exámenes', key: 'scoreExamDifficulty', color: 'bg-red-400' },
+            ]" :key="idx" class="space-y-1.5">
+              <p class="text-xs text-gray-600">{{ cfg.label }}</p>
+              <div class="flex gap-1">
+                <button
+                  v-for="n in 5" :key="n"
+                  type="button"
+                  :class="['h-7 w-7 rounded text-xs font-medium transition',
+                    (form as any)[cfg.key] === n
+                      ? `${cfg.color} text-white`
+                      : 'bg-gray-100 text-gray-500 hover:bg-gray-200']"
+                  @click="(form as any)[cfg.key] = (form as any)[cfg.key] === n ? null : n"
+                >{{ n }}</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Sección General -->
+        <fieldset class="space-y-2">
+          <legend class="text-sm font-semibold text-gray-700">General <span class="text-xs font-normal text-gray-400">(opcional)</span></legend>
+          <div class="grid gap-2 sm:grid-cols-2">
+            <div v-for="f in [
+              { label: '¿Hay que asistir obligatoriamente?', key: 'attendanceMandatory' },
+              { label: '¿Asistencia cuenta para la nota?', key: 'attendanceCountsForGrade' },
+              { label: '¿Manda muchos trabajos?', key: 'manyAssignments' },
+              { label: '¿Los trabajos pesan más que el examen?', key: 'assignmentsWeightMoreThanExam' },
+              { label: '¿Permite apuntes en el examen?', key: 'allowsNotesInExam' },
+              { label: '¿Sube nota con participación?', key: 'participationBoostsGrade' },
+              { label: '¿Explica bien / claro?', key: 'explainsWell' },
+              { label: '¿Resuelve dudas / accesible?', key: 'accessible' },
+              { label: '¿Examen tipo test?', key: 'examIsTest' },
+              { label: '¿Da segundas oportunidades?', key: 'givesSecondChances' },
+              { label: '¿Sigue un temario fijo?', key: 'followsFixedSyllabus' },
+              { label: '¿Corrige rápido?', key: 'gradesQuickly' },
+            ]" :key="f.key" class="flex items-center justify-between rounded-lg border border-gray-100 bg-gray-50 px-3 py-2">
+              <span class="text-xs text-gray-600">{{ f.label }}</span>
+              <div class="flex rounded-lg overflow-hidden border border-gray-200 text-xs shrink-0 ml-2">
+                <button
+                  type="button"
+                  :class="['px-2 py-1 transition', (form as any)[f.key] === true ? 'bg-green-500 text-white' : 'bg-white text-gray-500 hover:bg-gray-100']"
+                  @click="(form as any)[f.key] = (form as any)[f.key] === true ? null : true"
+                >Sí</button>
+                <button
+                  type="button"
+                  :class="['px-2 py-1 transition border-l border-gray-200', (form as any)[f.key] === false ? 'bg-red-500 text-white' : 'bg-white text-gray-500 hover:bg-gray-100']"
+                  @click="(form as any)[f.key] = (form as any)[f.key] === false ? null : false"
+                >No</button>
+              </div>
+            </div>
+          </div>
+        </fieldset>
+
+        <!-- Exámenes -->
+        <fieldset class="space-y-2">
+          <legend class="text-sm font-semibold text-gray-700">Exámenes <span class="text-xs font-normal text-gray-400">(opcional)</span></legend>
+          <div class="grid gap-2 sm:grid-cols-2">
+            <div v-for="f in [
+              { label: '¿Repite exámenes de años anteriores?', key: 'repeatsOldExams' },
+              { label: '¿Reutiliza preguntas de exámenes pasados?', key: 'reusesOldQuestions' },
+              { label: '¿Da temario cerrado?', key: 'givesClosedSyllabus' },
+              { label: '¿Exámenes sorpresa?', key: 'unexpectedExams' },
+              { label: '¿Sube modelos de examen?', key: 'sharesSampleExams' },
+              { label: '¿Permite calculadora / formulario?', key: 'allowsCalculatorFormulaSheet' },
+              { label: '¿Redondea la nota final hacia arriba?', key: 'roundsUpFinalGrade' },
+            ]" :key="f.key" class="flex items-center justify-between rounded-lg border border-gray-100 bg-gray-50 px-3 py-2">
+              <span class="text-xs text-gray-600">{{ f.label }}</span>
+              <div class="flex rounded-lg overflow-hidden border border-gray-200 text-xs shrink-0 ml-2">
+                <button
+                  type="button"
+                  :class="['px-2 py-1 transition', (form as any)[f.key] === true ? 'bg-green-500 text-white' : 'bg-white text-gray-500 hover:bg-gray-100']"
+                  @click="(form as any)[f.key] = (form as any)[f.key] === true ? null : true"
+                >Sí</button>
+                <button
+                  type="button"
+                  :class="['px-2 py-1 transition border-l border-gray-200', (form as any)[f.key] === false ? 'bg-red-500 text-white' : 'bg-white text-gray-500 hover:bg-gray-100']"
+                  @click="(form as any)[f.key] = (form as any)[f.key] === false ? null : false"
+                >No</button>
+              </div>
+            </div>
+
+            <!-- Fallos restan (caso especial) -->
+            <div class="rounded-lg border border-gray-100 bg-gray-50 px-3 py-2 space-y-2 sm:col-span-2">
+              <div class="flex items-center justify-between">
+                <span class="text-xs text-gray-600">¿Los fallos restan en el test?</span>
+                <div class="flex rounded-lg overflow-hidden border border-gray-200 text-xs shrink-0 ml-2">
+                  <button
+                    type="button"
+                    :class="['px-2 py-1 transition', form.wrongAnswerPenalty === true ? 'bg-red-500 text-white' : 'bg-white text-gray-500 hover:bg-gray-100']"
+                    @click="form.wrongAnswerPenalty = form.wrongAnswerPenalty === true ? null : true"
+                  >Sí</button>
+                  <button
+                    type="button"
+                    :class="['px-2 py-1 transition border-l border-gray-200', form.wrongAnswerPenalty === false ? 'bg-green-500 text-white' : 'bg-white text-gray-500 hover:bg-gray-100']"
+                    @click="form.wrongAnswerPenalty = form.wrongAnswerPenalty === false ? null : false"
+                  >No</button>
+                </div>
+              </div>
+              <div v-if="form.wrongAnswerPenalty === true" class="flex items-center gap-2">
+                <span class="text-xs text-gray-500">¿Cuánto resta?</span>
+                <div class="flex gap-1">
+                  <button
+                    v-for="amt in ['1/4', '1/3', '1/2']"
+                    :key="amt"
+                    type="button"
+                    :class="['px-2 py-1 rounded text-xs border transition',
+                      form.wrongAnswerPenaltyAmount === amt
+                        ? 'bg-red-100 border-red-400 text-red-700 font-medium'
+                        : 'border-gray-200 bg-white text-gray-500 hover:bg-gray-50']"
+                    @click="form.wrongAnswerPenaltyAmount = form.wrongAnswerPenaltyAmount === amt ? null : amt"
+                  >{{ amt }}</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </fieldset>
+
+        <!-- Trucos para aprobar -->
+        <fieldset class="space-y-2">
+          <legend class="text-sm font-semibold text-gray-700">Trucos para aprobar <span class="text-xs font-normal text-gray-400">(opcional)</span></legend>
+          <div class="grid gap-2 sm:grid-cols-2">
+            <div v-for="f in [
+              { label: '¿Tiene liberatorios (parciales)?', key: 'hasPartialExams' },
+              { label: '¿Guarda notas de parciales para la siguiente convocatoria?', key: 'savesPartialGrades' },
+              { label: '¿Los trabajos suben mucho la nota?', key: 'assignmentsBoostGradeALot' },
+              { label: '¿Hay examen final?', key: 'hasFinalExam' },
+              { label: '¿Se puede aprobar sin asistir?', key: 'canPassWithoutAttending' },
+              { label: '¿Da puntos extra?', key: 'extraPoints' },
+              { label: '¿Hace media aunque suspendas una parte?', key: 'averagesEvenIfFail' },
+            ]" :key="f.key" class="flex items-center justify-between rounded-lg border border-gray-100 bg-gray-50 px-3 py-2">
+              <span class="text-xs text-gray-600">{{ f.label }}</span>
+              <div class="flex rounded-lg overflow-hidden border border-gray-200 text-xs shrink-0 ml-2">
+                <button
+                  type="button"
+                  :class="['px-2 py-1 transition', (form as any)[f.key] === true ? 'bg-green-500 text-white' : 'bg-white text-gray-500 hover:bg-gray-100']"
+                  @click="(form as any)[f.key] = (form as any)[f.key] === true ? null : true"
+                >Sí</button>
+                <button
+                  type="button"
+                  :class="['px-2 py-1 transition border-l border-gray-200', (form as any)[f.key] === false ? 'bg-red-500 text-white' : 'bg-white text-gray-500 hover:bg-gray-100']"
+                  @click="(form as any)[f.key] = (form as any)[f.key] === false ? null : false"
+                >No</button>
+              </div>
+            </div>
+
+            <!-- Reputación (caso especial) -->
+            <div class="flex items-center justify-between rounded-lg border border-gray-100 bg-gray-50 px-3 py-2">
+              <span class="text-xs text-gray-600">¿Fama de...?</span>
+              <div class="flex rounded-lg overflow-hidden border border-gray-200 text-xs shrink-0 ml-2">
+                <button
+                  type="button"
+                  :class="['px-2 py-1 transition', form.reputationHard === true ? 'bg-red-500 text-white' : 'bg-white text-gray-500 hover:bg-gray-100']"
+                  @click="form.reputationHard = form.reputationHard === true ? null : true"
+                >Hueso</button>
+                <button
+                  type="button"
+                  :class="['px-2 py-1 transition border-l border-gray-200', form.reputationHard === false ? 'bg-green-500 text-white' : 'bg-white text-gray-500 hover:bg-gray-100']"
+                  @click="form.reputationHard = form.reputationHard === false ? null : false"
+                >Fácil</button>
+              </div>
+            </div>
+          </div>
+        </fieldset>
+
+        <!-- Logística -->
+        <fieldset class="space-y-2">
+          <legend class="text-sm font-semibold text-gray-700">Logística <span class="text-xs font-normal text-gray-400">(opcional)</span></legend>
+          <div class="grid gap-2 sm:grid-cols-2">
+
+            <!-- Pasa lista (caso especial con frecuencia) -->
+            <div class="rounded-lg border border-gray-100 bg-gray-50 px-3 py-2 space-y-2 sm:col-span-2">
+              <div class="flex items-center justify-between">
+                <span class="text-xs text-gray-600">¿Pasa lista?</span>
+                <div class="flex rounded-lg overflow-hidden border border-gray-200 text-xs shrink-0 ml-2">
+                  <button
+                    type="button"
+                    :class="['px-2 py-1 transition', form.takesAttendance === true ? 'bg-orange-400 text-white' : 'bg-white text-gray-500 hover:bg-gray-100']"
+                    @click="form.takesAttendance = form.takesAttendance === true ? null : true"
+                  >Sí</button>
+                  <button
+                    type="button"
+                    :class="['px-2 py-1 transition border-l border-gray-200', form.takesAttendance === false ? 'bg-green-500 text-white' : 'bg-white text-gray-500 hover:bg-gray-100']"
+                    @click="form.takesAttendance = form.takesAttendance === false ? null : false"
+                  >No</button>
+                </div>
+              </div>
+              <div v-if="form.takesAttendance === true" class="flex items-center gap-2">
+                <span class="text-xs text-gray-500">¿Con qué frecuencia?</span>
+                <div class="flex gap-1">
+                  <button
+                    v-for="freq in ['siempre', 'a veces', 'raramente']"
+                    :key="freq"
+                    type="button"
+                    :class="['px-2 py-1 rounded text-xs border transition capitalize',
+                      form.attendanceFrequency === freq
+                        ? 'bg-orange-100 border-orange-400 text-orange-700 font-medium'
+                        : 'border-gray-200 bg-white text-gray-500 hover:bg-gray-50']"
+                    @click="form.attendanceFrequency = form.attendanceFrequency === freq ? null : freq"
+                  >{{ freq }}</button>
+                </div>
+              </div>
+            </div>
+
+            <div v-for="f in [
+              { label: '¿Penaliza faltas de ortografía?', key: 'penalizesSpelling' },
+              { label: '¿Permite entregar tarde?', key: 'allowsLateSubmissions' },
+              { label: '¿Exige asistencia a tutorías?', key: 'requiresTutoringSessions' },
+              { label: '¿Clases grabadas / material online?', key: 'hasRecordedClassesOrOnlineMaterial' },
+            ]" :key="f.key" class="flex items-center justify-between rounded-lg border border-gray-100 bg-gray-50 px-3 py-2">
+              <span class="text-xs text-gray-600">{{ f.label }}</span>
+              <div class="flex rounded-lg overflow-hidden border border-gray-200 text-xs shrink-0 ml-2">
+                <button
+                  type="button"
+                  :class="['px-2 py-1 transition', (form as any)[f.key] === true ? 'bg-green-500 text-white' : 'bg-white text-gray-500 hover:bg-gray-100']"
+                  @click="(form as any)[f.key] = (form as any)[f.key] === true ? null : true"
+                >Sí</button>
+                <button
+                  type="button"
+                  :class="['px-2 py-1 transition border-l border-gray-200', (form as any)[f.key] === false ? 'bg-red-500 text-white' : 'bg-white text-gray-500 hover:bg-gray-100']"
+                  @click="(form as any)[f.key] = (form as any)[f.key] === false ? null : false"
+                >No</button>
+              </div>
+            </div>
+          </div>
+        </fieldset>
+
+        <p v-if="formError" class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">{{ formError }}</p>
+
+        <button
+          type="submit"
+          :disabled="submitting"
+          class="rounded-lg bg-purple-700 px-5 py-2 text-white font-medium hover:bg-purple-800 transition disabled:opacity-50"
+        >
           {{ submitting ? 'Enviando…' : 'Enviar reseña' }}
         </button>
       </form>
     </section>
-    <p v-else-if="!auth.isAuthenticated" class="text-gray-500">
-      <RouterLink to="/login" class="text-purple-700 underline">Inicia sesión</RouterLink> para escribir una reseña.
-    </p>
+
+    <div v-else-if="!auth.isAuthenticated" class="rounded-xl border border-purple-100 bg-purple-50 p-6 text-center space-y-3">
+      <p class="text-purple-800 font-medium">¿Tienes algo que decir sobre este profesor?</p>
+      <p class="text-sm text-purple-600">Inicia sesión o crea una cuenta para escribir una reseña.</p>
+      <div class="flex justify-center gap-3">
+        <RouterLink
+          to="/login"
+          class="rounded-lg bg-purple-700 px-4 py-2 text-sm text-white font-medium hover:bg-purple-800 transition"
+        >Iniciar sesión</RouterLink>
+        <RouterLink
+          to="/register"
+          class="rounded-lg border border-purple-700 px-4 py-2 text-sm text-purple-700 font-medium hover:bg-purple-50 transition"
+        >Crear cuenta</RouterLink>
+      </div>
+    </div>
+
   </div>
 </template>

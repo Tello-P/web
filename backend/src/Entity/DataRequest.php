@@ -83,6 +83,10 @@ class DataRequest
     #[ApiProperty(writable: false)]
     private \DateTimeImmutable $slaDeadline;
 
+    #[ORM\Column(name: 'requester_message', type: 'text', nullable: true)]
+    #[ApiProperty(writable: false)]
+    private ?string $requesterMessage = null;
+
     #[ORM\Column(name: 'resolution_note', type: 'text', nullable: true)]
     #[ApiProperty(writable: false)]
     private ?string $resolutionNote = null;
@@ -188,6 +192,18 @@ class DataRequest
     public function setSlaDeadline(\DateTimeImmutable $slaDeadline): static
     {
         $this->slaDeadline = $slaDeadline;
+
+        return $this;
+    }
+
+    public function getRequesterMessage(): ?string
+    {
+        return $this->requesterMessage;
+    }
+
+    public function setRequesterMessage(?string $requesterMessage): static
+    {
+        $this->requesterMessage = $requesterMessage;
 
         return $this;
     }

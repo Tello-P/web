@@ -62,6 +62,7 @@ final class DataRequestProcessor implements ProcessorInterface
         $dataRequest->setType($data->type)
             ->setRequesterName($data->requesterName)
             ->setRequesterEmail($data->requesterEmail)
+            ->setRequesterMessage($data->message)
             ->setProfessor($this->resolveProfessorWithoutLeaking($data->professor))
             ->setSlaDeadline((new \DateTimeImmutable())->modify(sprintf('+%d days', $this->dataRequestSlaDays)));
 

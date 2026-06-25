@@ -2,6 +2,8 @@
 
 namespace App\Entity;
 
+use ApiPlatform\Doctrine\Orm\Filter\SearchFilter;
+use ApiPlatform\Metadata\ApiFilter;
 use ApiPlatform\Metadata\ApiProperty;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Delete;
@@ -24,7 +26,9 @@ use Symfony\Component\Validator\Constraints as Assert;
 // DELETE se queda admin-only, createdBy nullable para filas legacy.
 #[ORM\Entity(repositoryClass: SubjectRepository::class)]
 #[ORM\Table(name: 'subject')]
+#[ApiFilter(SearchFilter::class, properties: ['degree' => 'exact'])]
 #[ApiResource(
+    order: ['year' => 'ASC', 'name' => 'ASC'],
     operations: [
         new GetCollection(),
         new Get(),

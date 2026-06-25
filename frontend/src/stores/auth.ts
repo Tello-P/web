@@ -48,13 +48,16 @@ export const useAuthStore = defineStore('auth', {
       return data.token
     },
 
-    logout() {
+    async logout(): Promise<void> {
       this.accessToken = null
       this.roles = []
       this.userIdentifier = null
-      // No hay endpoint de revocación de refresh token en el backend: el
-      // logout es puramente de cliente, la cookie de refresh sigue siendo
-      // válida hasta su TTL (30 días) o hasta que se reutilice una vez.
+      try {
+        await http.post('/logout')
+      } catch {
+        // El token ya puede estar expirado/consumido; el estado local ya
+        // se limpió arriba, así que el usuario queda deslogueado igualmente.
+      }
     },
 
     /**

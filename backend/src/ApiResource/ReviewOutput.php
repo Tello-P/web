@@ -4,46 +4,145 @@ namespace App\ApiResource;
 
 use Symfony\Component\Serializer\Attribute\Groups;
 
-/**
- * Contrato de salida de Review: blinda el anonimato del autor (solo
- * username, nunca email) y degrada la fecha a día (sin hora exacta).
- */
 final class ReviewOutput
 {
-    // El id de la propia Review (no identifica al usuario, ver username más
-    // abajo). Necesario en Sprint 3 (I3.2): el 409 del cooldown apunta a
-    // PUT /api/reviews/{id}, y sin esto un cliente que acaba de crear una
-    // reseña no tendría forma de saber qué id editar/borrar después.
     #[Groups(['review:read'])]
     public string $id = '';
 
     #[Groups(['review:read'])]
     public string $username = '';
 
-    #[Groups(['review:read'])]
-    public int $scoreGlobal = 0;
-
-    #[Groups(['review:read'])]
-    public int $scoreEase = 0;
-
-    #[Groups(['review:read'])]
-    public int $scoreLearning = 0;
-
-    #[Groups(['review:read'])]
-    public string $description = '';
-
-    #[Groups(['review:read'])]
-    public string $tips = '';
-
     /** Fecha a día, formato Y-m-d — nunca hora exacta. */
     #[Groups(['review:read'])]
     public string $date = '';
 
-    /**
-     * Nombres del catálogo cerrado (Sprint 5, I5.3), no IDs.
-     *
-     * @var list<string>
-     */
     #[Groups(['review:read'])]
-    public array $tags = [];
+    public string $subjectName = '';
+
+    // ── Puntuación ────────────────────────────────────────────────────────────
+
+    #[Groups(['review:read'])]
+    public int $scoreGlobal = 0;
+
+    #[Groups(['review:read'])]
+    public ?int $scoreDifficulty = null;
+
+    #[Groups(['review:read'])]
+    public ?int $scoreWorkload = null;
+
+    #[Groups(['review:read'])]
+    public ?int $scoreExamDifficulty = null;
+
+    // ── General ───────────────────────────────────────────────────────────────
+
+    #[Groups(['review:read'])]
+    public ?bool $attendanceMandatory = null;
+
+    #[Groups(['review:read'])]
+    public ?bool $attendanceCountsForGrade = null;
+
+    #[Groups(['review:read'])]
+    public ?bool $manyAssignments = null;
+
+    #[Groups(['review:read'])]
+    public ?bool $assignmentsWeightMoreThanExam = null;
+
+    #[Groups(['review:read'])]
+    public ?bool $allowsNotesInExam = null;
+
+    #[Groups(['review:read'])]
+    public ?bool $participationBoostsGrade = null;
+
+    #[Groups(['review:read'])]
+    public ?bool $explainsWell = null;
+
+    #[Groups(['review:read'])]
+    public ?bool $accessible = null;
+
+    #[Groups(['review:read'])]
+    public ?bool $examIsTest = null;
+
+    #[Groups(['review:read'])]
+    public ?bool $givesSecondChances = null;
+
+    #[Groups(['review:read'])]
+    public ?bool $followsFixedSyllabus = null;
+
+    #[Groups(['review:read'])]
+    public ?bool $gradesQuickly = null;
+
+    // ── Exámenes ──────────────────────────────────────────────────────────────
+
+    #[Groups(['review:read'])]
+    public ?bool $repeatsOldExams = null;
+
+    #[Groups(['review:read'])]
+    public ?bool $wrongAnswerPenalty = null;
+
+    #[Groups(['review:read'])]
+    public ?string $wrongAnswerPenaltyAmount = null;
+
+    #[Groups(['review:read'])]
+    public ?bool $reusesOldQuestions = null;
+
+    #[Groups(['review:read'])]
+    public ?bool $givesClosedSyllabus = null;
+
+    #[Groups(['review:read'])]
+    public ?bool $unexpectedExams = null;
+
+    #[Groups(['review:read'])]
+    public ?bool $sharesSampleExams = null;
+
+    #[Groups(['review:read'])]
+    public ?bool $allowsCalculatorFormulaSheet = null;
+
+    #[Groups(['review:read'])]
+    public ?bool $roundsUpFinalGrade = null;
+
+    // ── Trucos para aprobar ───────────────────────────────────────────────────
+
+    #[Groups(['review:read'])]
+    public ?bool $hasPartialExams = null;
+
+    #[Groups(['review:read'])]
+    public ?bool $savesPartialGrades = null;
+
+    #[Groups(['review:read'])]
+    public ?bool $assignmentsBoostGradeALot = null;
+
+    #[Groups(['review:read'])]
+    public ?bool $hasFinalExam = null;
+
+    #[Groups(['review:read'])]
+    public ?bool $canPassWithoutAttending = null;
+
+    #[Groups(['review:read'])]
+    public ?bool $extraPoints = null;
+
+    #[Groups(['review:read'])]
+    public ?bool $averagesEvenIfFail = null;
+
+    #[Groups(['review:read'])]
+    public ?bool $reputationHard = null;
+
+    // ── Logística ─────────────────────────────────────────────────────────────
+
+    #[Groups(['review:read'])]
+    public ?bool $takesAttendance = null;
+
+    #[Groups(['review:read'])]
+    public ?string $attendanceFrequency = null;
+
+    #[Groups(['review:read'])]
+    public ?bool $penalizesSpelling = null;
+
+    #[Groups(['review:read'])]
+    public ?bool $allowsLateSubmissions = null;
+
+    #[Groups(['review:read'])]
+    public ?bool $requiresTutoringSessions = null;
+
+    #[Groups(['review:read'])]
+    public ?bool $hasRecordedClassesOrOnlineMaterial = null;
 }

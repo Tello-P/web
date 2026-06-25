@@ -2,6 +2,8 @@
 
 namespace App\Entity;
 
+use ApiPlatform\Doctrine\Orm\Filter\SearchFilter;
+use ApiPlatform\Metadata\ApiFilter;
 use ApiPlatform\Metadata\ApiProperty;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Delete;
@@ -14,7 +16,10 @@ use App\ApiResource\ProfessorSearchResult;
 use App\Enum\ProfessorStatus;
 use App\Repository\ProfessorRepository;
 use App\State\ProfessorModerationProcessor;
+use App\State\ProfessorProcessor;
 use App\State\ProfessorSearchProvider;
+use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Uid\Uuid;
 use Symfony\Component\Validator\Constraints as Assert;
@@ -50,6 +55,7 @@ use Symfony\Component\Validator\Constraints as Assert;
 // Sprint 4, o falsear los agregados que solo debe tocar el subscriber.
 #[ORM\Entity(repositoryClass: ProfessorRepository::class)]
 #[ORM\Table(name: 'professor')]
+#[ApiFilter(SearchFilter::class, properties: ['professorSubjects.subject.degree.university' => 'exact'])]
 #[ApiResource(
     operations: [
         // Declarada antes que Get() a propósito: la ruta literal
@@ -65,7 +71,7 @@ use Symfony\Component\Validator\Constraints as Assert;
         ),
         new GetCollection(),
         new Get(),
-        new Post(security: "is_granted('ROLE_USER')"),
+        new Post(security: "is_granted('ROLE_USER')", processor: ProfessorProcessor::class),
         new Put(security: "is_granted('ROLE_ADMIN')"),
         new Delete(security: "is_granted('ROLE_ADMIN')"),
         new Post(
@@ -94,7 +100,15 @@ class Professor
 
     #[ORM\Column(length: 20, enumType: ProfessorStatus::class)]
     #[ApiProperty(writable: false)]
-    private ProfessorStatus $status = ProfessorStatus::Pending;
+    private ProfessorStatus $status = ProfessorStatus::Published;
+
+    // true cuando el profesor fue creado por un ROLE_USER y aún no ha sido
+    // revisado por un admin. El profesor ya es público (status=Published)
+    // pero aparece en la cola de moderación hasta que el admin lo confirme
+    // o rechace.
+    #[ORM\Column(name: 'needs_review', options: ['default' => false])]
+    #[ApiProperty(writable: false)]
+    private bool $needsReview = false;
 
     #[ORM\Column(name: 'sum_score_global')]
     #[ApiProperty(writable: false)]
@@ -112,9 +126,15 @@ class Professor
     #[ApiProperty(writable: false)]
     private bool $isClaimed = false;
 
+    /** Relación inversa usada únicamente por el ApiFilter de universidad — no se serializa. */
+    #[ORM\OneToMany(mappedBy: 'professor', targetEntity: ProfessorSubject::class)]
+    #[ApiProperty(readable: false, writable: false)]
+    private Collection $professorSubjects;
+
     public function __construct()
     {
         $this->id = Uuid::v7();
+        $this->professorSubjects = new ArrayCollection();
     }
 
     public function getId(): Uuid
@@ -189,6 +209,12 @@ class Professor
         return $this;
     }
 
+    /** @return Collection<int, ProfessorSubject> */
+    public function getProfessorSubjects(): Collection
+    {
+        return $this->professorSubjects;
+    }
+
     public function isClaimed(): bool
     {
         return $this->isClaimed;
@@ -197,6 +223,18 @@ class Professor
     public function setClaimed(bool $isClaimed): static
     {
         $this->isClaimed = $isClaimed;
+
+        return $this;
+    }
+
+    public function isNeedsReview(): bool
+    {
+        return $this->needsReview;
+    }
+
+    public function setNeedsReview(bool $needsReview): static
+    {
+        $this->needsReview = $needsReview;
 
         return $this;
     }

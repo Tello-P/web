@@ -5,6 +5,7 @@ const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: '/', name: 'search', component: () => import('../views/public/SearchView.vue') },
+    { path: '/browse', name: 'browse', component: () => import('../views/public/BrowseView.vue') },
     { path: '/login', name: 'login', component: () => import('../views/public/LoginView.vue') },
     { path: '/register', name: 'register', component: () => import('../views/public/RegisterView.vue') },
     {
@@ -17,6 +18,18 @@ const router = createRouter({
       name: 'professor-detail',
       component: () => import('../views/public/ProfessorDetailView.vue'),
       props: true,
+    },
+    {
+      path: '/contribute',
+      name: 'contribute',
+      component: () => import('../views/user/ContributeView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/admin/catalog',
+      name: 'admin-catalog',
+      component: () => import('../views/admin/CatalogView.vue'),
+      meta: { requiresAuth: true, requiresRole: 'ROLE_ADMIN' },
     },
     {
       path: '/admin/moderation',

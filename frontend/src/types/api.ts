@@ -13,6 +13,16 @@ export interface ProfessorSearchResult {
   fullName: string
   status: 'pending' | 'published' | 'hidden' | 'rejected'
   similarity: number
+  universityAcronyms: string[]
+  degreeNames: string[]
+  subjectNames: string[]
+}
+
+export interface Degree {
+  '@id': string
+  id: string
+  name: string
+  university: string
 }
 
 export interface Subject {
@@ -20,6 +30,7 @@ export interface Subject {
   id: string
   name: string
   year: number
+  degree: string
 }
 
 // ProfessorSubject (backend/src/Entity/ProfessorSubject.php) no tiene
@@ -53,32 +64,97 @@ export interface ReviewTag {
   name: string
 }
 
-// Salida real de ReviewOutputProvider::map(): username (nunca email),
-// date truncada a día (formato 'Y-m-d', ej. "2026-06-23", sin hora).
 export interface ReviewOutput {
   id: string
   username: string
-  scoreGlobal: number
-  scoreEase: number
-  scoreLearning: number
-  description: string
-  tips: string
   date: string
-  tags: string[]
+  subjectName: string
+  scoreGlobal: number
+  scoreDifficulty: number | null
+  scoreWorkload: number | null
+  scoreExamDifficulty: number | null
+  // General
+  attendanceMandatory: boolean | null
+  attendanceCountsForGrade: boolean | null
+  manyAssignments: boolean | null
+  assignmentsWeightMoreThanExam: boolean | null
+  allowsNotesInExam: boolean | null
+  participationBoostsGrade: boolean | null
+  explainsWell: boolean | null
+  accessible: boolean | null
+  examIsTest: boolean | null
+  givesSecondChances: boolean | null
+  followsFixedSyllabus: boolean | null
+  gradesQuickly: boolean | null
+  // Exámenes
+  repeatsOldExams: boolean | null
+  wrongAnswerPenalty: boolean | null
+  wrongAnswerPenaltyAmount: string | null
+  reusesOldQuestions: boolean | null
+  givesClosedSyllabus: boolean | null
+  unexpectedExams: boolean | null
+  sharesSampleExams: boolean | null
+  allowsCalculatorFormulaSheet: boolean | null
+  roundsUpFinalGrade: boolean | null
+  // Trucos para aprobar
+  hasPartialExams: boolean | null
+  savesPartialGrades: boolean | null
+  assignmentsBoostGradeALot: boolean | null
+  hasFinalExam: boolean | null
+  canPassWithoutAttending: boolean | null
+  extraPoints: boolean | null
+  averagesEvenIfFail: boolean | null
+  reputationHard: boolean | null
+  // Logística
+  takesAttendance: boolean | null
+  attendanceFrequency: string | null
+  penalizesSpelling: boolean | null
+  allowsLateSubmissions: boolean | null
+  requiresTutoringSessions: boolean | null
+  hasRecordedClassesOrOnlineMaterial: boolean | null
 }
 
-// Contrato real de ReviewInput (backend/src/ApiResource/ReviewInput.php):
-// professorSubject es una IRI ('/api/professor_subjects/{id}'), tags son
-// IDs UUID *no* IRIs — asimetría real del backend, no un error de tipado.
 export interface ReviewInputPayload {
   professorSubject: string
   scoreGlobal: number
-  scoreEase: number
-  scoreLearning: number
-  description: string
-  tips: string
-  academicYear: number
-  tags: string[]
+  scoreDifficulty: number | null
+  scoreWorkload: number | null
+  scoreExamDifficulty: number | null
+  attendanceMandatory: boolean | null
+  attendanceCountsForGrade: boolean | null
+  manyAssignments: boolean | null
+  assignmentsWeightMoreThanExam: boolean | null
+  allowsNotesInExam: boolean | null
+  participationBoostsGrade: boolean | null
+  explainsWell: boolean | null
+  accessible: boolean | null
+  examIsTest: boolean | null
+  givesSecondChances: boolean | null
+  followsFixedSyllabus: boolean | null
+  gradesQuickly: boolean | null
+  repeatsOldExams: boolean | null
+  wrongAnswerPenalty: boolean | null
+  wrongAnswerPenaltyAmount: string | null
+  reusesOldQuestions: boolean | null
+  givesClosedSyllabus: boolean | null
+  unexpectedExams: boolean | null
+  sharesSampleExams: boolean | null
+  allowsCalculatorFormulaSheet: boolean | null
+  roundsUpFinalGrade: boolean | null
+  hasPartialExams: boolean | null
+  savesPartialGrades: boolean | null
+  assignmentsBoostGradeALot: boolean | null
+  hasFinalExam: boolean | null
+  canPassWithoutAttending: boolean | null
+  extraPoints: boolean | null
+  averagesEvenIfFail: boolean | null
+  reputationHard: boolean | null
+  takesAttendance: boolean | null
+  attendanceFrequency: string | null
+  penalizesSpelling: boolean | null
+  allowsLateSubmissions: boolean | null
+  requiresTutoringSessions: boolean | null
+  hasRecordedClassesOrOnlineMaterial: boolean | null
 }
 
 // Contrato real de RegisterInput (backend/src/Dto/RegisterInput.php).
@@ -135,10 +211,20 @@ export interface DataRequest {
   type: string
   requesterName: string
   requesterEmail: string
+  requesterMessage: string | null
   professor: string | null
   status: 'pending' | 'in_review' | 'resolved' | 'rejected'
   slaDeadline: string
   resolutionNote: string | null
+}
+
+export interface ProfessorClaimPayload {
+  type: 'supresion' | 'oposicion' | 'rectificacion'
+  requesterName: string
+  requesterEmail: string
+  message: string
+  professor: string
+  honeypot: string
 }
 
 export interface DataRequestResolutionPayload {

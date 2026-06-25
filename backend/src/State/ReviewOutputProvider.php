@@ -7,21 +7,11 @@ use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\ProviderInterface;
 use App\ApiResource\ReviewOutput;
 use App\Entity\Review;
-use App\Entity\ReviewTag;
 use App\Repository\ReviewRepository;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Uid\Uuid;
 
 /**
- * GET de Review: usa findAllVisible()/findVisibleById() (Sprint 4, I4.4),
- * no findAll()/find() — una Review solo es pública si además su Professor
- * está Published (visibilidad encadenada, calculada en lectura, sin
- * cascada de escritura al moderar el Professor). Sigue siendo un array PHP
- * plano envuelto en array_map, igual que desde Sprint 3: nunca ha pasado
- * por el Paginator/COUNT automático de Doctrine de API Platform, así que
- * añadir el JOIN no introduce el riesgo clásico de "COUNT incorrecto con
- * JOIN a una colección" — ese mecanismo nunca estuvo en juego aquí.
- *
  * @implements ProviderInterface<ReviewOutput>
  */
 final class ReviewOutputProvider implements ProviderInterface
@@ -66,24 +56,58 @@ final class ReviewOutputProvider implements ProviderInterface
         return null !== $review ? self::map($review) : null;
     }
 
-    /**
-     * Pública: la reutilizan ReviewProcessor/ReviewDeleteProcessor (Sprint 3)
-     * para devolver el mismo contrato de salida desde las operaciones de
-     * escritura sin duplicar el mapeo.
-     */
     public static function map(Review $review): ReviewOutput
     {
-        $output = new ReviewOutput();
-        $output->id = (string) $review->getId();
-        $output->username = $review->getUser()->getUsername();
-        $output->scoreGlobal = $review->getScoreGlobal();
-        $output->scoreEase = $review->getScoreEase();
-        $output->scoreLearning = $review->getScoreLearning();
-        $output->description = $review->getDescription();
-        $output->tips = $review->getTips();
-        $output->date = $review->getCreatedAt()->format('Y-m-d');
-        $output->tags = array_values(array_map(static fn (ReviewTag $tag): string => $tag->getName(), $review->getTags()->toArray()));
+        $o = new ReviewOutput();
+        $o->id = (string) $review->getId();
+        $o->username = $review->getUser()->getUsername();
+        $o->date = $review->getCreatedAt()->format('Y-m-d');
+        $o->subjectName = $review->getProfessorSubject()->getSubject()->getName();
 
-        return $output;
+        $o->scoreGlobal = $review->getScoreGlobal();
+        $o->scoreDifficulty = $review->getScoreDifficulty();
+        $o->scoreWorkload = $review->getScoreWorkload();
+        $o->scoreExamDifficulty = $review->getScoreExamDifficulty();
+
+        $o->attendanceMandatory = $review->getAttendanceMandatory();
+        $o->attendanceCountsForGrade = $review->getAttendanceCountsForGrade();
+        $o->manyAssignments = $review->getManyAssignments();
+        $o->assignmentsWeightMoreThanExam = $review->getAssignmentsWeightMoreThanExam();
+        $o->allowsNotesInExam = $review->getAllowsNotesInExam();
+        $o->participationBoostsGrade = $review->getParticipationBoostsGrade();
+        $o->explainsWell = $review->getExplainsWell();
+        $o->accessible = $review->getAccessible();
+        $o->examIsTest = $review->getExamIsTest();
+        $o->givesSecondChances = $review->getGivesSecondChances();
+        $o->followsFixedSyllabus = $review->getFollowsFixedSyllabus();
+        $o->gradesQuickly = $review->getGradesQuickly();
+
+        $o->repeatsOldExams = $review->getRepeatsOldExams();
+        $o->wrongAnswerPenalty = $review->getWrongAnswerPenalty();
+        $o->wrongAnswerPenaltyAmount = $review->getWrongAnswerPenaltyAmount();
+        $o->reusesOldQuestions = $review->getReusesOldQuestions();
+        $o->givesClosedSyllabus = $review->getGivesClosedSyllabus();
+        $o->unexpectedExams = $review->getUnexpectedExams();
+        $o->sharesSampleExams = $review->getSharesSampleExams();
+        $o->allowsCalculatorFormulaSheet = $review->getAllowsCalculatorFormulaSheet();
+        $o->roundsUpFinalGrade = $review->getRoundsUpFinalGrade();
+
+        $o->hasPartialExams = $review->getHasPartialExams();
+        $o->savesPartialGrades = $review->getSavesPartialGrades();
+        $o->assignmentsBoostGradeALot = $review->getAssignmentsBoostGradeALot();
+        $o->hasFinalExam = $review->getHasFinalExam();
+        $o->canPassWithoutAttending = $review->getCanPassWithoutAttending();
+        $o->extraPoints = $review->getExtraPoints();
+        $o->averagesEvenIfFail = $review->getAveragesEvenIfFail();
+        $o->reputationHard = $review->getReputationHard();
+
+        $o->takesAttendance = $review->getTakesAttendance();
+        $o->attendanceFrequency = $review->getAttendanceFrequency();
+        $o->penalizesSpelling = $review->getPenalizesSpelling();
+        $o->allowsLateSubmissions = $review->getAllowsLateSubmissions();
+        $o->requiresTutoringSessions = $review->getRequiresTutoringSessions();
+        $o->hasRecordedClassesOrOnlineMaterial = $review->getHasRecordedClassesOrOnlineMaterial();
+
+        return $o;
     }
 }

@@ -7,7 +7,6 @@ use ApiPlatform\State\ProviderInterface;
 use App\ApiResource\ModerationQueueItem;
 use App\Entity\Professor;
 use App\Entity\Review;
-use App\Enum\ProfessorStatus;
 use App\Repository\ProfessorRepository;
 use App\Repository\ReportRepository;
 use App\Repository\ReviewRepository;
@@ -59,7 +58,7 @@ final class ModerationQueueProvider implements ProviderInterface
             }
         }
 
-        foreach ($this->professors->findBy(['status' => ProfessorStatus::Pending]) as $professor) {
+        foreach ($this->professors->findBy(['needsReview' => true]) as $professor) {
             if (\in_array((string) $professor->getId(), $reportedProfessorIds, true)) {
                 continue; // ya añadido arriba, con reported=true
             }

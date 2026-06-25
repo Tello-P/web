@@ -14,6 +14,6 @@ use Symfony\Component\Validator\Constraints as Assert;
  */
 final class ProfessorModerationInput
 {
-    #[Assert\Choice(choices: ['approve', 'reject', 'hide', 'restore'])]
+    #[Assert\Choice(choices: ['approve', 'reject', 'hide', 'restore', 'dismiss'])]
     public string $action = '';
 }

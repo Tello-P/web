@@ -31,6 +31,9 @@ final class DataRequestInput
 
     public ?string $professor = null;
 
+    /** Mensaje libre del reclamante (contexto de la solicitud, opcional). */
+    public ?string $message = null;
+
     /** Campo honeypot: debe llegar vacío en una petición legítima. */
     public string $honeypot = '';
 }

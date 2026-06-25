@@ -26,7 +26,7 @@ use Symfony\Component\HttpFoundation\Request;
  */
 final class ProfessorSearchProvider implements ProviderInterface
 {
-    private const SIMILARITY_THRESHOLD = 0.3;
+    private const WORD_SIM_THRESHOLD = 0.2;
     private const MAX_RESULTS = 10;
 
     public function __construct(private readonly Connection $connection)
@@ -59,19 +59,36 @@ final class ProfessorSearchProvider implements ProviderInterface
         }
 
         $rows = $this->connection->executeQuery(
-            'SELECT id, full_name, status, similarity(full_name, :name) AS sim
-             FROM professor
-             WHERE similarity(full_name, :name) > :threshold
-             ORDER BY sim DESC
+            'SELECT
+               p.id,
+               p.full_name,
+               p.status,
+               word_similarity(unaccent(:name), unaccent(p.full_name)) AS sim,
+               array_remove(array_agg(DISTINCT u.acronym), NULL) AS university_acronyms,
+               array_remove(array_agg(DISTINCT d.name), NULL)    AS degree_names,
+               array_remove(array_agg(DISTINCT s.name), NULL)    AS subject_names
+             FROM professor p
+             LEFT JOIN professor_subject ps ON ps.professor_id = p.id
+             LEFT JOIN subject s            ON s.id = ps.subject_id
+             LEFT JOIN degree d             ON d.id = s.degree_id
+             LEFT JOIN university u         ON u.id = d.university_id
+             WHERE word_similarity(unaccent(:name), unaccent(p.full_name)) > :threshold
+                OR unaccent(p.full_name) ILIKE unaccent(:pattern)
+             GROUP BY p.id, p.full_name, p.status
+             ORDER BY
+               (unaccent(p.full_name) ILIKE unaccent(:pattern)) DESC,
+               sim DESC
              LIMIT :limit',
             [
                 'name' => $name,
-                'threshold' => self::SIMILARITY_THRESHOLD,
+                'threshold' => self::WORD_SIM_THRESHOLD,
+                'pattern' => '%'.$name.'%',
                 'limit' => self::MAX_RESULTS,
             ],
             [
                 'name' => ParameterType::STRING,
                 'threshold' => ParameterType::STRING,
+                'pattern' => ParameterType::STRING,
                 'limit' => ParameterType::INTEGER,
             ],
         )->fetchAllAssociative();
@@ -90,6 +107,28 @@ final class ProfessorSearchProvider implements ProviderInterface
         $result->status = (string) $row['status'];
         $result->similarity = (float) $row['sim'];
 
+        // PostgreSQL devuelve los arrays como "{val1,val2}" — los parseamos
+        // en PHP para no añadir una dependencia de extensión DBAL.
+        $result->universityAcronyms = self::parsePgArray((string) ($row['university_acronyms'] ?? '{}'));
+        $result->degreeNames = self::parsePgArray((string) ($row['degree_names'] ?? '{}'));
+        $result->subjectNames = self::parsePgArray((string) ($row['subject_names'] ?? '{}'));
+
         return $result;
+    }
+
+    /**
+     * Convierte la representación textual de un array PostgreSQL ("{a,b,c}")
+     * en un array PHP. Solo maneja el caso simple (sin comas dentro de valores).
+     *
+     * @return list<string>
+     */
+    private static function parsePgArray(string $raw): array
+    {
+        $raw = trim($raw, '{}');
+        if ('' === $raw) {
+            return [];
+        }
+
+        return array_values(array_filter(array_map('trim', explode(',', $raw))));
     }
 }

@@ -20,22 +20,10 @@ use App\State\ReviewLikeToggleProcessor;
 use App\State\ReviewModerationProcessor;
 use App\State\ReviewOutputProvider;
 use App\State\ReviewProcessor;
-use Doctrine\Common\Collections\ArrayCollection;
-use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Uid\Uuid;
 use Symfony\Component\Validator\Constraints as Assert;
 
-// PARCIAL en I1.4, COMPLETADA en Sprint 3 (I3.1/I3.2): añade la relación con
-// ProfessorSubject (no FKs sueltas a Professor/Subject, ver comentario en
-// ProfessorSubject.php), el constraint único anti-spam [user, professorSubject],
-// academic_year, status y soft-delete (deleted_at + SoftDeleteFilter).
-//
-// status/updatedAt/deletedAt son ApiProperty(writable: false) Y ausentes de
-// ReviewInput a propósito: updatedAt escribible sería una vía directa para
-// saltarse el cooldown de 30 días (ver ReviewProcessor); status escribible
-// permitiría nacer en Hidden, saltándose la moderación de Sprint 4 (mismo
-// vector que Professor::$status en Sprint 2).
 #[ORM\Entity(repositoryClass: ReviewRepository::class)]
 #[ORM\Table(name: 'review')]
 #[ORM\UniqueConstraint(name: 'uniq_user_professor_subject', columns: ['user_id', 'professor_subject_id'])]
@@ -46,26 +34,15 @@ use Symfony\Component\Validator\Constraints as Assert;
         new Post(security: "is_granted('ROLE_USER')", processor: ReviewProcessor::class),
         new Put(security: "is_granted('EDIT', object)", processor: ReviewProcessor::class),
         new Delete(security: "is_granted('DELETE', object)", processor: ReviewDeleteProcessor::class, input: false),
-        // Toggle de like (Sprint 3, I3.4): no es CRUD de ReviewLike, que no
-        // tiene ningún ApiResource propio (sin GetCollection/Get, ver
-        // ReviewLike.php) — esta es la única vía de interactuar con los
-        // likes. input: false porque no necesita body.
         new Post(
             uriTemplate: '/reviews/{id}/like',
             status: 200,
             input: false,
             output: ReviewLikeStatus::class,
-            // Sin esto, el normalizationContext de Review (groups:
-            // review:read) se hereda y serializa un body vacío: 'liked'
-            // lleva el grupo review_like:read, no review:read.
             normalizationContext: ['groups' => ['review_like:read']],
             security: "is_granted('ROLE_USER')",
             processor: ReviewLikeToggleProcessor::class,
         ),
-        // Moderación (Sprint 4, I4.2): hide/restore restringido a
-        // ROLE_ADMIN. No es CRUD de Review vía PUT a propósito — status
-        // sigue siendo ApiProperty(writable: false) y ausente de
-        // ReviewInput, este es el único punto de entrada para moverlo.
         new Post(
             uriTemplate: '/reviews/{id}/moderate',
             status: 200,
@@ -89,30 +66,145 @@ class Review
     private User $user;
 
     #[ORM\ManyToOne(targetEntity: ProfessorSubject::class)]
-    // NO ACTION en vez de RESTRICT: ver comentario en Degree::$university.
     #[ORM\JoinColumn(name: 'professor_subject_id', nullable: false, onDelete: 'NO ACTION')]
     private ProfessorSubject $professorSubject;
+
+    // ── Puntuación ────────────────────────────────────────────────────────────
 
     #[ORM\Column]
     #[Assert\Range(min: 1, max: 10)]
     private int $scoreGlobal = 0;
 
-    #[ORM\Column]
-    #[Assert\Range(min: 1, max: 10)]
-    private int $scoreEase = 0;
+    #[ORM\Column(nullable: true)]
+    #[Assert\Range(min: 1, max: 5)]
+    private ?int $scoreDifficulty = null;
 
-    #[ORM\Column]
-    #[Assert\Range(min: 1, max: 10)]
-    private int $scoreLearning = 0;
+    #[ORM\Column(nullable: true)]
+    #[Assert\Range(min: 1, max: 5)]
+    private ?int $scoreWorkload = null;
 
-    #[ORM\Column(type: 'text')]
-    private string $description = '';
+    #[ORM\Column(nullable: true)]
+    #[Assert\Range(min: 1, max: 5)]
+    private ?int $scoreExamDifficulty = null;
 
-    #[ORM\Column(type: 'text')]
-    private string $tips = '';
+    // ── General ───────────────────────────────────────────────────────────────
 
-    #[ORM\Column(name: 'academic_year')]
-    private int $academicYear;
+    #[ORM\Column(nullable: true)]
+    private ?bool $attendanceMandatory = null;
+
+    #[ORM\Column(nullable: true)]
+    private ?bool $attendanceCountsForGrade = null;
+
+    #[ORM\Column(nullable: true)]
+    private ?bool $manyAssignments = null;
+
+    #[ORM\Column(nullable: true)]
+    private ?bool $assignmentsWeightMoreThanExam = null;
+
+    #[ORM\Column(nullable: true)]
+    private ?bool $allowsNotesInExam = null;
+
+    #[ORM\Column(nullable: true)]
+    private ?bool $participationBoostsGrade = null;
+
+    #[ORM\Column(nullable: true)]
+    private ?bool $explainsWell = null;
+
+    #[ORM\Column(nullable: true)]
+    private ?bool $accessible = null;
+
+    #[ORM\Column(nullable: true)]
+    private ?bool $examIsTest = null;
+
+    #[ORM\Column(nullable: true)]
+    private ?bool $givesSecondChances = null;
+
+    #[ORM\Column(nullable: true)]
+    private ?bool $followsFixedSyllabus = null;
+
+    #[ORM\Column(nullable: true)]
+    private ?bool $gradesQuickly = null;
+
+    // ── Exámenes ──────────────────────────────────────────────────────────────
+
+    #[ORM\Column(nullable: true)]
+    private ?bool $repeatsOldExams = null;
+
+    /** ¿Los fallos restan? */
+    #[ORM\Column(nullable: true)]
+    private ?bool $wrongAnswerPenalty = null;
+
+    /** Cuánto resta: "1/4", "1/3", "1/2". Solo relevante si $wrongAnswerPenalty = true. */
+    #[ORM\Column(length: 10, nullable: true)]
+    private ?string $wrongAnswerPenaltyAmount = null;
+
+    #[ORM\Column(nullable: true)]
+    private ?bool $reusesOldQuestions = null;
+
+    #[ORM\Column(nullable: true)]
+    private ?bool $givesClosedSyllabus = null;
+
+    #[ORM\Column(nullable: true)]
+    private ?bool $unexpectedExams = null;
+
+    #[ORM\Column(nullable: true)]
+    private ?bool $sharesSampleExams = null;
+
+    #[ORM\Column(nullable: true)]
+    private ?bool $allowsCalculatorFormulaSheet = null;
+
+    #[ORM\Column(nullable: true)]
+    private ?bool $roundsUpFinalGrade = null;
+
+    // ── Trucos para aprobar ───────────────────────────────────────────────────
+
+    #[ORM\Column(nullable: true)]
+    private ?bool $hasPartialExams = null;
+
+    #[ORM\Column(nullable: true)]
+    private ?bool $savesPartialGrades = null;
+
+    #[ORM\Column(nullable: true)]
+    private ?bool $assignmentsBoostGradeALot = null;
+
+    #[ORM\Column(nullable: true)]
+    private ?bool $hasFinalExam = null;
+
+    #[ORM\Column(nullable: true)]
+    private ?bool $canPassWithoutAttending = null;
+
+    #[ORM\Column(nullable: true)]
+    private ?bool $extraPoints = null;
+
+    #[ORM\Column(nullable: true)]
+    private ?bool $averagesEvenIfFail = null;
+
+    /** true = fama de hueso, false = fama de fácil */
+    #[ORM\Column(nullable: true)]
+    private ?bool $reputationHard = null;
+
+    // ── Logística ─────────────────────────────────────────────────────────────
+
+    #[ORM\Column(nullable: true)]
+    private ?bool $takesAttendance = null;
+
+    /** "siempre", "a veces", "raramente". Solo relevante si $takesAttendance = true. */
+    #[ORM\Column(length: 50, nullable: true)]
+    private ?string $attendanceFrequency = null;
+
+    #[ORM\Column(nullable: true)]
+    private ?bool $penalizesSpelling = null;
+
+    #[ORM\Column(nullable: true)]
+    private ?bool $allowsLateSubmissions = null;
+
+    #[ORM\Column(nullable: true)]
+    private ?bool $requiresTutoringSessions = null;
+
+    #[ORM\Column(nullable: true)]
+    private ?bool $hasRecordedClassesOrOnlineMaterial = null;
+
+    // ── Metadatos ─────────────────────────────────────────────────────────────
 
     #[ORM\Column(length: 20, enumType: ReviewStatus::class)]
     #[ApiProperty(writable: false)]
@@ -121,8 +213,6 @@ class Review
     #[ORM\Column]
     private \DateTimeImmutable $createdAt;
 
-    // Mutable a propósito: es la marca que mide el cooldown de 30 días
-    // (ReviewProcessor) y la que se actualiza en cada edición/upsert.
     #[ORM\Column(name: 'updated_at')]
     #[ApiProperty(writable: false)]
     private \DateTime $updatedAt;
@@ -131,219 +221,153 @@ class Review
     #[ApiProperty(writable: false)]
     private ?\DateTime $deletedAt = null;
 
-    /**
-     * Marca que una Review fue excluida del agregado de Professor por el
-     * baneo de su autor (Sprint 5, I5.1) — NO por moderación ni soft-delete,
-     * que ya tienen su propio mecanismo (status/deletedAt). Deliberadamente
-     * un campo distinto: status/deletedAt no se tocan al banear (la Review
-     * sigue siendo "Published, no borrada" desde el punto de vista de
-     * moderación/RGPD), solo deja de contar en el agregado público mientras
-     * su autor está baneado. Permite a UserBanProcessor saber exactamente
-     * qué reseñas reincorporar al desbanear, sin tener que re-derivar nada.
-     */
     #[ORM\Column(name: 'excluded_from_aggregate')]
     #[ApiProperty(writable: false)]
     private bool $excludedFromAggregate = false;
-
-    /**
-     * Catálogo cerrado (Sprint 5, I5.3): la tabla de unión usa NO ACTION en
-     * la FK hacia review_tag (no RESTRICT, ver comentario en ReviewTag) para
-     * que borrar un tag en uso dé un 409 traducible, no un 500. No es
-     * ApiProperty(writable: false): a diferencia de status/updatedAt, esto
-     * SÍ lo elige el autor — pero nunca a través del PersistProcessor por
-     * defecto, siempre vía ReviewProcessor (ver su validación de tags antes
-     * de tocar agregados).
-     *
-     * @var Collection<int, ReviewTag>
-     */
-    #[ORM\ManyToMany(targetEntity: ReviewTag::class)]
-    #[ORM\JoinTable(name: 'review_tag_pivot')]
-    #[ORM\JoinColumn(name: 'review_id', onDelete: 'CASCADE')]
-    #[ORM\InverseJoinColumn(name: 'review_tag_id', onDelete: 'NO ACTION')]
-    #[ApiProperty(writable: false)]
-    private Collection $tags;
 
     public function __construct()
     {
         $this->id = Uuid::v7();
         $this->createdAt = new \DateTimeImmutable();
         $this->updatedAt = new \DateTime();
-        $this->tags = new ArrayCollection();
     }
 
-    public function getId(): Uuid
-    {
-        return $this->id;
-    }
+    public function getId(): Uuid { return $this->id; }
 
-    public function getUser(): User
-    {
-        return $this->user;
-    }
+    public function getUser(): User { return $this->user; }
+    public function setUser(User $user): static { $this->user = $user; return $this; }
 
-    public function setUser(User $user): static
-    {
-        $this->user = $user;
+    public function getProfessorSubject(): ProfessorSubject { return $this->professorSubject; }
+    public function setProfessorSubject(ProfessorSubject $ps): static { $this->professorSubject = $ps; return $this; }
 
-        return $this;
-    }
+    public function getScoreGlobal(): int { return $this->scoreGlobal; }
+    public function setScoreGlobal(int $v): static { $this->scoreGlobal = $v; return $this; }
 
-    public function getProfessorSubject(): ProfessorSubject
-    {
-        return $this->professorSubject;
-    }
+    public function getScoreDifficulty(): ?int { return $this->scoreDifficulty; }
+    public function setScoreDifficulty(?int $v): static { $this->scoreDifficulty = $v; return $this; }
 
-    public function setProfessorSubject(ProfessorSubject $professorSubject): static
-    {
-        $this->professorSubject = $professorSubject;
+    public function getScoreWorkload(): ?int { return $this->scoreWorkload; }
+    public function setScoreWorkload(?int $v): static { $this->scoreWorkload = $v; return $this; }
 
-        return $this;
-    }
+    public function getScoreExamDifficulty(): ?int { return $this->scoreExamDifficulty; }
+    public function setScoreExamDifficulty(?int $v): static { $this->scoreExamDifficulty = $v; return $this; }
 
-    public function getScoreGlobal(): int
-    {
-        return $this->scoreGlobal;
-    }
+    public function getAttendanceMandatory(): ?bool { return $this->attendanceMandatory; }
+    public function setAttendanceMandatory(?bool $v): static { $this->attendanceMandatory = $v; return $this; }
 
-    public function setScoreGlobal(int $scoreGlobal): static
-    {
-        $this->scoreGlobal = $scoreGlobal;
+    public function getAttendanceCountsForGrade(): ?bool { return $this->attendanceCountsForGrade; }
+    public function setAttendanceCountsForGrade(?bool $v): static { $this->attendanceCountsForGrade = $v; return $this; }
 
-        return $this;
-    }
+    public function getManyAssignments(): ?bool { return $this->manyAssignments; }
+    public function setManyAssignments(?bool $v): static { $this->manyAssignments = $v; return $this; }
 
-    public function getScoreEase(): int
-    {
-        return $this->scoreEase;
-    }
+    public function getAssignmentsWeightMoreThanExam(): ?bool { return $this->assignmentsWeightMoreThanExam; }
+    public function setAssignmentsWeightMoreThanExam(?bool $v): static { $this->assignmentsWeightMoreThanExam = $v; return $this; }
 
-    public function setScoreEase(int $scoreEase): static
-    {
-        $this->scoreEase = $scoreEase;
+    public function getAllowsNotesInExam(): ?bool { return $this->allowsNotesInExam; }
+    public function setAllowsNotesInExam(?bool $v): static { $this->allowsNotesInExam = $v; return $this; }
 
-        return $this;
-    }
+    public function getParticipationBoostsGrade(): ?bool { return $this->participationBoostsGrade; }
+    public function setParticipationBoostsGrade(?bool $v): static { $this->participationBoostsGrade = $v; return $this; }
 
-    public function getScoreLearning(): int
-    {
-        return $this->scoreLearning;
-    }
+    public function getExplainsWell(): ?bool { return $this->explainsWell; }
+    public function setExplainsWell(?bool $v): static { $this->explainsWell = $v; return $this; }
 
-    public function setScoreLearning(int $scoreLearning): static
-    {
-        $this->scoreLearning = $scoreLearning;
+    public function getAccessible(): ?bool { return $this->accessible; }
+    public function setAccessible(?bool $v): static { $this->accessible = $v; return $this; }
 
-        return $this;
-    }
+    public function getExamIsTest(): ?bool { return $this->examIsTest; }
+    public function setExamIsTest(?bool $v): static { $this->examIsTest = $v; return $this; }
 
-    public function getDescription(): string
-    {
-        return $this->description;
-    }
+    public function getGivesSecondChances(): ?bool { return $this->givesSecondChances; }
+    public function setGivesSecondChances(?bool $v): static { $this->givesSecondChances = $v; return $this; }
 
-    public function setDescription(string $description): static
-    {
-        $this->description = $description;
+    public function getFollowsFixedSyllabus(): ?bool { return $this->followsFixedSyllabus; }
+    public function setFollowsFixedSyllabus(?bool $v): static { $this->followsFixedSyllabus = $v; return $this; }
 
-        return $this;
-    }
+    public function getGradesQuickly(): ?bool { return $this->gradesQuickly; }
+    public function setGradesQuickly(?bool $v): static { $this->gradesQuickly = $v; return $this; }
 
-    public function getTips(): string
-    {
-        return $this->tips;
-    }
+    public function getRepeatsOldExams(): ?bool { return $this->repeatsOldExams; }
+    public function setRepeatsOldExams(?bool $v): static { $this->repeatsOldExams = $v; return $this; }
 
-    public function setTips(string $tips): static
-    {
-        $this->tips = $tips;
+    public function getWrongAnswerPenalty(): ?bool { return $this->wrongAnswerPenalty; }
+    public function setWrongAnswerPenalty(?bool $v): static { $this->wrongAnswerPenalty = $v; return $this; }
 
-        return $this;
-    }
+    public function getWrongAnswerPenaltyAmount(): ?string { return $this->wrongAnswerPenaltyAmount; }
+    public function setWrongAnswerPenaltyAmount(?string $v): static { $this->wrongAnswerPenaltyAmount = $v; return $this; }
 
-    public function getAcademicYear(): int
-    {
-        return $this->academicYear;
-    }
+    public function getReusesOldQuestions(): ?bool { return $this->reusesOldQuestions; }
+    public function setReusesOldQuestions(?bool $v): static { $this->reusesOldQuestions = $v; return $this; }
 
-    public function setAcademicYear(int $academicYear): static
-    {
-        $this->academicYear = $academicYear;
+    public function getGivesClosedSyllabus(): ?bool { return $this->givesClosedSyllabus; }
+    public function setGivesClosedSyllabus(?bool $v): static { $this->givesClosedSyllabus = $v; return $this; }
 
-        return $this;
-    }
+    public function getUnexpectedExams(): ?bool { return $this->unexpectedExams; }
+    public function setUnexpectedExams(?bool $v): static { $this->unexpectedExams = $v; return $this; }
 
-    public function getStatus(): ReviewStatus
-    {
-        return $this->status;
-    }
+    public function getSharesSampleExams(): ?bool { return $this->sharesSampleExams; }
+    public function setSharesSampleExams(?bool $v): static { $this->sharesSampleExams = $v; return $this; }
 
-    public function setStatus(ReviewStatus $status): static
-    {
-        $this->status = $status;
+    public function getAllowsCalculatorFormulaSheet(): ?bool { return $this->allowsCalculatorFormulaSheet; }
+    public function setAllowsCalculatorFormulaSheet(?bool $v): static { $this->allowsCalculatorFormulaSheet = $v; return $this; }
 
-        return $this;
-    }
+    public function getRoundsUpFinalGrade(): ?bool { return $this->roundsUpFinalGrade; }
+    public function setRoundsUpFinalGrade(?bool $v): static { $this->roundsUpFinalGrade = $v; return $this; }
 
-    public function getCreatedAt(): \DateTimeImmutable
-    {
-        return $this->createdAt;
-    }
+    public function getHasPartialExams(): ?bool { return $this->hasPartialExams; }
+    public function setHasPartialExams(?bool $v): static { $this->hasPartialExams = $v; return $this; }
 
-    public function getUpdatedAt(): \DateTime
-    {
-        return $this->updatedAt;
-    }
+    public function getSavesPartialGrades(): ?bool { return $this->savesPartialGrades; }
+    public function setSavesPartialGrades(?bool $v): static { $this->savesPartialGrades = $v; return $this; }
 
-    public function setUpdatedAt(\DateTime $updatedAt): static
-    {
-        $this->updatedAt = $updatedAt;
+    public function getAssignmentsBoostGradeALot(): ?bool { return $this->assignmentsBoostGradeALot; }
+    public function setAssignmentsBoostGradeALot(?bool $v): static { $this->assignmentsBoostGradeALot = $v; return $this; }
 
-        return $this;
-    }
+    public function getHasFinalExam(): ?bool { return $this->hasFinalExam; }
+    public function setHasFinalExam(?bool $v): static { $this->hasFinalExam = $v; return $this; }
 
-    public function getDeletedAt(): ?\DateTime
-    {
-        return $this->deletedAt;
-    }
+    public function getCanPassWithoutAttending(): ?bool { return $this->canPassWithoutAttending; }
+    public function setCanPassWithoutAttending(?bool $v): static { $this->canPassWithoutAttending = $v; return $this; }
 
-    public function setDeletedAt(?\DateTime $deletedAt): static
-    {
-        $this->deletedAt = $deletedAt;
+    public function getExtraPoints(): ?bool { return $this->extraPoints; }
+    public function setExtraPoints(?bool $v): static { $this->extraPoints = $v; return $this; }
 
-        return $this;
-    }
+    public function getAveragesEvenIfFail(): ?bool { return $this->averagesEvenIfFail; }
+    public function setAveragesEvenIfFail(?bool $v): static { $this->averagesEvenIfFail = $v; return $this; }
 
-    public function isExcludedFromAggregate(): bool
-    {
-        return $this->excludedFromAggregate;
-    }
+    public function getReputationHard(): ?bool { return $this->reputationHard; }
+    public function setReputationHard(?bool $v): static { $this->reputationHard = $v; return $this; }
 
-    public function setExcludedFromAggregate(bool $excludedFromAggregate): static
-    {
-        $this->excludedFromAggregate = $excludedFromAggregate;
+    public function getTakesAttendance(): ?bool { return $this->takesAttendance; }
+    public function setTakesAttendance(?bool $v): static { $this->takesAttendance = $v; return $this; }
 
-        return $this;
-    }
+    public function getAttendanceFrequency(): ?string { return $this->attendanceFrequency; }
+    public function setAttendanceFrequency(?string $v): static { $this->attendanceFrequency = $v; return $this; }
 
-    /**
-     * @return Collection<int, ReviewTag>
-     */
-    public function getTags(): Collection
-    {
-        return $this->tags;
-    }
+    public function getPenalizesSpelling(): ?bool { return $this->penalizesSpelling; }
+    public function setPenalizesSpelling(?bool $v): static { $this->penalizesSpelling = $v; return $this; }
 
-    /**
-     * Reemplaza la lista completa (no add/remove incremental): ReviewProcessor
-     * ya resolvió y validó la lista entera de IDs antes de llamar a esto, no
-     * hay un caso de uso parcial.
-     *
-     * @param list<ReviewTag> $tags
-     */
-    public function setTags(array $tags): static
-    {
-        $this->tags = new ArrayCollection($tags);
+    public function getAllowsLateSubmissions(): ?bool { return $this->allowsLateSubmissions; }
+    public function setAllowsLateSubmissions(?bool $v): static { $this->allowsLateSubmissions = $v; return $this; }
 
-        return $this;
-    }
+    public function getRequiresTutoringSessions(): ?bool { return $this->requiresTutoringSessions; }
+    public function setRequiresTutoringSessions(?bool $v): static { $this->requiresTutoringSessions = $v; return $this; }
+
+    public function getHasRecordedClassesOrOnlineMaterial(): ?bool { return $this->hasRecordedClassesOrOnlineMaterial; }
+    public function setHasRecordedClassesOrOnlineMaterial(?bool $v): static { $this->hasRecordedClassesOrOnlineMaterial = $v; return $this; }
+
+    public function getStatus(): ReviewStatus { return $this->status; }
+    public function setStatus(ReviewStatus $status): static { $this->status = $status; return $this; }
+
+    public function getCreatedAt(): \DateTimeImmutable { return $this->createdAt; }
+
+    public function getUpdatedAt(): \DateTime { return $this->updatedAt; }
+    public function setUpdatedAt(\DateTime $updatedAt): static { $this->updatedAt = $updatedAt; return $this; }
+
+    public function getDeletedAt(): ?\DateTime { return $this->deletedAt; }
+    public function setDeletedAt(?\DateTime $deletedAt): static { $this->deletedAt = $deletedAt; return $this; }
+
+    public function isExcludedFromAggregate(): bool { return $this->excludedFromAggregate; }
+    public function setExcludedFromAggregate(bool $v): static { $this->excludedFromAggregate = $v; return $this; }
 }

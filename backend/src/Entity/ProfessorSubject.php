@@ -28,7 +28,7 @@ use Symfony\Component\Uid\Uuid;
 #[ORM\Entity(repositoryClass: ProfessorSubjectRepository::class)]
 #[ORM\Table(name: 'professor_subject')]
 #[ORM\UniqueConstraint(name: 'uniq_professor_subject', columns: ['professor_id', 'subject_id'])]
-#[ApiFilter(SearchFilter::class, properties: ['professor' => 'exact'])]
+#[ApiFilter(SearchFilter::class, properties: ['professor' => 'exact', 'subject' => 'exact'])]
 #[ApiResource(
     operations: [
         new GetCollection(),
@@ -42,7 +42,7 @@ class ProfessorSubject
     #[ORM\GeneratedValue(strategy: 'NONE')]
     private Uuid $id;
 
-    #[ORM\ManyToOne(targetEntity: Professor::class)]
+    #[ORM\ManyToOne(targetEntity: Professor::class, inversedBy: 'professorSubjects')]
     // NO ACTION en vez de RESTRICT: ver comentario en Degree::$university
     // sobre por qué RESTRICT produce un SQLSTATE que Doctrine no traduce.
     #[ORM\JoinColumn(nullable: false, onDelete: 'NO ACTION')]

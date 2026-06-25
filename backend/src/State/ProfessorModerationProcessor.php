@@ -56,14 +56,38 @@ final class ProfessorModerationProcessor implements ProcessorInterface
     {
         $current = $professor->getStatus();
 
-        $next = match (true) {
-            'approve' === $action && ProfessorStatus::Pending === $current => ProfessorStatus::Published,
-            'reject' === $action && ProfessorStatus::Pending === $current => ProfessorStatus::Rejected,
-            'hide' === $action && ProfessorStatus::Published === $current => ProfessorStatus::Hidden,
-            'restore' === $action && ProfessorStatus::Hidden === $current => ProfessorStatus::Published,
+        match (true) {
+            // Flujo legacy (Pending): por compatibilidad con profesores
+            // creados antes de la migración a Published-by-default.
+            'approve' === $action && ProfessorStatus::Pending === $current => (function () use ($professor): void {
+                $professor->setStatus(ProfessorStatus::Published);
+                $professor->setNeedsReview(false);
+            })(),
+            'reject' === $action && ProfessorStatus::Pending === $current => (function () use ($professor): void {
+                $professor->setStatus(ProfessorStatus::Rejected);
+                $professor->setNeedsReview(false);
+            })(),
+
+            // Flujo nuevo (Published + needsReview=true): el admin confirma
+            // que el profesor revisado está OK (queda Published, sale de la cola)
+            // o lo rechaza (queda Rejected, sale de la cola).
+            'dismiss' === $action && ProfessorStatus::Published === $current => (function () use ($professor): void {
+                $professor->setNeedsReview(false);
+            })(),
+            'reject' === $action && ProfessorStatus::Published === $current => (function () use ($professor): void {
+                $professor->setStatus(ProfessorStatus::Rejected);
+                $professor->setNeedsReview(false);
+            })(),
+
+            // Acciones de moderación post-publicación (sin cambio).
+            'hide' === $action && ProfessorStatus::Published === $current => (function () use ($professor): void {
+                $professor->setStatus(ProfessorStatus::Hidden);
+            })(),
+            'restore' === $action && ProfessorStatus::Hidden === $current => (function () use ($professor): void {
+                $professor->setStatus(ProfessorStatus::Published);
+            })(),
+
             default => throw new ConflictHttpException(sprintf('No se puede aplicar la acción "%s" a un Professor en estado "%s".', $action, $current->value)),
         };
-
-        $professor->setStatus($next);
     }
 }

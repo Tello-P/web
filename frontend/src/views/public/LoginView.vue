@@ -28,15 +28,48 @@ async function submit() {
 </script>
 
 <template>
-  <form class="mx-auto max-w-sm space-y-4" @submit.prevent="submit">
-    <h1 class="text-xl font-semibold">Entrar</h1>
-    <input v-model="email" type="email" placeholder="Email institucional" required
-      class="w-full rounded border px-3 py-2" />
-    <input v-model="password" type="password" placeholder="Contraseña" required
-      class="w-full rounded border px-3 py-2" />
-    <p v-if="error" class="text-sm text-red-600">{{ error }}</p>
-    <button type="submit" :disabled="loading" class="w-full rounded bg-purple-700 py-2 text-white disabled:opacity-50">
-      {{ loading ? 'Entrando…' : 'Entrar' }}
-    </button>
-  </form>
+  <div class="mx-auto max-w-sm">
+    <div class="rounded-xl border border-gray-200 bg-white shadow-sm p-8 space-y-5">
+      <h1 class="text-2xl font-bold text-gray-800">Entrar</h1>
+
+      <form class="space-y-4" @submit.prevent="submit">
+        <div class="space-y-1">
+          <label class="block text-sm font-medium text-gray-700">Email institucional</label>
+          <input
+            v-model="email"
+            type="email"
+            placeholder="tu@universidad.es"
+            required
+            class="w-full rounded-lg border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-purple-500"
+          />
+        </div>
+
+        <div class="space-y-1">
+          <label class="block text-sm font-medium text-gray-700">Contraseña</label>
+          <input
+            v-model="password"
+            type="password"
+            placeholder="••••••••"
+            required
+            class="w-full rounded-lg border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-purple-500"
+          />
+        </div>
+
+        <p v-if="error" class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">{{ error }}</p>
+
+        <button
+          type="submit"
+          :disabled="loading"
+          class="w-full rounded-lg bg-purple-700 py-2 text-white font-medium hover:bg-purple-800 transition disabled:opacity-50"
+        >
+          {{ loading ? 'Entrando…' : 'Entrar' }}
+        </button>
+      </form>
+
+      <p class="text-center text-sm text-gray-500">
+        ¿No tienes cuenta?
+        <RouterLink to="/register" class="text-purple-700 font-medium hover:underline">Regístrate</RouterLink>
+      </p>
+    </div>
+  </div>
 </template>

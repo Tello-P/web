@@ -1,26 +1,21 @@
 import { http, type JsonLdCollection } from './http'
-import type { ReviewInputPayload, ReviewOutput, ReviewTag } from '../types/api'
+import type { ReviewInputPayload, ReviewOutput } from '../types/api'
 
 export async function listReviewsByProfessor(professorId: string): Promise<ReviewOutput[]> {
-  const { data } = await http.get<JsonLdCollection<ReviewOutput>>('/reviews', {
+  const { data } = await http.get<JsonLdCollection<ReviewOutput>>('/api/reviews', {
     params: { professor: professorId },
   })
   return data.member
 }
 
-export async function listReviewTags(): Promise<ReviewTag[]> {
-  const { data } = await http.get<JsonLdCollection<ReviewTag>>('/review_tags')
-  return data.member
-}
-
 export function createReview(payload: ReviewInputPayload) {
-  return http.post('/reviews', payload)
+  return http.post('/api/reviews', payload)
 }
 
 export function updateReview(id: string, payload: ReviewInputPayload) {
-  return http.put(`/reviews/${id}`, payload)
+  return http.put(`/api/reviews/${id}`, payload)
 }
 
 export function likeReview(id: string) {
-  return http.post(`/reviews/${id}/like`)
+  return http.post(`/api/reviews/${id}/like`)
 }
