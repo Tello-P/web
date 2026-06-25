@@ -131,7 +131,21 @@ async function submitReview() {
 }
 
 async function toggleLike(reviewId: string) {
-  await likeReview(reviewId)
+  const review = reviews.value.find(r => r.id === reviewId)
+  if (!review) return
+  const wasLiked = review.likedByMe
+  review.likedByMe = !wasLiked
+  review.likeCount += wasLiked ? -1 : 1
+  try {
+    const { liked } = await likeReview(reviewId)
+    if (liked !== review.likedByMe) {
+      review.likeCount += liked ? 1 : -1
+      review.likedByMe = liked
+    }
+  } catch {
+    review.likedByMe = wasLiked
+    review.likeCount += wasLiked ? 1 : -1
+  }
 }
 
 // ── Reporte ───────────────────────────────────────────────────────────────────
@@ -612,18 +626,19 @@ function answeredBoolFields(review: ReviewOutput, fields: BoolSection[]) {
           </div>
 
           <!-- Like -->
-          <div class="pt-1 border-t border-gray-100">
+          <div class="flex items-center justify-between pt-1 border-t border-gray-100">
             <button
               v-if="auth.isAuthenticated"
-              class="flex items-center gap-1 text-sm text-gray-500 hover:text-purple-700 transition"
+              :class="['flex items-center gap-1.5 text-sm transition', r.likedByMe ? 'text-purple-700 font-medium' : 'text-gray-500 hover:text-purple-700']"
               @click="toggleLike(r.id)"
             >
-              <svg class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <svg class="h-4 w-4" :fill="r.likedByMe ? 'currentColor' : 'none'" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                 <path stroke-linecap="round" stroke-linejoin="round"
                   d="M14 10h4.764a2 2 0 011.789 2.894l-3.5 7A2 2 0 0115.263 21h-4.017c-.163 0-.326-.02-.485-.06L7 20m7-10V5a2 2 0 00-2-2h-.095c-.5 0-.905.405-.905.905 0 .714-.211 1.412-.608 1.91L7 9m7 1H7m0 0H4a1 1 0 00-1 1v6a1 1 0 001 1h2.5" />
               </svg>
-              Útil
+              Útil <span v-if="r.likeCount > 0" class="text-xs">({{ r.likeCount }})</span>
             </button>
+            <span v-else-if="r.likeCount > 0" class="text-xs text-gray-400">{{ r.likeCount }} útil{{ r.likeCount === 1 ? '' : 'es' }}</span>
           </div>
         </div>
 

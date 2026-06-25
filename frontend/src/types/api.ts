@@ -77,6 +77,8 @@ export interface ReviewOutput {
   username: string
   date: string
   subjectName: string
+  likeCount: number
+  likedByMe: boolean
   scoreGlobal: number
   scoreDifficulty: number | null
   scoreWorkload: number | null

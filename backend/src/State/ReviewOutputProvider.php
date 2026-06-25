@@ -7,7 +7,10 @@ use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\ProviderInterface;
 use App\ApiResource\ReviewOutput;
 use App\Entity\Review;
+use App\Entity\User;
+use App\Repository\ReviewLikeRepository;
 use App\Repository\ReviewRepository;
+use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Uid\Uuid;
 
@@ -16,8 +19,11 @@ use Symfony\Component\Uid\Uuid;
  */
 final class ReviewOutputProvider implements ProviderInterface
 {
-    public function __construct(private readonly ReviewRepository $reviews)
-    {
+    public function __construct(
+        private readonly ReviewRepository $reviews,
+        private readonly ReviewLikeRepository $likes,
+        private readonly Security $security,
+    ) {
     }
 
     /**
@@ -34,10 +40,12 @@ final class ReviewOutputProvider implements ProviderInterface
             $professorId = $request?->query->get('professor');
 
             if (\is_string($professorId) && Uuid::isValid($professorId)) {
-                return array_map(self::map(...), $this->reviews->findAllVisibleByProfessor(Uuid::fromString($professorId)));
+                $reviewEntities = $this->reviews->findAllVisibleByProfessor(Uuid::fromString($professorId));
+            } else {
+                $reviewEntities = $this->reviews->findAllVisible();
             }
 
-            return array_map(self::map(...), $this->reviews->findAllVisible());
+            return $this->mapMany($reviewEntities);
         }
 
         $id = $uriVariables['id'] ?? null;
@@ -53,16 +61,50 @@ final class ReviewOutputProvider implements ProviderInterface
 
         $review = $this->reviews->findVisibleById($uuid);
 
-        return null !== $review ? self::map($review) : null;
+        return null !== $review ? $this->mapMany([$review])[0] : null;
     }
 
-    public static function map(Review $review): ReviewOutput
+    /**
+     * @param list<Review> $reviewEntities
+     * @return list<ReviewOutput>
+     */
+    private function mapMany(array $reviewEntities): array
+    {
+        if ([] === $reviewEntities) {
+            return [];
+        }
+
+        $ids = array_map(static fn (Review $r) => (string) $r->getId(), $reviewEntities);
+
+        $counts = $this->likes->countsByReviewIds($ids);
+
+        $currentUser = $this->security->getUser();
+        $likedByMe = $currentUser instanceof User
+            ? $this->likes->likedByUserForReviews($ids, $currentUser)
+            : [];
+
+        return array_map(
+            fn (Review $r) => $this->mapOne($r, $counts, $likedByMe),
+            $reviewEntities,
+        );
+    }
+
+    /**
+     * @param array<string, int>  $counts
+     * @param array<string, bool> $likedByMe
+     */
+    private function mapOne(Review $review, array $counts, array $likedByMe): ReviewOutput
     {
         $o = new ReviewOutput();
-        $o->id = (string) $review->getId();
+        $rid = (string) $review->getId();
+
+        $o->id = $rid;
         $o->username = $review->getUser()->getUsername();
         $o->date = $review->getCreatedAt()->format('Y-m-d');
         $o->subjectName = $review->getProfessorSubject()->getSubject()->getName();
+
+        $o->likeCount = $counts[$rid] ?? 0;
+        $o->likedByMe = $likedByMe[$rid] ?? false;
 
         $o->scoreGlobal = $review->getScoreGlobal();
         $o->scoreDifficulty = $review->getScoreDifficulty();

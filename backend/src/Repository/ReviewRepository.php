@@ -83,9 +83,22 @@ class ReviewRepository extends ServiceEntityRepository
      */
     public function findAllVisibleByProfessor(Uuid $professorId): array
     {
+        $oneYearAgo = new \DateTimeImmutable('-1 year');
+
         return $this->visibleQueryBuilder()
+            ->leftJoin(
+                'App\Entity\ReviewLike',
+                'rl',
+                'WITH',
+                'rl.review = r AND rl.createdAt >= :oneYearAgo',
+            )
+            ->addSelect('COUNT(rl.id) AS HIDDEN recentLikes')
             ->andWhere('p.id = :professorId')
             ->setParameter('professorId', $professorId)
+            ->setParameter('oneYearAgo', $oneYearAgo)
+            ->groupBy('r.id, ps.id, p.id, u.id')
+            ->orderBy('recentLikes', 'DESC')
+            ->addOrderBy('r.createdAt', 'DESC')
             ->getQuery()
             ->getResult();
     }

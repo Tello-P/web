@@ -16,6 +16,7 @@ export function updateReview(id: string, payload: ReviewInputPayload) {
   return http.put(`/api/reviews/${id}`, payload)
 }
 
-export function likeReview(id: string) {
-  return http.post(`/api/reviews/${id}/like`)
+export async function likeReview(id: string): Promise<{ liked: boolean }> {
+  const { data } = await http.post<{ liked: boolean }>(`/api/reviews/${id}/like`)
+  return data
 }

@@ -19,6 +19,12 @@ final class ReviewOutput
     #[Groups(['review:read'])]
     public string $subjectName = '';
 
+    #[Groups(['review:read'])]
+    public int $likeCount = 0;
+
+    #[Groups(['review:read'])]
+    public bool $likedByMe = false;
+
     // ── Puntuación ────────────────────────────────────────────────────────────
 
     #[Groups(['review:read'])]
