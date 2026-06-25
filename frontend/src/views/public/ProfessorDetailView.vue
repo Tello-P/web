@@ -8,6 +8,7 @@ import {
 } from '../../api/professors'
 import { listReviewsByProfessor, createReview, likeReview } from '../../api/reviews'
 import { submitProfessorClaim } from '../../api/moderation'
+import { submitReport } from '../../api/users'
 import { useAuthStore } from '../../stores/auth'
 import type { Professor, ProfessorSubject, ReviewOutput, ReviewInputPayload, University, Degree, Subject } from '../../types/api'
 
@@ -57,6 +58,7 @@ const averageLabel = computed(() => professor.value?.globalRatingCache.toFixed(1
 const selectedProfessorSubject = ref('')
 const formError = ref<string | null>(null)
 const submitting = ref(false)
+const showOptionalSections = ref(false)
 
 function emptyForm(): ReviewInputPayload {
   return {
@@ -111,6 +113,7 @@ async function submitReview() {
   try {
     await createReview({ ...form.value, professorSubject: selectedProfessorSubject.value })
     form.value = emptyForm()
+    showOptionalSections.value = false
     await loadAll()
   } catch (e: unknown) {
     const status = (e as { response?: { status?: number } })?.response?.status
@@ -129,6 +132,48 @@ async function submitReview() {
 
 async function toggleLike(reviewId: string) {
   await likeReview(reviewId)
+}
+
+// ── Reporte ───────────────────────────────────────────────────────────────────
+
+// type: 'professor' envía como professor IRI; 'review' envía como review IRI (para reportar username via su reseña)
+const reportTarget = ref<{ type: 'professor' | 'review'; label: string; iri: string } | null>(null)
+const reportReason = ref('nombre_inapropiado')
+const reportNote = ref('')
+const reportSending = ref(false)
+const reportSuccess = ref(false)
+const reportError = ref<string | null>(null)
+
+function openReport(type: 'professor' | 'review', label: string, iri: string) {
+  reportTarget.value = { type, label, iri }
+  reportReason.value = 'nombre_inapropiado'
+  reportNote.value = ''
+  reportSuccess.value = false
+  reportError.value = null
+}
+
+async function sendReport() {
+  if (!reportTarget.value) return
+  reportSending.value = true
+  reportError.value = null
+  try {
+    const payload: Record<string, unknown> = {
+      reason: reportReason.value,
+      reasonOtherText: reportReason.value === 'otro' ? reportNote.value.trim() || null : null,
+    }
+    if (reportTarget.value.type === 'professor') payload.professor = reportTarget.value.iri
+    else payload.review = reportTarget.value.iri
+    await submitReport(payload as Parameters<typeof submitReport>[0])
+    reportSuccess.value = true
+  } catch (e: unknown) {
+    const status = (e as { response?: { status?: number } })?.response?.status
+    const detail = (e as { response?: { data?: { detail?: string; 'hydra:description'?: string } } })?.response?.data
+    if (status === 409) reportError.value = 'Ya tienes una denuncia pendiente sobre este contenido.'
+    else if (status === 429) reportError.value = 'Demasiadas denuncias en poco tiempo. Espera un momento.'
+    else reportError.value = detail?.detail ?? detail?.['hydra:description'] ?? 'No se pudo enviar el reporte.'
+  } finally {
+    reportSending.value = false
+  }
 }
 
 // ── Añadir asignatura a este profesor ────────────────────────────────────────
@@ -285,7 +330,14 @@ function answeredBoolFields(review: ReviewOutput, fields: BoolSection[]) {
         Volver
       </button>
 
-      <h1 class="text-2xl font-bold text-gray-800">{{ professor.fullName }}</h1>
+      <div class="flex items-center gap-3">
+        <h1 class="text-2xl font-bold text-gray-800">{{ professor.fullName }}</h1>
+        <button
+          v-if="auth.isAuthenticated"
+          class="rounded-full border border-gray-200 px-2 py-0.5 text-xs text-gray-400 hover:border-red-300 hover:text-red-500 transition"
+          @click="openReport('professor', professor.fullName, professor['@id'])"
+        >Reportar</button>
+      </div>
 
       <div class="flex items-center gap-3">
         <div class="flex items-center gap-1.5">
@@ -415,7 +467,14 @@ function answeredBoolFields(review: ReviewOutput, fields: BoolSection[]) {
                 {{ r.username.charAt(0).toUpperCase() }}
               </div>
               <div>
-                <span class="text-sm font-medium text-gray-700">{{ r.username }}</span>
+                <div class="flex items-center gap-1.5">
+                  <span class="text-sm font-medium text-gray-700">{{ r.username }}</span>
+                  <button
+                    v-if="auth.isAuthenticated"
+                    class="rounded-full border border-gray-100 px-1.5 py-0.5 text-xs text-gray-300 hover:border-red-300 hover:text-red-400 transition"
+                    @click.stop="openReport('review', r.username, r['@id'])"
+                  >!</button>
+                </div>
                 <p class="text-xs text-purple-600 font-medium">{{ r.subjectName }}</p>
               </div>
             </div>
@@ -433,31 +492,31 @@ function answeredBoolFields(review: ReviewOutput, fields: BoolSection[]) {
                 <span class="text-xs text-gray-500 w-28 shrink-0">Dificultad de aprobar</span>
                 <div class="flex gap-0.5">
                   <span
-                    v-for="i in 5" :key="i"
-                    :class="['h-2 w-5 rounded-sm', i <= r.scoreDifficulty! ? 'bg-orange-400' : 'bg-gray-200']"
+                    v-for="i in 10" :key="i"
+                    :class="['h-2 w-3 rounded-sm', i <= r.scoreDifficulty! ? 'bg-orange-400' : 'bg-gray-200']"
                   ></span>
                 </div>
-                <span class="text-xs text-gray-500">{{ r.scoreDifficulty }}/5</span>
+                <span class="text-xs text-gray-500">{{ r.scoreDifficulty }}/10</span>
               </div>
               <div v-if="r.scoreWorkload !== null" class="flex items-center gap-2">
                 <span class="text-xs text-gray-500 w-28 shrink-0">Carga de trabajo</span>
                 <div class="flex gap-0.5">
                   <span
-                    v-for="i in 5" :key="i"
-                    :class="['h-2 w-5 rounded-sm', i <= r.scoreWorkload! ? 'bg-blue-400' : 'bg-gray-200']"
+                    v-for="i in 10" :key="i"
+                    :class="['h-2 w-3 rounded-sm', i <= r.scoreWorkload! ? 'bg-blue-400' : 'bg-gray-200']"
                   ></span>
                 </div>
-                <span class="text-xs text-gray-500">{{ r.scoreWorkload }}/5</span>
+                <span class="text-xs text-gray-500">{{ r.scoreWorkload }}/10</span>
               </div>
               <div v-if="r.scoreExamDifficulty !== null" class="flex items-center gap-2">
                 <span class="text-xs text-gray-500 w-28 shrink-0">Exámenes</span>
                 <div class="flex gap-0.5">
                   <span
-                    v-for="i in 5" :key="i"
-                    :class="['h-2 w-5 rounded-sm', i <= r.scoreExamDifficulty! ? 'bg-red-400' : 'bg-gray-200']"
+                    v-for="i in 10" :key="i"
+                    :class="['h-2 w-3 rounded-sm', i <= r.scoreExamDifficulty! ? 'bg-red-400' : 'bg-gray-200']"
                   ></span>
                 </div>
-                <span class="text-xs text-gray-500">{{ r.scoreExamDifficulty }}/5</span>
+                <span class="text-xs text-gray-500">{{ r.scoreExamDifficulty }}/10</span>
               </div>
             </div>
           </div>
@@ -684,34 +743,52 @@ function answeredBoolFields(review: ReviewOutput, fields: BoolSection[]) {
           </div>
         </div>
 
-        <!-- Selectores 1-5 -->
+        <!-- Selectores 1-5 obligatorios -->
         <div class="space-y-3">
-          <label class="block text-sm font-medium text-gray-700">Selectores (opcional)</label>
           <div class="grid gap-3 sm:grid-cols-3">
             <div v-for="(cfg, idx) in [
-              { label: 'Dificultad de aprobar', key: 'scoreDifficulty', color: 'bg-orange-400' },
-              { label: 'Carga de trabajo', key: 'scoreWorkload', color: 'bg-blue-400' },
-              { label: 'Dificultad exámenes', key: 'scoreExamDifficulty', color: 'bg-red-400' },
+              { label: 'Dificultad de aprobar', key: 'scoreDifficulty', color: 'bg-orange-400', required: true },
+              { label: 'Carga de trabajo', key: 'scoreWorkload', color: 'bg-blue-400', required: true },
+              { label: 'Dificultad exámenes', key: 'scoreExamDifficulty', color: 'bg-red-400', required: true },
             ]" :key="idx" class="space-y-1.5">
-              <p class="text-xs text-gray-600">{{ cfg.label }}</p>
-              <div class="flex gap-1">
+              <p class="text-xs font-medium text-gray-700">
+                {{ cfg.label }} <span class="text-red-500">*</span>
+              </p>
+              <div class="flex gap-1 flex-wrap">
                 <button
-                  v-for="n in 5" :key="n"
+                  v-for="n in 10" :key="n"
                   type="button"
                   :class="['h-7 w-7 rounded text-xs font-medium transition',
                     (form as any)[cfg.key] === n
                       ? `${cfg.color} text-white`
                       : 'bg-gray-100 text-gray-500 hover:bg-gray-200']"
-                  @click="(form as any)[cfg.key] = (form as any)[cfg.key] === n ? null : n"
+                  @click="(form as any)[cfg.key] = n"
                 >{{ n }}</button>
               </div>
+              <p v-if="(form as any)[cfg.key] === null && formError" class="text-xs text-red-500">Obligatorio</p>
             </div>
           </div>
         </div>
 
+        <!-- Secciones opcionales (ocultas por defecto) -->
+        <div class="border-t border-gray-100 pt-3">
+          <button
+            type="button"
+            class="flex items-center gap-2 text-sm text-purple-700 hover:text-purple-900 transition"
+            @click="showOptionalSections = !showOptionalSections"
+          >
+            <svg :class="['h-4 w-4 transition-transform', showOptionalSections ? 'rotate-90' : '']" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
+            </svg>
+            {{ showOptionalSections ? 'Ocultar detalles opcionales' : 'Añadir más detalles (opcional)' }}
+          </button>
+        </div>
+
+        <template v-if="showOptionalSections">
+
         <!-- Sección General -->
         <fieldset class="space-y-2">
-          <legend class="text-sm font-semibold text-gray-700">General <span class="text-xs font-normal text-gray-400">(opcional)</span></legend>
+          <legend class="text-sm font-semibold text-gray-700">General</legend>
           <div class="grid gap-2 sm:grid-cols-2">
             <div v-for="f in [
               { label: '¿Hay que asistir obligatoriamente?', key: 'attendanceMandatory' },
@@ -917,11 +994,13 @@ function answeredBoolFields(review: ReviewOutput, fields: BoolSection[]) {
           </div>
         </fieldset>
 
+        </template><!-- fin secciones opcionales -->
+
         <p v-if="formError" class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">{{ formError }}</p>
 
         <button
           type="submit"
-          :disabled="submitting"
+          :disabled="submitting || form.scoreDifficulty === null || form.scoreWorkload === null || form.scoreExamDifficulty === null"
           class="rounded-lg bg-purple-700 px-5 py-2 text-white font-medium hover:bg-purple-800 transition disabled:opacity-50"
         >
           {{ submitting ? 'Enviando…' : 'Enviar reseña' }}
@@ -945,4 +1024,44 @@ function answeredBoolFields(review: ReviewOutput, fields: BoolSection[]) {
     </div>
 
   </div>
+
+  <!-- Modal de reporte -->
+  <Teleport to="body">
+    <div v-if="reportTarget" class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
+      <div class="w-full max-w-sm rounded-xl bg-white shadow-xl p-6 space-y-4">
+        <div class="flex items-center justify-between">
+          <h3 class="text-sm font-semibold text-gray-700">Reportar: {{ reportTarget.label }}</h3>
+          <button @click="reportTarget = null" class="text-gray-400 hover:text-gray-600 text-lg leading-none">✕</button>
+        </div>
+
+        <div v-if="reportSuccess" class="rounded-lg bg-green-50 px-3 py-3 text-sm text-green-700">
+          Reporte enviado. El equipo de moderación lo revisará.
+          <button class="mt-2 block text-xs text-green-600 underline" @click="reportTarget = null">Cerrar</button>
+        </div>
+        <template v-else>
+          <div class="space-y-2">
+            <label class="block text-sm font-medium text-gray-700">Motivo</label>
+            <select v-model="reportReason"
+              class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500">
+              <option value="nombre_inapropiado">Nombre inapropiado</option>
+              <option value="nombre_incorrecto">Nombre incorrecto</option>
+              <option value="spam">Spam</option>
+              <option value="otro">Otro</option>
+            </select>
+          </div>
+          <div v-if="reportReason === 'otro'" class="space-y-1">
+            <label class="block text-xs font-medium text-gray-600">Explica el motivo</label>
+            <textarea v-model="reportNote" rows="2"
+              class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500" />
+          </div>
+          <p v-if="reportError" class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">{{ reportError }}</p>
+          <button
+            :disabled="reportSending || (reportReason === 'otro' && !reportNote.trim())"
+            class="w-full rounded-lg bg-red-600 px-4 py-2 text-sm text-white font-medium hover:bg-red-700 transition disabled:opacity-50"
+            @click="sendReport"
+          >{{ reportSending ? 'Enviando…' : 'Enviar reporte' }}</button>
+        </template>
+      </div>
+    </div>
+  </Teleport>
 </template>

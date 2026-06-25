@@ -26,6 +26,12 @@ const router = createRouter({
       meta: { requiresAuth: true },
     },
     {
+      path: '/settings',
+      name: 'settings',
+      component: () => import('../views/user/SettingsView.vue'),
+      meta: { requiresAuth: true },
+    },
+    {
       path: '/admin/catalog',
       name: 'admin-catalog',
       component: () => import('../views/admin/CatalogView.vue'),

@@ -8,6 +8,8 @@ use ApiPlatform\Metadata\Get;
 use ApiPlatform\Metadata\GetCollection;
 use ApiPlatform\Metadata\Post;
 use App\ApiResource\ReportInput;
+use App\Entity\Degree;
+use App\Entity\Subject;
 use App\ApiResource\ReportResolutionInput;
 use App\Enum\ReportReason;
 use App\Enum\ReportStatus;
@@ -63,6 +65,18 @@ class Report
     #[ORM\ManyToOne(targetEntity: Professor::class)]
     #[ORM\JoinColumn(nullable: true, onDelete: 'NO ACTION')]
     private ?Professor $professor = null;
+
+    #[ORM\ManyToOne(targetEntity: Subject::class)]
+    #[ORM\JoinColumn(name: 'subject_id', nullable: true, onDelete: 'NO ACTION')]
+    private ?Subject $subject = null;
+
+    #[ORM\ManyToOne(targetEntity: Degree::class)]
+    #[ORM\JoinColumn(name: 'degree_id', nullable: true, onDelete: 'NO ACTION')]
+    private ?Degree $degree = null;
+
+    #[ORM\ManyToOne(targetEntity: User::class)]
+    #[ORM\JoinColumn(name: 'target_user_id', nullable: true, onDelete: 'NO ACTION')]
+    private ?User $targetUser = null;
 
     #[ORM\ManyToOne(targetEntity: User::class)]
     #[ORM\JoinColumn(nullable: false, onDelete: 'NO ACTION')]
@@ -136,6 +150,15 @@ class Report
 
         return $this;
     }
+
+    public function getSubject(): ?Subject { return $this->subject; }
+    public function setSubject(?Subject $subject): static { $this->subject = $subject; return $this; }
+
+    public function getDegree(): ?Degree { return $this->degree; }
+    public function setDegree(?Degree $degree): static { $this->degree = $degree; return $this; }
+
+    public function getTargetUser(): ?User { return $this->targetUser; }
+    public function setTargetUser(?User $targetUser): static { $this->targetUser = $targetUser; return $this; }
 
     public function getReporter(): User
     {

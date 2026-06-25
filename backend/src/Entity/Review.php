@@ -76,15 +76,15 @@ class Review
     private int $scoreGlobal = 0;
 
     #[ORM\Column(nullable: true)]
-    #[Assert\Range(min: 1, max: 5)]
+    #[Assert\Range(min: 1, max: 10)]
     private ?int $scoreDifficulty = null;
 
     #[ORM\Column(nullable: true)]
-    #[Assert\Range(min: 1, max: 5)]
+    #[Assert\Range(min: 1, max: 10)]
     private ?int $scoreWorkload = null;
 
     #[ORM\Column(nullable: true)]
-    #[Assert\Range(min: 1, max: 5)]
+    #[Assert\Range(min: 1, max: 10)]
     private ?int $scoreExamDifficulty = null;
 
     // ── General ───────────────────────────────────────────────────────────────

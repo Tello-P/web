@@ -6,6 +6,13 @@ export interface University {
   id: string
   name: string
   acronym: string
+  emailDomain?: string
+}
+
+export interface User {
+  '@id': string
+  id: string
+  username: string
 }
 
 export interface ProfessorSearchResult {
@@ -65,6 +72,7 @@ export interface ReviewTag {
 }
 
 export interface ReviewOutput {
+  '@id': string
   id: string
   username: string
   date: string

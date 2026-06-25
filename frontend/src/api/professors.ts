@@ -59,14 +59,45 @@ export async function createUniversity(payload: { name: string; acronym: string;
   return data
 }
 
+export async function updateUniversity(id: string, payload: { name?: string; acronym?: string; emailDomain?: string }): Promise<University> {
+  const { data } = await http.put<University>(`/api/universities/${id}`, payload)
+  return data
+}
+
+export async function deleteUniversity(id: string): Promise<void> {
+  await http.delete(`/api/universities/${id}`)
+}
+
 export async function createDegree(payload: { name: string; university: string }): Promise<Degree> {
   const { data } = await http.post<Degree>('/api/degrees', payload)
   return data
 }
 
+export async function updateDegree(iri: string, payload: { name: string }): Promise<Degree> {
+  const { data } = await http.put<Degree>(iri, payload)
+  return data
+}
+
+export async function deleteDegree(iri: string): Promise<void> {
+  await http.delete(iri)
+}
+
 export async function createSubject(payload: { name: string; year: number; degree: string }): Promise<Subject> {
   const { data } = await http.post<Subject>('/api/subjects', payload)
   return data
+}
+
+export async function updateSubject(iri: string, payload: { name: string; year: number }): Promise<Subject> {
+  const { data } = await http.put<Subject>(iri, payload)
+  return data
+}
+
+export async function deleteSubject(iri: string): Promise<void> {
+  await http.delete(iri)
+}
+
+export async function deleteProfessorSubject(iri: string): Promise<void> {
+  await http.delete(iri)
 }
 
 export async function listProfessors(): Promise<Professor[]> {

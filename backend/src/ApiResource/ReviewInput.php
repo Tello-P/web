@@ -14,13 +14,16 @@ final class ReviewInput
     #[Assert\Range(min: 1, max: 10)]
     public int $scoreGlobal = 0;
 
-    #[Assert\Range(min: 1, max: 5)]
+    #[Assert\NotNull]
+    #[Assert\Range(min: 1, max: 10)]
     public ?int $scoreDifficulty = null;
 
-    #[Assert\Range(min: 1, max: 5)]
+    #[Assert\NotNull]
+    #[Assert\Range(min: 1, max: 10)]
     public ?int $scoreWorkload = null;
 
-    #[Assert\Range(min: 1, max: 5)]
+    #[Assert\NotNull]
+    #[Assert\Range(min: 1, max: 10)]
     public ?int $scoreExamDifficulty = null;
 
     // ── General ───────────────────────────────────────────────────────────────

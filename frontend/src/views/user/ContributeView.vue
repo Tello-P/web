@@ -278,11 +278,11 @@ function apiError(e: unknown): string {
 
           <!-- Resultados de búsqueda -->
           <div v-if="profNameQuery && !profSearching" class="space-y-2 max-w-lg">
-            <!-- Coincidencias existentes -->
-            <template v-if="profSearchResults.length">
+            <!-- Publicados: seleccionables -->
+            <template v-if="profSearchResults.filter(r => r.status === 'published').length">
               <p class="text-xs text-gray-500 font-medium">Profesores encontrados — selecciona si es el mismo:</p>
               <button
-                v-for="r in profSearchResults"
+                v-for="r in profSearchResults.filter(r => r.status === 'published')"
                 :key="r.id"
                 type="button"
                 :class="['w-full text-left rounded-lg border px-4 py-3 transition space-y-0.5',
@@ -298,10 +298,25 @@ function apiError(e: unknown): string {
               </button>
               <p class="text-xs text-gray-400">¿No está en la lista?</p>
             </template>
-            <p v-else class="text-xs text-gray-400">No encontramos a nadie con ese nombre.</p>
+            <p v-else-if="!profSearchResults.filter(r => r.status === 'pending').length" class="text-xs text-gray-400">No encontramos a nadie con ese nombre.</p>
 
-            <!-- Opción de crear nuevo -->
+            <!-- Pendientes: solo aviso, no seleccionables -->
+            <div
+              v-for="r in profSearchResults.filter(r => r.status === 'pending')"
+              :key="r.id"
+              class="w-full rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 space-y-0.5"
+            >
+              <div class="flex items-center gap-2">
+                <p class="text-sm font-semibold text-gray-700">{{ r.fullName }}</p>
+                <span class="rounded-full bg-amber-200 px-2 py-0.5 text-xs text-amber-800">Pendiente de revisión</span>
+              </div>
+              <p v-if="r.universityAcronyms.length" class="text-xs text-gray-500">{{ r.universityAcronyms.join(' · ') }}</p>
+              <p class="text-xs text-amber-700">Este profesor ya ha sido enviado y está esperando aprobación.</p>
+            </div>
+
+            <!-- Opción de crear nuevo (solo si no hay pendiente con el mismo nombre exacto) -->
             <button
+              v-if="!profSearchResults.some(r => r.status === 'pending' && r.fullName.toLowerCase() === profNameQuery.trim().toLowerCase())"
               type="button"
               :class="['w-full text-left rounded-lg border px-4 py-3 transition',
                 profChoice === 'new'
@@ -415,10 +430,11 @@ function apiError(e: unknown): string {
             <p v-if="linkSearching" class="text-xs text-gray-400">Buscando…</p>
 
             <div v-if="linkNameQuery && !linkSearching" class="space-y-2 max-w-lg">
-              <template v-if="linkSearchResults.length">
+              <!-- Publicados: seleccionables -->
+              <template v-if="linkSearchResults.filter(r => r.status === 'published').length">
                 <p class="text-xs text-gray-500 font-medium">Coincidencias — selecciona si es el mismo:</p>
                 <button
-                  v-for="r in linkSearchResults"
+                  v-for="r in linkSearchResults.filter(r => r.status === 'published')"
                   :key="r.id"
                   type="button"
                   :class="['w-full text-left rounded-lg border px-4 py-3 transition space-y-0.5',
@@ -434,9 +450,24 @@ function apiError(e: unknown): string {
                 </button>
                 <p class="text-xs text-gray-400">¿No aparece?</p>
               </template>
-              <p v-else class="text-xs text-gray-400">No encontramos a nadie con ese nombre.</p>
+              <p v-else-if="!linkSearchResults.filter(r => r.status === 'pending').length" class="text-xs text-gray-400">No encontramos a nadie con ese nombre.</p>
+
+              <!-- Pendientes: solo aviso -->
+              <div
+                v-for="r in linkSearchResults.filter(r => r.status === 'pending')"
+                :key="r.id"
+                class="w-full rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 space-y-0.5"
+              >
+                <div class="flex items-center gap-2">
+                  <p class="text-sm font-semibold text-gray-700">{{ r.fullName }}</p>
+                  <span class="rounded-full bg-amber-200 px-2 py-0.5 text-xs text-amber-800">Pendiente de revisión</span>
+                </div>
+                <p v-if="r.universityAcronyms.length" class="text-xs text-gray-500">{{ r.universityAcronyms.join(' · ') }}</p>
+                <p class="text-xs text-amber-700">Este profesor ya ha sido enviado y está esperando aprobación.</p>
+              </div>
 
               <button
+                v-if="!linkSearchResults.some(r => r.status === 'pending' && r.fullName.toLowerCase() === linkNameQuery.trim().toLowerCase())"
                 type="button"
                 :class="['w-full text-left rounded-lg border px-4 py-3 transition',
                   linkChoice === 'new'

@@ -6,24 +6,13 @@ use App\Enum\ReportReason;
 use Symfony\Component\Validator\Constraints as Assert;
 use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
-/**
- * Entrada de POST /reports (Sprint 5, I5.1). $review/$professor son IRIs en
- * bruto (string), no las entidades — mismo motivo que ReviewCommentInput:
- * Review usa un output DTO propio (ReviewOutput) vía ReviewOutputProvider,
- * así que la resolución automática de IRI a objeto falla para él. Se
- * resuelven a mano en ReportProcessor.
- *
- * Las dos reglas (exactamente un target, reasonOtherText condicional) viven
- * aquí como #[Assert\Callback] — mismo patrón que
- * ReviewInput::validateAcademicYear — en vez de un Constraint de clase
- * dedicado: la validación ocurre sobre el DTO de entrada (ValidateProcessor
- * de API Platform), nunca sobre la entidad Report directamente.
- */
 final class ReportInput
 {
     public ?string $review = null;
-
     public ?string $professor = null;
+    public ?string $subject = null;
+    public ?string $degree = null;
+    public ?string $targetUser = null;
 
     #[Assert\NotNull]
     public ?ReportReason $reason = null;
@@ -33,10 +22,13 @@ final class ReportInput
     #[Assert\Callback]
     public function validateExactlyOneTarget(ExecutionContextInterface $context): void
     {
-        $targets = array_filter([$this->review, $this->professor], static fn (?string $v) => null !== $v && '' !== $v);
+        $targets = array_filter(
+            [$this->review, $this->professor, $this->subject, $this->degree, $this->targetUser],
+            static fn (?string $v) => null !== $v && '' !== $v,
+        );
 
         if (1 !== \count($targets)) {
-            $context->buildViolation('Una denuncia debe referirse exactamente a una review o a un professor, nunca a ambos ni a ninguno.')
+            $context->buildViolation('Una denuncia debe referirse exactamente a un elemento (review, profesor, asignatura, grado o usuario).')
                 ->atPath('review')
                 ->addViolation();
         }

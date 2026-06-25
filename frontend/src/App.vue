@@ -52,7 +52,11 @@ onMounted(async () => {
           to="/admin/data-requests"
           :class="['text-gray-600 hover:text-purple-700 transition', { 'text-purple-700 font-semibold': $route.path === '/admin/data-requests' }]"
         >RGPD</RouterLink>
-        <span v-if="auth.isAuthenticated" class="max-w-[160px] truncate text-gray-600">{{ auth.userIdentifier }}</span>
+        <RouterLink
+          v-if="auth.isAuthenticated"
+          to="/settings"
+          :class="['max-w-[160px] truncate text-gray-600 hover:text-purple-700 transition', { 'text-purple-700 font-semibold': $route.path === '/settings' }]"
+        >{{ auth.userIdentifier }}</RouterLink>
         <button
           v-if="auth.isAuthenticated"
           class="rounded-lg border border-purple-700 px-3 py-1 text-purple-700 hover:bg-purple-50 transition"

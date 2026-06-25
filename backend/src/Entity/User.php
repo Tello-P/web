@@ -6,10 +6,13 @@ use ApiPlatform\Metadata\ApiProperty;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Get;
 use ApiPlatform\Metadata\GetCollection;
+use ApiPlatform\Metadata\Patch;
 use ApiPlatform\Metadata\Post;
 use App\ApiResource\UserBanInput;
+use App\ApiResource\UserUpdateInput;
 use App\Repository\UserRepository;
 use App\State\UserBanProcessor;
+use App\State\UserUpdateProcessor;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Bridge\Doctrine\Validator\Constraints\UniqueEntity;
 use Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface;
@@ -35,6 +38,11 @@ use Symfony\Component\Validator\Constraints as Assert;
         // de User a propósito (mismo motivo que ReviewModerationInput): un
         // input mínimo con solo `action`, sin abrir el resto de campos del
         // usuario a edición admin.
+        new Patch(
+            input: UserUpdateInput::class,
+            security: "is_granted('ROLE_USER') and object === user",
+            processor: UserUpdateProcessor::class,
+        ),
         new Post(
             uriTemplate: '/users/{id}/ban',
             status: 200,
