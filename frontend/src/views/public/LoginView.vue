@@ -67,6 +67,12 @@ async function submit() {
       </form>
 
       <p class="text-center text-sm text-gray-500">
+        <RouterLink to="/reset-password" class="text-purple-700 font-medium hover:underline">
+          ¿Has olvidado tu contraseña?
+        </RouterLink>
+      </p>
+
+      <p class="text-center text-sm text-gray-500">
         ¿No tienes cuenta?
         <RouterLink to="/register" class="text-purple-700 font-medium hover:underline">Regístrate</RouterLink>
       </p>

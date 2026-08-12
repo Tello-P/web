@@ -14,6 +14,10 @@ framework:
             policy: 'sliding_window'
             limit: 10
             interval: '10 minutes'
+        password_reset:
+            policy: 'sliding_window'
+            limit: 10
+            interval: '1 hour'
         review_create:
             policy: 'sliding_window'
             limit: 30
@@ -34,6 +38,7 @@ framework:
         # --- PROD (activar al decidir infraestructura, ver plan I6.4) ---
         # login:               { policy: 'sliding_window', limit: 5,  interval: '1 minute' }
         # register:            { policy: 'sliding_window', limit: 3,  interval: '10 minutes' }
+        # password_reset:      { policy: 'sliding_window', limit: 3,  interval: '1 hour' }
         # review_create:       { policy: 'sliding_window', limit: 10, interval: '1 hour' }
         # comment_create:      { policy: 'sliding_window', limit: 20, interval: '1 hour' }
         # report_create:       { policy: 'sliding_window', limit: 5,  interval: '10 minutes' }

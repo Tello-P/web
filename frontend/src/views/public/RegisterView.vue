@@ -70,9 +70,9 @@ async function submit() {
           <input
             v-model="plainPassword"
             type="password"
-            placeholder="Mínimo 8 caracteres"
+            placeholder="Mínimo 12 caracteres"
             required
-            minlength="8"
+            minlength="12"
             class="w-full rounded-lg border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-purple-500"
           />
         </div>

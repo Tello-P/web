@@ -2,10 +2,13 @@
 import { ref, onMounted } from 'vue'
 import { http } from '../../api/http'
 import { updateUsername } from '../../api/users'
+import { changePassword, deleteAccount } from '../../api/auth'
+import { useRouter } from 'vue-router'
 import { useAuthStore } from '../../stores/auth'
 import type { User } from '../../types/api'
 
 const auth = useAuthStore()
+const router = useRouter()
 const me = ref<User | null>(null)
 const usernameForm = ref('')
 const saving = ref(false)
@@ -17,6 +20,51 @@ onMounted(async () => {
   me.value = data
   usernameForm.value = data.username
 })
+
+const currentPassword = ref('')
+const newPassword = ref('')
+const passwordSaving = ref(false)
+const passwordError = ref('')
+const passwordSuccess = ref('')
+
+const deleteConfirm = ref('')
+const deleting = ref(false)
+const deleteError = ref('')
+
+async function savePassword() {
+  passwordError.value = ''
+  passwordSuccess.value = ''
+  passwordSaving.value = true
+  try {
+    await changePassword(currentPassword.value, newPassword.value)
+    passwordSuccess.value = 'Contraseña actualizada.'
+    currentPassword.value = ''
+    newPassword.value = ''
+  } catch (e: unknown) {
+    const res = (e as { response?: { status?: number; data?: { errors?: Record<string, string> } } })?.response
+    if (res?.status === 403) passwordError.value = 'La contraseña actual no es correcta.'
+    else passwordError.value = res?.data?.errors
+      ? Object.values(res.data.errors).join(' ')
+      : 'No se pudo cambiar la contraseña.'
+  } finally {
+    passwordSaving.value = false
+  }
+}
+
+async function confirmDelete() {
+  if (!me.value) return
+  deleteError.value = ''
+  deleting.value = true
+  try {
+    await deleteAccount(me.value.id)
+    await auth.logout()
+    router.push({ name: 'search' })
+  } catch {
+    deleteError.value = 'No se pudo dar de baja la cuenta.'
+  } finally {
+    deleting.value = false
+  }
+}
 
 async function saveUsername() {
   if (!me.value) return
@@ -75,11 +123,76 @@ async function saveUsername() {
       </form>
     </div>
 
-    <div class="rounded-xl border border-gray-100 bg-gray-50 p-5">
-      <p class="text-sm text-gray-500">
-        Para cambiar tu email o contraseña, contacta con soporte en
-        <a href="mailto:soporte@docentrate.es" class="text-purple-700 underline">soporte@docentrate.es</a>.
+    <div class="rounded-xl border border-gray-200 bg-white shadow-sm p-6 space-y-4">
+      <h2 class="text-base font-semibold text-gray-700">Contraseña</h2>
+
+      <form class="space-y-3" @submit.prevent="savePassword">
+        <div class="space-y-1">
+          <label class="block text-sm font-medium text-gray-700">Contraseña actual</label>
+          <input
+            v-model="currentPassword"
+            type="password"
+            required
+            autocomplete="current-password"
+            class="w-full rounded-lg border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-purple-500"
+          />
+        </div>
+
+        <div class="space-y-1">
+          <label class="block text-sm font-medium text-gray-700">Contraseña nueva</label>
+          <input
+            v-model="newPassword"
+            type="password"
+            required
+            minlength="12"
+            autocomplete="new-password"
+            placeholder="Mínimo 12 caracteres"
+            class="w-full rounded-lg border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-purple-500"
+          />
+        </div>
+
+        <p v-if="passwordError" class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">{{ passwordError }}</p>
+        <p v-if="passwordSuccess" class="rounded-lg bg-green-50 px-3 py-2 text-sm text-green-700">{{ passwordSuccess }}</p>
+
+        <button
+          type="submit"
+          :disabled="passwordSaving || !currentPassword || !newPassword"
+          class="rounded-lg bg-purple-700 px-5 py-2 text-sm text-white font-medium hover:bg-purple-800 transition disabled:opacity-50"
+        >
+          {{ passwordSaving ? 'Guardando…' : 'Cambiar contraseña' }}
+        </button>
+      </form>
+    </div>
+
+    <div class="rounded-xl border border-red-200 bg-red-50/50 p-6 space-y-3">
+      <h2 class="text-base font-semibold text-red-800">Dar de baja la cuenta</h2>
+      <p class="text-sm text-red-700">
+        Tus reseñas dejan de mostrarse y de contar en la nota de los profesores, tus comentarios se
+        borran y tu alias se sustituye. La baja es permanente y no se puede deshacer.
       </p>
+
+      <div class="space-y-1">
+        <label class="block text-sm font-medium text-red-800">
+          Escribe <strong>BAJA</strong> para confirmar
+        </label>
+        <input
+          v-model="deleteConfirm"
+          type="text"
+          placeholder="BAJA"
+          class="w-full max-w-xs rounded-lg border border-red-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-red-400"
+        />
+      </div>
+
+      <p v-if="deleteError" class="rounded-lg bg-red-100 px-3 py-2 text-sm text-red-700">{{ deleteError }}</p>
+
+      <button
+        type="button"
+        :disabled="deleting || deleteConfirm !== 'BAJA'"
+        class="rounded-lg bg-red-700 px-5 py-2 text-sm text-white font-medium hover:bg-red-800 transition disabled:opacity-50"
+        @click="confirmDelete"
+      >
+        {{ deleting ? 'Dando de baja…' : 'Dar de baja mi cuenta' }}
+      </button>
     </div>
   </div>
 </template>

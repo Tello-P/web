@@ -1,0 +1,6 @@
+framework:
+    validation:
+        # NotCompromisedPassword consulta la API de HaveIBeenPwned por red.
+        # En tests eso sería una dependencia externa que rompe la suite sin
+        # conexión (y en CI, un fallo intermitente ajeno al código).
+        not_compromised_password: false

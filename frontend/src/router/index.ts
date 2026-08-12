@@ -9,6 +9,11 @@ const router = createRouter({
     { path: '/login', name: 'login', component: () => import('../views/public/LoginView.vue') },
     { path: '/register', name: 'register', component: () => import('../views/public/RegisterView.vue') },
     {
+      path: '/reset-password',
+      name: 'reset-password',
+      component: () => import('../views/public/ResetPasswordView.vue'),
+    },
+    {
       path: '/verify-email',
       name: 'verify-email',
       component: () => import('../views/public/VerifyEmailView.vue'),

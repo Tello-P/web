@@ -4,6 +4,7 @@ namespace App\Entity;
 
 use ApiPlatform\Metadata\ApiProperty;
 use ApiPlatform\Metadata\ApiResource;
+use ApiPlatform\Metadata\Delete;
 use ApiPlatform\Metadata\Get;
 use ApiPlatform\Metadata\GetCollection;
 use ApiPlatform\Metadata\Patch;
@@ -12,6 +13,7 @@ use App\ApiResource\UserBanInput;
 use App\ApiResource\UserUpdateInput;
 use App\Repository\UserRepository;
 use App\State\UserBanProcessor;
+use App\State\UserDeletionProcessor;
 use App\State\UserUpdateProcessor;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Bridge\Doctrine\Validator\Constraints\UniqueEntity;
@@ -48,6 +50,12 @@ use Symfony\Component\Validator\Constraints as Assert;
             input: UserUpdateInput::class,
             security: "is_granted('ROLE_USER') and object === user",
             processor: UserUpdateProcessor::class,
+        ),
+        // Baja de la propia cuenta. Solo el interesado: un admin que quiera
+        // apartar a alguien tiene el baneo, que es reversible y auditado.
+        new Delete(
+            security: "is_granted('ROLE_USER') and object === user",
+            processor: UserDeletionProcessor::class,
         ),
         new Post(
             uriTemplate: '/users/{id}/ban',
@@ -109,6 +117,22 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
 
     #[ORM\Column(name: 'verification_token_expires_at', nullable: true)]
     private ?\DateTimeImmutable $verificationTokenExpiresAt = null;
+
+    // Recuperación de contraseña (mismo patrón que la verificación de email:
+    // token de un solo uso con caducidad, comparado con hash_equals).
+    #[ORM\Column(name: 'password_reset_token', length: 64, unique: true, nullable: true)]
+    private ?string $passwordResetToken = null;
+
+    #[ORM\Column(name: 'password_reset_token_expires_at', nullable: true)]
+    private ?\DateTimeImmutable $passwordResetTokenExpiresAt = null;
+
+    // Baja de la propia cuenta. La fila no se borra: reviews, comentarios y
+    // denuncias la referencian con FK NO ACTION, y borrarla en cascada se
+    // llevaría por delante el histórico de moderación. Lo que desaparece es
+    // el dato personal (ver anonymize()).
+    #[ORM\Column(name: 'deleted_at', nullable: true)]
+    #[ApiProperty(writable: false)]
+    private ?\DateTimeImmutable $deletedAt = null;
 
     public function __construct()
     {
@@ -280,5 +304,75 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
         $this->verificationTokenExpiresAt = null;
 
         return $this;
+    }
+
+    /**
+     * Token de recuperación de un solo uso, válido 1 hora — bastante más
+     * corto que el de verificación de alta: quien lo pide está delante del
+     * navegador ahora mismo, y un enlace que abre la puerta a una cuenta no
+     * debería quedarse vivo un día entero en un buzón.
+     */
+    public function issuePasswordResetToken(): string
+    {
+        $token = bin2hex(random_bytes(32));
+        $this->passwordResetToken = $token;
+        $this->passwordResetTokenExpiresAt = new \DateTimeImmutable('+1 hour');
+
+        return $token;
+    }
+
+    public function isPasswordResetTokenValid(string $token): bool
+    {
+        if (null === $this->passwordResetToken || null === $this->passwordResetTokenExpiresAt) {
+            return false;
+        }
+
+        if ($this->passwordResetTokenExpiresAt < new \DateTimeImmutable()) {
+            return false;
+        }
+
+        return hash_equals($this->passwordResetToken, $token);
+    }
+
+    public function clearPasswordResetToken(): static
+    {
+        $this->passwordResetToken = null;
+        $this->passwordResetTokenExpiresAt = null;
+
+        return $this;
+    }
+
+    public function isDeleted(): bool
+    {
+        return null !== $this->deletedAt;
+    }
+
+    public function getDeletedAt(): ?\DateTimeImmutable
+    {
+        return $this->deletedAt;
+    }
+
+    /**
+     * Baja de cuenta: sustituye los datos personales por valores sin
+     * significado y deja la contraseña inutilizable.
+     *
+     * El email se reemplaza en vez de vaciarse porque es la columna de
+     * identificación del provider de seguridad y tiene UNIQUE: dejarlo vacío
+     * chocaría a la segunda baja. El username también se sustituye —es el
+     * alias público que aparece en las reseñas— por uno derivado del id, que
+     * no dice nada de la persona pero mantiene distinguibles a dos autores
+     * distintos en un mismo hilo.
+     */
+    public function anonymize(): static
+    {
+        $suffix = substr(str_replace('-', '', (string) $this->id), 0, 8);
+
+        $this->email = sprintf('cuenta-eliminada+%s@invalid', $suffix);
+        $this->username = sprintf('cuenta-eliminada-%s', $suffix);
+        $this->password = '';
+        $this->roles = ['ROLE_USER'];
+        $this->deletedAt = new \DateTimeImmutable();
+
+        return $this->clearVerificationToken()->clearPasswordResetToken();
     }
 }

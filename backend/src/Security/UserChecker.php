@@ -15,6 +15,13 @@ final class UserChecker implements UserCheckerInterface
             return;
         }
 
+        // Antes que nada: una cuenta dada de baja no vuelve. Su contraseña
+        // queda inutilizable al anonimizar, pero el guard explícito evita
+        // depender de ese detalle.
+        if ($user->isDeleted()) {
+            throw new CustomUserMessageAccountStatusException('Esta cuenta está dada de baja.');
+        }
+
         if (!$user->isVerified()) {
             throw new CustomUserMessageAccountStatusException('La cuenta todavía no ha sido verificada.');
         }

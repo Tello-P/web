@@ -24,6 +24,7 @@ services:
             # autowire por tipo no basta — se ata por nombre de argumento.
             $loginLimiter: '@limiter.login'
             $registerLimiter: '@limiter.register'
+            $passwordResetLimiter: '@limiter.password_reset'
             $reviewCreateLimiter: '@limiter.review_create'
             $commentCreateLimiter: '@limiter.comment_create'
             $reportCreateLimiter: '@limiter.report_create'

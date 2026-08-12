@@ -5,6 +5,7 @@ framework:
         # when many tests share the same loopback IP or the same user ID.
         login:             { policy: 'sliding_window', limit: 10000, interval: '1 minute' }
         register:          { policy: 'sliding_window', limit: 10000, interval: '10 minutes' }
+        password_reset:    { policy: 'sliding_window', limit: 10000, interval: '1 hour' }
         review_create:     { policy: 'sliding_window', limit: 10000, interval: '1 hour' }
         comment_create:    { policy: 'sliding_window', limit: 10000, interval: '1 hour' }
         report_create:     { policy: 'sliding_window', limit: 10000, interval: '10 minutes' }
