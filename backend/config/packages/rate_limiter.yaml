@@ -1,45 +1,40 @@
 framework:
     rate_limiter:
-        # Sprint 6 (I6.3). Límites de DEV deliberadamente generosos: no hay
-        # producción real todavía (se sigue iterando en local), y un límite
-        # estricto aquí solo entorpecería las pruebas manuales del propio
-        # sprint. Los valores de PROD quedan decididos y escritos abajo,
-        # comentados — activarlos cuando exista despliegue real, no
-        # inventarlos de memoria en ese momento.
+        # Estos son los límites de PRODUCCIÓN, y son los de base a propósito.
+        #
+        # Antes ocurría al revés: aquí vivían valores de desarrollo muy
+        # generosos y los de producción estaban escritos justo debajo, en
+        # comentarios, "para activarlos cuando haya despliegue real". Un
+        # despliegue apresurado —que es como suelen ocurrir— habría salido con
+        # 20 intentos de login por minuto y por IP. El modo de fallo correcto
+        # es que a alguien le moleste un límite estricto mientras desarrolla,
+        # no que producción salga abierta; lo generoso vive ahora en
+        # config/packages/dev/rate_limiter.yaml, que nunca se carga en prod.
         login:
             policy: 'sliding_window'
-            limit: 20
+            limit: 5
             interval: '1 minute'
         register:
             policy: 'sliding_window'
-            limit: 10
+            limit: 3
             interval: '10 minutes'
         password_reset:
             policy: 'sliding_window'
-            limit: 10
+            limit: 3
             interval: '1 hour'
         review_create:
             policy: 'sliding_window'
-            limit: 30
+            limit: 10
             interval: '1 hour'
         comment_create:
             policy: 'sliding_window'
-            limit: 60
+            limit: 20
             interval: '1 hour'
         report_create:
             policy: 'sliding_window'
-            limit: 20
+            limit: 5
             interval: '10 minutes'
         data_request_create:
             policy: 'sliding_window'
-            limit: 20
+            limit: 5
             interval: '1 day'
-
-        # --- PROD (activar al decidir infraestructura, ver plan I6.4) ---
-        # login:               { policy: 'sliding_window', limit: 5,  interval: '1 minute' }
-        # register:            { policy: 'sliding_window', limit: 3,  interval: '10 minutes' }
-        # password_reset:      { policy: 'sliding_window', limit: 3,  interval: '1 hour' }
-        # review_create:       { policy: 'sliding_window', limit: 10, interval: '1 hour' }
-        # comment_create:      { policy: 'sliding_window', limit: 20, interval: '1 hour' }
-        # report_create:       { policy: 'sliding_window', limit: 5,  interval: '10 minutes' }
-        # data_request_create: { policy: 'sliding_window', limit: 5,  interval: '1 day' }

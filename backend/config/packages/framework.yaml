@@ -2,8 +2,11 @@
 framework:
     secret: '%env(APP_SECRET)%'
 
-    # Note that the session will be started ONLY if you read or write from it.
-    session: true
+    # Sin sesión: todos los firewalls son stateless (JWT + refresh token en
+    # cookie), así que la sesión solo aportaba un almacén y una cookie que
+    # nadie usa ni protege. El entorno de test la reactiva más abajo porque
+    # el cliente de pruebas de Symfony la necesita.
+    session: false
 
     #esi: true
     #fragments: true
@@ -12,6 +15,7 @@ when@test:
     framework:
         test: true
         session:
+            enabled: true
             storage_factory_id: session.storage.factory.mock_file
         profiler:
             collect: true

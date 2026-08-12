@@ -28,12 +28,26 @@ reseña no se expone; el profesor reseñado sí queda identificado).
 ### 2.3 Test de ponderación (balance de intereses)
 - **Expectativas razonables del profesor:** a valorar — ¿espera razonablemente ser evaluado
   públicamente como parte de su actividad docente?
-- **Impacto en el profesor:** riesgo de reseñas difamatorias, sesgadas o falsas. Mitigado por: regla de
-  una reseña por usuario+profesor+asignatura, cooldown de 30 días, circuito de moderación y denuncias
-  (Sprint 4, fuera de alcance de esta fase), derecho de oposición/rectificación (Sprint 5).
-- **Salvaguardas técnicas ya implementadas en esta fase:** el autor de la reseña nunca se expone
-  (anonimato por ausencia de `email` en la serialización, ver `User.php`); las puntuaciones agregadas no
-  llevan timestamp de hora exacta.
+- **Impacto en el profesor:** riesgo de reseñas difamatorias, sesgadas o falsas.
+- **Salvaguardas técnicas implementadas** (actualizado a 12 de agosto de 2026 — este apartado es el
+  que sostiene el lado "mitigado" del balance, así que conviene revisarlo cada vez que cambie el
+  sistema):
+  - Solo publican estudiantes con email de dominio universitario verificado por enlace de un solo
+    uso. Es la salvaguarda de la que dependen todas las demás: sin ella, las cuentas son ilimitadas y
+    gratuitas, y la regla de "una reseña por usuario" no significa nada.
+  - Una reseña por usuario, profesor y asignatura, con 30 días antes de poder reemplazarla, y
+    límites de frecuencia tanto al crear como al editar.
+  - Las reseñas no admiten texto libre: son puntuaciones y respuestas cerradas, lo que reduce
+    drásticamente la superficie de difamación. El texto libre se limita a los comentarios, que son
+    denunciables, moderables y de longitud acotada.
+  - Un profesor propuesto por un usuario no aparece en el listado público hasta que la moderación lo
+    aprueba, y lo que la moderación retira deja de ser accesible también por enlace directo.
+  - Circuito de denuncias sobre reseñas, comentarios, profesores, asignaturas, grados y usuarios;
+    suspensión de cuentas abusivas, que además retira sus valoraciones de las medias.
+  - Derechos de oposición, rectificación y supresión operativos, con verificación de identidad
+    obligatoria antes de resolver (ver [SLA](rights-exercise-sla.md)).
+  - El autor de la reseña nunca se expone (anonimato por ausencia de `email` en la serialización, con
+    test que lo verifica); la fecha se publica truncada a día, sin hora exacta.
 
 ## 3. Conclusión
 

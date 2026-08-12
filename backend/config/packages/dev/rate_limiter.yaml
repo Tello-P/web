@@ -1,0 +1,14 @@
+framework:
+    rate_limiter:
+        # Solo dev: límites holgados para no entorpecer las pruebas manuales
+        # (registrarse cinco veces seguidas mientras se ajusta un formulario
+        # es normal aquí y sospechoso en producción). Los valores reales están
+        # en config/packages/rate_limiter.yaml y son los que se aplican en
+        # cualquier entorno que no sea este.
+        login:               { policy: 'sliding_window', limit: 20, interval: '1 minute' }
+        register:            { policy: 'sliding_window', limit: 10, interval: '10 minutes' }
+        password_reset:      { policy: 'sliding_window', limit: 10, interval: '1 hour' }
+        review_create:       { policy: 'sliding_window', limit: 30, interval: '1 hour' }
+        comment_create:      { policy: 'sliding_window', limit: 60, interval: '1 hour' }
+        report_create:       { policy: 'sliding_window', limit: 20, interval: '10 minutes' }
+        data_request_create: { policy: 'sliding_window', limit: 20, interval: '1 day' }
