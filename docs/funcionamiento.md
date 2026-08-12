@@ -380,7 +380,64 @@ Honestidad sobre los límites actuales, para que nadie los descubra en producci�
 
 ---
 
-## 10. Referencias rápidas
+## 10. Lo que enseña el historial de git
+
+Todo lo de esta sección ya está corregido. Se documenta porque los cuatro fallos más graves que ha
+tenido el proyecto entraron por la misma puerta, y saber cuál es esa puerta vale más que la lista de
+parches.
+
+### 10.1 El patrón
+
+**Ninguno de los fallos graves fue un error al escribir código nuevo.** Todos fueron cambios que
+retiraron o transformaron algo y dejaron atrás lo que dependía de ello: el código muerto, los tests,
+los índices, la documentación. El síntoma común es que el repositorio seguía *afirmando* cosas que
+habían dejado de ser ciertas.
+
+Y no se detectaron porque **la CI llevaba tiempo en rojo**. Cuando el pipeline falla siempre, deja de
+informar: es ruido de fondo. Los tests describían el comportamiento correcto —contraseñas
+verificadas, profesores pendientes de aprobación, denuncias sin duplicar— pero nadie leía lo que
+decían.
+
+### 10.2 Los cuatro casos
+
+| Commit | Qué cambió | Qué se quedó atrás |
+|---|---|---|
+| `4141b53` *sprint 6* | Quitó la verificación por correo y la restricción de dominio universitario | El token de verificación en `User`, la vista `VerifyEmailView` del frontend llamando a una ruta borrada, los tests que exigían 422 y, sobre todo, la política de privacidad y el LIA, que seguían describiendo una verificación inexistente |
+| `2e27509` *cambios en frontend* | Rediseñó el modelo de reseña (fuera texto libre, dentro 33 campos estructurados) | 13 ficheros de test usando métodos eliminados, una llamada a `setDescription()` en el circuito de supresión RGPD —que reventaba con error fatal la única obligación legal con plazo— y el catálogo de etiquetas huérfano |
+| `2e27509` *cambios en frontend* | Aceptó tal cual un diff autogenerado por Doctrine (`Version20260625191333`, con su `// this up() migration is auto-generated, please modify it to your needs` intacto) | **Cuatro índices borrados sin querer**, entre ellos los dos únicos parciales que impedían denunciar dos veces el mismo contenido. Doctrine propone eliminar todo índice que no encuentre declarado en las entidades, y los índices parciales y GIN no se declaran ahí |
+| `316e0ed` *likes* | Reescribió `ReviewOutputProvider` y eliminó su método estático `map()` | Tres llamadas a ese método en los processors de escritura: **crear, editar y moderar una reseña devolvían error 500**, o sea el camino principal del producto |
+
+### 10.3 Qué evita que se repita
+
+- **La CI tiene que estar en verde.** Es la única forma de que un test roto signifique algo. Hoy lo
+  está: 117 tests, PHPStan nivel 8 y php-cs-fixer.
+- **PHPStan nivel 8 detecta exactamente esta clase de fallo** —llamadas a métodos que ya no
+  existen— y habría atrapado dos de los cuatro casos antes de llegar a producción.
+- **Una migración autogenerada se lee entera antes de aceptarla.** Si conserva el comentario de
+  "auto-generated, please modify it to your needs", es que nadie la ha revisado.
+- **Retirar una función es un trabajo completo**: código, tests, documentación y textos legales. Si
+  no se termina, lo que queda no es código muerto inofensivo, es documentación falsa.
+
+### 10.4 Los secretos que siguen en el historial
+
+`backend/.env` se versionó con `APP_SECRET` y `JWT_PASSPHRASE` reales desde el primer commit de
+código (`632dbed`), y ahí siguen: hoy el fichero los deja vacíos, pero **git conserva todas las
+versiones anteriores**, y quien clone el repositorio se lleva el historial completo.
+
+Esos valores concretos **ya están rotados y no abren nada**. Aun así:
+
+- Si el repositorio llega a ser público, hay que dar por comprometido todo lo que estuvo alguna vez
+  en `.env`, no solo esos dos valores.
+- Vaciar un secreto en el commit siguiente **no lo borra**: solo lo saca del estado actual. Para
+  eliminarlo de verdad hace falta reescribir el historial (`git filter-repo`) y forzar el push, con
+  todo lo que eso implica para cualquier copia ya clonada.
+- La contraseña de base de datos de ejemplo (`!ChangeMe!`) sigue en `compose.yaml` como valor por
+  defecto de desarrollo. En producción, `compose.prod.yaml` exige `DB_PASS` y falla si no está
+  definida, en vez de arrancar con ella.
+
+---
+
+## 11. Referencias rápidas
 
 | Quiero saber… | Fichero |
 |---|---|
