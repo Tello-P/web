@@ -30,6 +30,7 @@ final class ReviewModerationProcessor implements ProcessorInterface
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
         private readonly ReviewRepository $reviews,
+        private readonly ReviewOutputProvider $reviewOutput,
     ) {
     }
 
@@ -56,7 +57,7 @@ final class ReviewModerationProcessor implements ProcessorInterface
 
         $this->entityManager->flush();
 
-        return ReviewOutputProvider::map($review);
+        return $this->reviewOutput->mapWritten($review);
     }
 
     private function hide(Review $review): void

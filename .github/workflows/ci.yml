@@ -29,6 +29,12 @@ jobs:
     env:
       APP_ENV: test
       DATABASE_URL: "postgresql://app:test@localhost:5432/docentrate?serverVersion=16&charset=utf8"
+      # Efímero y solo para este job: las claves JWT se generan en cada
+      # ejecución (ver paso "JWT keypair"), no se comparten con ningún entorno.
+      JWT_PASSPHRASE: ci-ephemeral-passphrase
+      MAILER_DSN: "null://null"
+      MAIL_FROM: no-reply@docentrate.test
+      FRONTEND_BASE_URL: http://localhost:5173
     steps:
       - uses: actions/checkout@v4
 
@@ -40,6 +46,9 @@ jobs:
 
       - name: Install dependencies
         run: composer install --no-interaction --prefer-dist
+
+      - name: JWT keypair
+        run: php bin/console lexik:jwt:generate-keypair --skip-if-exists --no-interaction
 
       - name: Coding standards (dry-run)
         run: vendor/bin/php-cs-fixer fix --dry-run --diff

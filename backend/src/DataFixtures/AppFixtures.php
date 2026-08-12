@@ -11,6 +11,7 @@ use App\Entity\User;
 use App\Enum\ProfessorStatus;
 use Doctrine\Bundle\FixturesBundle\Fixture;
 use Doctrine\Persistence\ObjectManager;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 
 /**
@@ -22,12 +23,24 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
  */
 final class AppFixtures extends Fixture
 {
-    public function __construct(private readonly UserPasswordHasherInterface $passwordHasher)
-    {
+    public function __construct(
+        private readonly UserPasswordHasherInterface $passwordHasher,
+        #[Autowire('%kernel.environment%')]
+        private readonly string $environment,
+    ) {
     }
 
     public function load(ObjectManager $manager): void
     {
+        // Guarda dura, no solo el aviso del docblock: estas fixtures crean un
+        // ROLE_ADMIN con contraseña conocida. Un `doctrine:fixtures:load`
+        // ejecutado por error contra producción (o contra una base de datos
+        // real desde una máquina mal configurada) sería una cuenta de
+        // administrador regalada.
+        if (!\in_array($this->environment, ['dev', 'test'], true)) {
+            throw new \LogicException(sprintf('AppFixtures solo puede cargarse en dev o test, no en "%s".', $this->environment));
+        }
+
         // Universidad de pruebas (admin/student usan @udp.test)
         $udp = new University();
         $udp->setName('Universidad de Pruebas')->setAcronym('UDP')->setEmailDomain('udp.test');

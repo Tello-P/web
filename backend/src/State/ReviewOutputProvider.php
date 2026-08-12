@@ -65,6 +65,18 @@ final class ReviewOutputProvider implements ProviderInterface
     }
 
     /**
+     * Mapea una Review recién escrita para devolverla como respuesta de un
+     * write processor (POST/PUT de Review, moderación). Es la misma
+     * proyección que usa la lectura —incluidos likeCount y likedByMe— para
+     * que el cuerpo de un POST y el de un GET del mismo recurso no puedan
+     * divergir.
+     */
+    public function mapWritten(Review $review): ReviewOutput
+    {
+        return $this->mapMany([$review])[0];
+    }
+
+    /**
      * @param list<Review> $reviewEntities
      * @return list<ReviewOutput>
      */

@@ -30,6 +30,7 @@ final class ReviewProcessor implements ProcessorInterface
         private readonly ReviewRepository $reviews,
         private readonly Security $security,
         private readonly RateLimiterFactory $reviewCreateLimiter,
+        private readonly ReviewOutputProvider $reviewOutput,
     ) {
     }
 
@@ -94,7 +95,7 @@ final class ReviewProcessor implements ProcessorInterface
             throw new ConflictHttpException('Reseña ya existente, recarga e inténtalo de nuevo.');
         }
 
-        return ReviewOutputProvider::map($review);
+        return $this->reviewOutput->mapWritten($review);
     }
 
     private function update(Review $review, ReviewInput $input): ReviewOutput
@@ -108,7 +109,7 @@ final class ReviewProcessor implements ProcessorInterface
 
         $this->entityManager->flush();
 
-        return ReviewOutputProvider::map($review);
+        return $this->reviewOutput->mapWritten($review);
     }
 
     private function applyInput(Review $review, ReviewInput $input): void

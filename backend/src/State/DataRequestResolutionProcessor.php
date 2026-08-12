@@ -14,6 +14,7 @@ use App\Enum\DataRequestType;
 use App\Enum\ReviewStatus;
 use App\Repository\DataRequestRepository;
 use App\Repository\ProfessorRepository;
+use App\Repository\ReviewCommentRepository;
 use App\Repository\ReviewRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\SecurityBundle\Security;
@@ -37,6 +38,7 @@ final class DataRequestResolutionProcessor implements ProcessorInterface
         private readonly DataRequestRepository $dataRequests,
         private readonly ProfessorRepository $professors,
         private readonly ReviewRepository $reviews,
+        private readonly ReviewCommentRepository $reviewComments,
         private readonly Security $security,
     ) {
     }
@@ -144,26 +146,63 @@ final class DataRequestResolutionProcessor implements ProcessorInterface
 
     /**
      * Art. 17 RGPD (Sprint 5, I5.2): el soft-delete por sí solo no basta
-     * (deja PII indefinidamente). Combina soft-delete + anonimización de
-     * texto libre + decremento del agregado — reutiliza exactamente el
-     * mismo mecanismo de sprint 3 (Professor::removeReviewScore) que ya usa
+     * (deja PII indefinidamente). Combina soft-delete + borrado del texto
+     * libre + decremento del agregado — reutiliza exactamente el mismo
+     * mecanismo de sprint 3 (Professor::removeReviewScore) que ya usa
      * cualquier soft-delete normal, no un "agregado congelado" aparte.
+     *
+     * El texto libre ya no vive en Review (sus campos description/tips
+     * desaparecieron al pasar el formulario a puntuaciones + booleanos):
+     * hoy la única prosa sobre el profesor está en ReviewComment, que no
+     * tiene borrado lógico, así que se elimina de verdad. Sin esto la
+     * supresión dejaba visibles los comentarios de las reseñas suprimidas
+     * —justo el contenido con más PII de todo el recurso—.
+     *
+     * El barrido desactiva SoftDeleteFilter mientras dura: una supresión
+     * tiene que alcanzar TODAS las reseñas del profesor, también las ya
+     * borradas lógicamente. Con el filtro activo (lo enciende
+     * SoftDeleteFilterListener en cada petición HTTP) esas reseñas ni
+     * siquiera se ven aquí, y sus comentarios —que se listan por su propia
+     * entidad, sin mirar el deleted_at de la reseña— seguirían siendo
+     * públicos después de una supresión "completada".
      */
     private function applySupresion(Professor $professor): void
     {
-        foreach ($this->reviewsOfProfessor($professor) as $review) {
+        $filters = $this->entityManager->getFilters();
+        $filterWasEnabled = $filters->isEnabled('soft_delete');
+        if ($filterWasEnabled) {
+            $filters->disable('soft_delete');
+        }
+
+        try {
+            $this->eraseReviewsOf($professor);
+        } finally {
+            if ($filterWasEnabled) {
+                $filters->enable('soft_delete');
+            }
+        }
+
+        // Sin corchetes ni otros símbolos: Professor::$fullName tiene un
+        // Assert\Regex restrictivo (Sprint 4, I4.1) que no los admite.
+        $professor->setFullName('Datos suprimidos por solicitud RGPD');
+    }
+
+    private function eraseReviewsOf(Professor $professor): void
+    {
+        $reviews = $this->reviewsOfProfessor($professor);
+
+        foreach ($reviews as $review) {
             if (null === $review->getDeletedAt()) {
                 if (ReviewStatus::Published === $review->getStatus() && !$review->isExcludedFromAggregate()) {
                     $professor->removeReviewScore($review->getScoreGlobal());
                 }
                 $review->setDeletedAt(new \DateTime());
             }
-            $review->setDescription('')->setTips('');
         }
 
-        // Sin corchetes ni otros símbolos: Professor::$fullName tiene un
-        // Assert\Regex restrictivo (Sprint 4, I4.1) que no los admite.
-        $professor->setFullName('Datos suprimidos por solicitud RGPD');
+        foreach ($this->reviewComments->findByReviews($reviews) as $comment) {
+            $this->entityManager->remove($comment);
+        }
     }
 
     /**
