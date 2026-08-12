@@ -26,9 +26,8 @@ final class ReviewAggregateTest extends KernelTestCase
     private function newReview(EntityManagerInterface $em, User $user, ProfessorSubject $ps, int $score): Review
     {
         $review = new Review();
-        $review->setUser($user)->setProfessorSubject($ps)->setAcademicYear(2025)
-            ->setScoreGlobal($score)->setScoreEase($score)->setScoreLearning($score)
-            ->setDescription('—')->setTips('—');
+        $review->setUser($user)->setProfessorSubject($ps)
+            ->setScoreGlobal($score)->setScoreDifficulty($score)->setScoreWorkload($score)->setScoreExamDifficulty($score);
         $em->persist($review);
 
         return $review;

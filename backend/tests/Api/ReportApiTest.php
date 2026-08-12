@@ -202,9 +202,8 @@ final class ReportApiTest extends ApiTestCase
         $author = $this->createVerifiedUser($em, $hasher, 'uphold-author@uni.example');
 
         $review = new Review();
-        $review->setUser($author)->setProfessorSubject($ps)->setAcademicYear(2025)
-            ->setScoreGlobal(8)->setScoreEase(7)->setScoreLearning(9)
-            ->setDescription('—')->setTips('—');
+        $review->setUser($author)->setProfessorSubject($ps)
+            ->setScoreGlobal(8)->setScoreDifficulty(7)->setScoreWorkload(7)->setScoreExamDifficulty(7);
         $ps->getProfessor()->addReviewScore(8);
         $em->persist($review);
 
@@ -264,9 +263,8 @@ final class ReportApiTest extends ApiTestCase
         $author = $this->createVerifiedUser($em, $hasher, 'ban-author@uni.example');
 
         $review = new Review();
-        $review->setUser($author)->setProfessorSubject($ps)->setAcademicYear(2025)
-            ->setScoreGlobal(10)->setScoreEase(7)->setScoreLearning(9)
-            ->setDescription('—')->setTips('—');
+        $review->setUser($author)->setProfessorSubject($ps)
+            ->setScoreGlobal(10)->setScoreDifficulty(7)->setScoreWorkload(7)->setScoreExamDifficulty(7);
         $ps->getProfessor()->addReviewScore(10);
         $em->persist($review);
         $em->flush();

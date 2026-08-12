@@ -78,8 +78,8 @@ final class Version20260625000001 extends AbstractMigration
     public function down(Schema $schema): void
     {
         // Restaurar columnas antiguas
-        $this->addSql("ALTER TABLE review ADD COLUMN IF NOT EXISTS score_ease INT NOT NULL DEFAULT 5");
-        $this->addSql("ALTER TABLE review ADD COLUMN IF NOT EXISTS score_learning INT NOT NULL DEFAULT 5");
+        $this->addSql('ALTER TABLE review ADD COLUMN IF NOT EXISTS score_ease INT NOT NULL DEFAULT 5');
+        $this->addSql('ALTER TABLE review ADD COLUMN IF NOT EXISTS score_learning INT NOT NULL DEFAULT 5');
         $this->addSql("ALTER TABLE review ADD COLUMN IF NOT EXISTS description TEXT NOT NULL DEFAULT ''");
         $this->addSql("ALTER TABLE review ADD COLUMN IF NOT EXISTS tips TEXT NOT NULL DEFAULT ''");
         $this->addSql('ALTER TABLE review ADD COLUMN IF NOT EXISTS academic_year INT NOT NULL DEFAULT 2024');

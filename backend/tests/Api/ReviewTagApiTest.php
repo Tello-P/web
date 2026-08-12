@@ -3,22 +3,19 @@
 namespace App\Tests\Api;
 
 use ApiPlatform\Symfony\Bundle\Test\ApiTestCase;
-use App\Entity\Degree;
-use App\Entity\Professor;
-use App\Entity\ProfessorSubject;
-use App\Entity\Review;
 use App\Entity\ReviewTag;
-use App\Entity\Subject;
-use App\Entity\University;
-use App\Enum\ProfessorStatus;
-use App\Repository\ProfessorRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 
 /**
- * Sprint 5 (I5.3): catálogo cerrado de tags. Cubre el orden de validación
- * (un tag inválido/desactivado aborta con 422 sin tocar el agregado de
- * Professor) y que un tag en uso no puede borrarse (FK NO ACTION -> 409).
+ * Catálogo de tags (Sprint 5, I5.3). El rediseño del modelo de reseña
+ * (Version20260625000001) eliminó la relación Review–ReviewTag y su tabla
+ * pivot: las reseñas ya no llevan tags, así que los tests que comprobaban el
+ * enganche de un tag y el 409 al borrar uno en uso se fueron con ella.
+ *
+ * Lo que sigue vivo —y por tanto lo que se prueba aquí— es el catálogo en sí:
+ * CRUD restringido a ROLE_ADMIN y ocultación de los desactivados al público
+ * (ReviewTagVisibilityExtension).
  */
 final class ReviewTagApiTest extends ApiTestCase
 {
@@ -26,49 +23,7 @@ final class ReviewTagApiTest extends ApiTestCase
 
     protected static ?bool $alwaysBootKernel = true;
 
-    private function persistProfessorSubject(EntityManagerInterface $em, string $domain): ProfessorSubject
-    {
-        $university = new University();
-        $university->setName('Universidad de Pruebas')->setAcronym('UDP')->setEmailDomain($domain);
-        $em->persist($university);
-
-        $degree = new Degree();
-        $degree->setName('Grado de Pruebas')->setUniversity($university);
-        $em->persist($degree);
-
-        $subject = new Subject();
-        $subject->setName('Asignatura de Pruebas')->setYear(1)->setDegree($degree);
-        $em->persist($subject);
-
-        $professor = new Professor();
-        $professor->setFullName('Profesor de Pruebas')->setStatus(ProfessorStatus::Published);
-        $em->persist($professor);
-
-        $professorSubject = new ProfessorSubject();
-        $professorSubject->setProfessor($professor)->setSubject($subject);
-        $em->persist($professorSubject);
-
-        return $professorSubject;
-    }
-
-    /**
-     * @param list<string> $tagIds
-     */
-    private function reviewBody(ProfessorSubject $ps, array $tagIds): string
-    {
-        return json_encode([
-            'professorSubject' => '/api/professor_subjects/'.$ps->getId(),
-            'scoreGlobal' => 8,
-            'scoreEase' => 7,
-            'scoreLearning' => 9,
-            'description' => 'Buena asignatura.',
-            'tips' => 'Estudia con tiempo.',
-            'academicYear' => 2025,
-            'tags' => $tagIds,
-        ], \JSON_THROW_ON_ERROR);
-    }
-
-    public function testCreatingReviewWithUnknownTagIdReturns422WithoutTouchingAggregate(): void
+    public function testRoleUserCannotCreateTag(): void
     {
         $client = self::createClient();
         $client->disableReboot();
@@ -77,27 +32,18 @@ final class ReviewTagApiTest extends ApiTestCase
         /** @var UserPasswordHasherInterface $hasher */
         $hasher = self::getContainer()->get(UserPasswordHasherInterface::class);
 
-        $ps = $this->persistProfessorSubject($em, 'uni-tag-unknown.example');
-        $em->flush();
-        $token = $this->jwtFor($client, $em, $hasher, 'tag-unknown@uni.example');
+        $token = $this->jwtFor($client, $em, $hasher, 'tag-user@uni.example');
 
-        $client->request('POST', '/api/reviews', [
+        $client->request('POST', '/api/review_tags', [
             'auth_bearer' => $token,
             'headers' => ['Content-Type' => 'application/ld+json'],
-            'body' => $this->reviewBody($ps, ['00000000-0000-0000-0000-000000000000']),
+            'body' => json_encode(['name' => 'no-deberia-crearse'], \JSON_THROW_ON_ERROR),
         ]);
 
-        self::assertResponseStatusCodeSame(422);
-
-        $em->clear();
-        /** @var ProfessorRepository $professors */
-        $professors = self::getContainer()->get(ProfessorRepository::class);
-        $professor = $professors->find($ps->getProfessor()->getId());
-        self::assertInstanceOf(Professor::class, $professor);
-        self::assertSame(0, $professor->getReviewCount());
+        self::assertResponseStatusCodeSame(403);
     }
 
-    public function testCreatingReviewWithInactiveTagReturns422(): void
+    public function testAdminCanCreateAndDeactivateTag(): void
     {
         $client = self::createClient();
         $client->disableReboot();
@@ -106,84 +52,47 @@ final class ReviewTagApiTest extends ApiTestCase
         /** @var UserPasswordHasherInterface $hasher */
         $hasher = self::getContainer()->get(UserPasswordHasherInterface::class);
 
-        $ps = $this->persistProfessorSubject($em, 'uni-tag-inactive.example');
+        $adminToken = $this->jwtFor($client, $em, $hasher, 'tag-admin@uni.example', ['ROLE_ADMIN']);
+        $name = 'corrige-duro-'.uniqid();
 
-        $tag = new ReviewTag();
-        $tag->setName('tag-retirado-'.uniqid())->setActive(false);
-        $em->persist($tag);
-        $em->flush();
-
-        $token = $this->jwtFor($client, $em, $hasher, 'tag-inactive@uni.example');
-
-        $client->request('POST', '/api/reviews', [
-            'auth_bearer' => $token,
-            'headers' => ['Content-Type' => 'application/ld+json'],
-            'body' => $this->reviewBody($ps, [(string) $tag->getId()]),
-        ]);
-
-        self::assertResponseStatusCodeSame(422);
-    }
-
-    public function testCreatingReviewWithValidActiveTagAttachesItAndExposesItsName(): void
-    {
-        $client = self::createClient();
-        $client->disableReboot();
-        /** @var EntityManagerInterface $em */
-        $em = self::getContainer()->get(EntityManagerInterface::class);
-        /** @var UserPasswordHasherInterface $hasher */
-        $hasher = self::getContainer()->get(UserPasswordHasherInterface::class);
-
-        $ps = $this->persistProfessorSubject($em, 'uni-tag-valid.example');
-
-        $tag = new ReviewTag();
-        $tag->setName('corrige-duro-'.uniqid())->setActive(true);
-        $em->persist($tag);
-        $em->flush();
-
-        $token = $this->jwtFor($client, $em, $hasher, 'tag-valid@uni.example');
-
-        $response = $client->request('POST', '/api/reviews', [
-            'auth_bearer' => $token,
-            'headers' => ['Content-Type' => 'application/ld+json'],
-            'body' => $this->reviewBody($ps, [(string) $tag->getId()]),
-        ]);
-
-        self::assertResponseStatusCodeSame(201);
-        self::assertSame([$tag->getName()], $response->toArray()['tags']);
-    }
-
-    public function testDeletingTagReferencedByReviewIsRejectedWith409(): void
-    {
-        $client = self::createClient();
-        $client->disableReboot();
-        /** @var EntityManagerInterface $em */
-        $em = self::getContainer()->get(EntityManagerInterface::class);
-        /** @var UserPasswordHasherInterface $hasher */
-        $hasher = self::getContainer()->get(UserPasswordHasherInterface::class);
-
-        $ps = $this->persistProfessorSubject($em, 'uni-tag-delete.example');
-
-        $tag = new ReviewTag();
-        $tag->setName('en-uso-'.uniqid())->setActive(true);
-        $em->persist($tag);
-
-        $user = $this->createVerifiedUser($em, $hasher, 'tag-delete@uni.example');
-
-        $review = new Review();
-        $review->setUser($user)->setProfessorSubject($ps)->setAcademicYear(2025)
-            ->setScoreGlobal(8)->setScoreEase(7)->setScoreLearning(9)
-            ->setDescription('—')->setTips('—')
-            ->setTags([$tag]);
-        $ps->getProfessor()->addReviewScore(8);
-        $em->persist($review);
-        $em->flush();
-
-        $adminToken = $this->jwtFor($client, $em, $hasher, 'tag-delete-admin@uni.example', ['ROLE_ADMIN']);
-
-        $client->request('DELETE', '/api/review_tags/'.$tag->getId(), [
+        $created = $client->request('POST', '/api/review_tags', [
             'auth_bearer' => $adminToken,
+            'headers' => ['Content-Type' => 'application/ld+json'],
+            'body' => json_encode(['name' => $name], \JSON_THROW_ON_ERROR),
         ]);
+        self::assertResponseStatusCodeSame(201);
+        self::assertTrue($created->toArray()['active']);
 
-        self::assertResponseStatusCodeSame(409);
+        $updated = $client->request('PUT', '/api/review_tags/'.$created->toArray()['id'], [
+            'auth_bearer' => $adminToken,
+            'headers' => ['Content-Type' => 'application/ld+json'],
+            'body' => json_encode(['name' => $name, 'active' => false], \JSON_THROW_ON_ERROR),
+        ]);
+        self::assertResponseIsSuccessful();
+        self::assertFalse($updated->toArray()['active']);
+    }
+
+    public function testDeactivatedTagIsHiddenFromPublicCollection(): void
+    {
+        $client = self::createClient();
+        $client->disableReboot();
+        /** @var EntityManagerInterface $em */
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+
+        $active = new ReviewTag();
+        $active->setName('activo-'.uniqid())->setActive(true);
+        $em->persist($active);
+
+        $retired = new ReviewTag();
+        $retired->setName('retirado-'.uniqid())->setActive(false);
+        $em->persist($retired);
+        $em->flush();
+
+        $response = $client->request('GET', '/api/review_tags');
+        self::assertResponseIsSuccessful();
+
+        $names = array_column($response->toArray()['member'], 'name');
+        self::assertContains($active->getName(), $names);
+        self::assertNotContains($retired->getName(), $names, 'Un tag retirado no debe ofrecerse al público.');
     }
 }

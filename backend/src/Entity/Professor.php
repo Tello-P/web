@@ -126,7 +126,11 @@ class Professor
     #[ApiProperty(writable: false)]
     private bool $isClaimed = false;
 
-    /** Relación inversa usada únicamente por el ApiFilter de universidad — no se serializa. */
+    /**
+     * Relación inversa usada únicamente por el ApiFilter de universidad — no se serializa.
+     *
+     * @var Collection<int, ProfessorSubject>
+     */
     #[ORM\OneToMany(mappedBy: 'professor', targetEntity: ProfessorSubject::class)]
     #[ApiProperty(readable: false, writable: false)]
     private Collection $professorSubjects;

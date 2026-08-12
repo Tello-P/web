@@ -56,7 +56,7 @@ final class AppFixtures extends Fixture
             ['Universidad Autónoma de Madrid',      'UAM',    'estudiante.uam.es'],
             ['Universidad Politécnica de Madrid',   'UPM',    'alumnos.upm.es'],
             ['Universidad de Barcelona',            'UB',     'alumnes.ub.edu'],
-            ['Universitat Politècnica de Catalunya','UPC',    'upc.edu'],
+            ['Universitat Politècnica de Catalunya', 'UPC',    'upc.edu'],
             ['Universidad de Sevilla',              'US',     'alum.us.es'],
             ['Universidad de Valencia',             'UV',     'uv.es'],
             ['Universidad de Granada',              'UGR',    'correo.ugr.es'],
@@ -345,7 +345,7 @@ final class AppFixtures extends Fixture
             ['Energías Renovables y Eficiencia Energética',             3],
             ['Toxicología Ambiental y Salud Pública',                   3],
             ['Restauración Ecológica de Espacios Degradados',           4],
-            ['Gestión y Planificación de Espacios Naturales Protegidos',4],
+            ['Gestión y Planificación de Espacios Naturales Protegidos', 4],
             ['Cambio Climático y Políticas Ambientales',                4],
             ['Asignaturas Optativas',                                   4],
             ['Cooperación y Desarrollo Sostenible',                     4],
@@ -400,7 +400,9 @@ final class AppFixtures extends Fixture
             ['Estancias Clínicas IV',                                                           4],
             ['Trabajo Fin de Grado (TFG)',                                                      4],
         ] as [$name, $year]) {
-            $s = new Subject(); $s->setName($name)->setYear($year)->setDegree($fisio); $manager->persist($s);
+            $s = new Subject();
+            $s->setName($name)->setYear($year)->setDegree($fisio);
+            $manager->persist($s);
         }
 
         // CAFD
@@ -446,7 +448,9 @@ final class AppFixtures extends Fixture
             ['Prácticas Externas Obligatorias',                                         4],
             ['Trabajo Fin de Grado (TFG)',                                              4],
         ] as [$name, $year]) {
-            $s = new Subject(); $s->setName($name)->setYear($year)->setDegree($cafd); $manager->persist($s);
+            $s = new Subject();
+            $s->setName($name)->setYear($year)->setDegree($cafd);
+            $manager->persist($s);
         }
 
         // Enfermería
@@ -488,7 +492,9 @@ final class AppFixtures extends Fixture
             ['Practicum Clínico Tutelado Final',                                        4],
             ['Trabajo Fin de Grado (TFG)',                                              4],
         ] as [$name, $year]) {
-            $s = new Subject(); $s->setName($name)->setYear($year)->setDegree($enf); $manager->persist($s);
+            $s = new Subject();
+            $s->setName($name)->setYear($year)->setDegree($enf);
+            $manager->persist($s);
         }
 
         // Psicología
@@ -533,7 +539,9 @@ final class AppFixtures extends Fixture
             ['Prácticas Externas Obligatorias',                                         4],
             ['Trabajo Fin de Grado (TFG)',                                              4],
         ] as [$name, $year]) {
-            $s = new Subject(); $s->setName($name)->setYear($year)->setDegree($psico); $manager->persist($s);
+            $s = new Subject();
+            $s->setName($name)->setYear($year)->setDegree($psico);
+            $manager->persist($s);
         }
 
         // Odontología (5 años)
@@ -591,7 +599,9 @@ final class AppFixtures extends Fixture
             ['Prácticas Clínicas Tuteladas Finales',                                    5],
             ['Trabajo Fin de Grado (TFG)',                                              5],
         ] as [$name, $year]) {
-            $s = new Subject(); $s->setName($name)->setYear($year)->setDegree($odonto); $manager->persist($s);
+            $s = new Subject();
+            $s->setName($name)->setYear($year)->setDegree($odonto);
+            $manager->persist($s);
         }
 
         // Nutrición Humana y Dietética
@@ -636,7 +646,9 @@ final class AppFixtures extends Fixture
             ['Prácticas Externas Obligatorias',                                         4],
             ['Trabajo Fin de Grado (TFG)',                                              4],
         ] as [$name, $year]) {
-            $s = new Subject(); $s->setName($name)->setYear($year)->setDegree($nutri); $manager->persist($s);
+            $s = new Subject();
+            $s->setName($name)->setYear($year)->setDegree($nutri);
+            $manager->persist($s);
         }
 
         // Terapia Ocupacional
@@ -679,7 +691,9 @@ final class AppFixtures extends Fixture
             ['Estancias Clínicas IV',                                                   4],
             ['Trabajo Fin de Grado (TFG)',                                              4],
         ] as [$name, $year]) {
-            $s = new Subject(); $s->setName($name)->setYear($year)->setDegree($to); $manager->persist($s);
+            $s = new Subject();
+            $s->setName($name)->setYear($year)->setDegree($to);
+            $manager->persist($s);
         }
 
         // ── UEMC: Facultad de Ciencias Sociales ──────────────────────────────
@@ -726,7 +740,9 @@ final class AppFixtures extends Fixture
             ['Prácticas Externas Obligatorias',                                                     4],
             ['Trabajo Fin de Grado (TFG)',                                                          4],
         ] as [$name, $year]) {
-            $s = new Subject(); $s->setName($name)->setYear($year)->setDegree($der); $manager->persist($s);
+            $s = new Subject();
+            $s->setName($name)->setYear($year)->setDegree($der);
+            $manager->persist($s);
         }
 
         // Periodismo
@@ -770,7 +786,9 @@ final class AppFixtures extends Fixture
             ['Prácticas Externas Obligatorias',                                                     4],
             ['Trabajo Fin de Grado (TFG)',                                                          4],
         ] as [$name, $year]) {
-            $s = new Subject(); $s->setName($name)->setYear($year)->setDegree($perio); $manager->persist($s);
+            $s = new Subject();
+            $s->setName($name)->setYear($year)->setDegree($perio);
+            $manager->persist($s);
         }
 
         // Comunicación Audiovisual
@@ -814,7 +832,9 @@ final class AppFixtures extends Fixture
             ['Prácticas Externas Obligatorias',                                                     4],
             ['Trabajo Fin de Grado (TFG)',                                                          4],
         ] as [$name, $year]) {
-            $s = new Subject(); $s->setName($name)->setYear($year)->setDegree($cav); $manager->persist($s);
+            $s = new Subject();
+            $s->setName($name)->setYear($year)->setDegree($cav);
+            $manager->persist($s);
         }
 
         // Publicidad y Relaciones Públicas
@@ -859,7 +879,9 @@ final class AppFixtures extends Fixture
             ['Prácticas Externas Obligatorias',                                                     4],
             ['Trabajo Fin de Grado (TFG)',                                                          4],
         ] as [$name, $year]) {
-            $s = new Subject(); $s->setName($name)->setYear($year)->setDegree($pub); $manager->persist($s);
+            $s = new Subject();
+            $s->setName($name)->setYear($year)->setDegree($pub);
+            $manager->persist($s);
         }
 
         // Educación Primaria
@@ -899,7 +921,9 @@ final class AppFixtures extends Fixture
             ['Prácticas Escolares III (Practicum III)',                                             4],
             ['Trabajo Fin de Grado (TFG)',                                                          4],
         ] as [$name, $year]) {
-            $s = new Subject(); $s->setName($name)->setYear($year)->setDegree($edu); $manager->persist($s);
+            $s = new Subject();
+            $s->setName($name)->setYear($year)->setDegree($edu);
+            $manager->persist($s);
         }
 
         $manager->flush();

@@ -61,9 +61,8 @@ final class ProfessorModerationApiTest extends ApiTestCase
         $em->persist($author);
 
         $review = new Review();
-        $review->setUser($author)->setProfessorSubject($ps)->setAcademicYear(2025)
-            ->setScoreGlobal(8)->setScoreEase(7)->setScoreLearning(9)
-            ->setDescription('Buena asignatura.')->setTips('Estudia con tiempo.');
+        $review->setUser($author)->setProfessorSubject($ps)
+            ->setScoreGlobal(8)->setScoreDifficulty(7)->setScoreWorkload(7)->setScoreExamDifficulty(7);
         $em->persist($review);
 
         return $review;
@@ -283,8 +282,8 @@ final class ProfessorModerationApiTest extends ApiTestCase
 
         $body = json_encode([
             'professorSubject' => '/api/professor_subjects/'.$ps->getId(),
-            'scoreGlobal' => 8, 'scoreEase' => 7, 'scoreLearning' => 9,
-            'description' => 'Buena asignatura.', 'tips' => 'Estudia con tiempo.', 'academicYear' => 2025,
+            'scoreGlobal' => 8, 'scoreDifficulty' => 7, 'scoreWorkload' => 9,
+            'scoreExamDifficulty' => 9,
         ], \JSON_THROW_ON_ERROR);
 
         $client->request('POST', '/api/reviews', [
@@ -341,8 +340,8 @@ final class ProfessorModerationApiTest extends ApiTestCase
             'headers' => ['Content-Type' => 'application/ld+json'],
             'body' => json_encode([
                 'professorSubject' => '/api/professor_subjects/'.$ps->getId(),
-                'scoreGlobal' => 8, 'scoreEase' => 7, 'scoreLearning' => 9,
-                'description' => 'Buena asignatura.', 'tips' => 'Estudia con tiempo.', 'academicYear' => 2025,
+                'scoreGlobal' => 8, 'scoreDifficulty' => 7, 'scoreWorkload' => 9,
+                'scoreExamDifficulty' => 9,
             ], \JSON_THROW_ON_ERROR),
         ]);
         self::assertResponseStatusCodeSame(201);

@@ -232,142 +232,553 @@ class Review
         $this->updatedAt = new \DateTime();
     }
 
-    public function getId(): Uuid { return $this->id; }
+    public function getId(): Uuid
+    {
+        return $this->id;
+    }
 
-    public function getUser(): User { return $this->user; }
-    public function setUser(User $user): static { $this->user = $user; return $this; }
+    public function getUser(): User
+    {
+        return $this->user;
+    }
 
-    public function getProfessorSubject(): ProfessorSubject { return $this->professorSubject; }
-    public function setProfessorSubject(ProfessorSubject $ps): static { $this->professorSubject = $ps; return $this; }
+    public function setUser(User $user): static
+    {
+        $this->user = $user;
 
-    public function getScoreGlobal(): int { return $this->scoreGlobal; }
-    public function setScoreGlobal(int $v): static { $this->scoreGlobal = $v; return $this; }
+        return $this;
+    }
 
-    public function getScoreDifficulty(): ?int { return $this->scoreDifficulty; }
-    public function setScoreDifficulty(?int $v): static { $this->scoreDifficulty = $v; return $this; }
+    public function getProfessorSubject(): ProfessorSubject
+    {
+        return $this->professorSubject;
+    }
 
-    public function getScoreWorkload(): ?int { return $this->scoreWorkload; }
-    public function setScoreWorkload(?int $v): static { $this->scoreWorkload = $v; return $this; }
+    public function setProfessorSubject(ProfessorSubject $ps): static
+    {
+        $this->professorSubject = $ps;
 
-    public function getScoreExamDifficulty(): ?int { return $this->scoreExamDifficulty; }
-    public function setScoreExamDifficulty(?int $v): static { $this->scoreExamDifficulty = $v; return $this; }
+        return $this;
+    }
 
-    public function getAttendanceMandatory(): ?bool { return $this->attendanceMandatory; }
-    public function setAttendanceMandatory(?bool $v): static { $this->attendanceMandatory = $v; return $this; }
+    public function getScoreGlobal(): int
+    {
+        return $this->scoreGlobal;
+    }
 
-    public function getAttendanceCountsForGrade(): ?bool { return $this->attendanceCountsForGrade; }
-    public function setAttendanceCountsForGrade(?bool $v): static { $this->attendanceCountsForGrade = $v; return $this; }
+    public function setScoreGlobal(int $v): static
+    {
+        $this->scoreGlobal = $v;
 
-    public function getManyAssignments(): ?bool { return $this->manyAssignments; }
-    public function setManyAssignments(?bool $v): static { $this->manyAssignments = $v; return $this; }
+        return $this;
+    }
 
-    public function getAssignmentsWeightMoreThanExam(): ?bool { return $this->assignmentsWeightMoreThanExam; }
-    public function setAssignmentsWeightMoreThanExam(?bool $v): static { $this->assignmentsWeightMoreThanExam = $v; return $this; }
+    public function getScoreDifficulty(): ?int
+    {
+        return $this->scoreDifficulty;
+    }
 
-    public function getAllowsNotesInExam(): ?bool { return $this->allowsNotesInExam; }
-    public function setAllowsNotesInExam(?bool $v): static { $this->allowsNotesInExam = $v; return $this; }
+    public function setScoreDifficulty(?int $v): static
+    {
+        $this->scoreDifficulty = $v;
 
-    public function getParticipationBoostsGrade(): ?bool { return $this->participationBoostsGrade; }
-    public function setParticipationBoostsGrade(?bool $v): static { $this->participationBoostsGrade = $v; return $this; }
+        return $this;
+    }
 
-    public function getExplainsWell(): ?bool { return $this->explainsWell; }
-    public function setExplainsWell(?bool $v): static { $this->explainsWell = $v; return $this; }
+    public function getScoreWorkload(): ?int
+    {
+        return $this->scoreWorkload;
+    }
 
-    public function getAccessible(): ?bool { return $this->accessible; }
-    public function setAccessible(?bool $v): static { $this->accessible = $v; return $this; }
+    public function setScoreWorkload(?int $v): static
+    {
+        $this->scoreWorkload = $v;
 
-    public function getExamIsTest(): ?bool { return $this->examIsTest; }
-    public function setExamIsTest(?bool $v): static { $this->examIsTest = $v; return $this; }
+        return $this;
+    }
 
-    public function getGivesSecondChances(): ?bool { return $this->givesSecondChances; }
-    public function setGivesSecondChances(?bool $v): static { $this->givesSecondChances = $v; return $this; }
+    public function getScoreExamDifficulty(): ?int
+    {
+        return $this->scoreExamDifficulty;
+    }
 
-    public function getFollowsFixedSyllabus(): ?bool { return $this->followsFixedSyllabus; }
-    public function setFollowsFixedSyllabus(?bool $v): static { $this->followsFixedSyllabus = $v; return $this; }
+    public function setScoreExamDifficulty(?int $v): static
+    {
+        $this->scoreExamDifficulty = $v;
 
-    public function getGradesQuickly(): ?bool { return $this->gradesQuickly; }
-    public function setGradesQuickly(?bool $v): static { $this->gradesQuickly = $v; return $this; }
+        return $this;
+    }
 
-    public function getRepeatsOldExams(): ?bool { return $this->repeatsOldExams; }
-    public function setRepeatsOldExams(?bool $v): static { $this->repeatsOldExams = $v; return $this; }
+    public function getAttendanceMandatory(): ?bool
+    {
+        return $this->attendanceMandatory;
+    }
 
-    public function getWrongAnswerPenalty(): ?bool { return $this->wrongAnswerPenalty; }
-    public function setWrongAnswerPenalty(?bool $v): static { $this->wrongAnswerPenalty = $v; return $this; }
+    public function setAttendanceMandatory(?bool $v): static
+    {
+        $this->attendanceMandatory = $v;
 
-    public function getWrongAnswerPenaltyAmount(): ?string { return $this->wrongAnswerPenaltyAmount; }
-    public function setWrongAnswerPenaltyAmount(?string $v): static { $this->wrongAnswerPenaltyAmount = $v; return $this; }
+        return $this;
+    }
 
-    public function getReusesOldQuestions(): ?bool { return $this->reusesOldQuestions; }
-    public function setReusesOldQuestions(?bool $v): static { $this->reusesOldQuestions = $v; return $this; }
+    public function getAttendanceCountsForGrade(): ?bool
+    {
+        return $this->attendanceCountsForGrade;
+    }
 
-    public function getGivesClosedSyllabus(): ?bool { return $this->givesClosedSyllabus; }
-    public function setGivesClosedSyllabus(?bool $v): static { $this->givesClosedSyllabus = $v; return $this; }
+    public function setAttendanceCountsForGrade(?bool $v): static
+    {
+        $this->attendanceCountsForGrade = $v;
 
-    public function getUnexpectedExams(): ?bool { return $this->unexpectedExams; }
-    public function setUnexpectedExams(?bool $v): static { $this->unexpectedExams = $v; return $this; }
+        return $this;
+    }
 
-    public function getSharesSampleExams(): ?bool { return $this->sharesSampleExams; }
-    public function setSharesSampleExams(?bool $v): static { $this->sharesSampleExams = $v; return $this; }
+    public function getManyAssignments(): ?bool
+    {
+        return $this->manyAssignments;
+    }
 
-    public function getAllowsCalculatorFormulaSheet(): ?bool { return $this->allowsCalculatorFormulaSheet; }
-    public function setAllowsCalculatorFormulaSheet(?bool $v): static { $this->allowsCalculatorFormulaSheet = $v; return $this; }
+    public function setManyAssignments(?bool $v): static
+    {
+        $this->manyAssignments = $v;
 
-    public function getRoundsUpFinalGrade(): ?bool { return $this->roundsUpFinalGrade; }
-    public function setRoundsUpFinalGrade(?bool $v): static { $this->roundsUpFinalGrade = $v; return $this; }
+        return $this;
+    }
 
-    public function getHasPartialExams(): ?bool { return $this->hasPartialExams; }
-    public function setHasPartialExams(?bool $v): static { $this->hasPartialExams = $v; return $this; }
+    public function getAssignmentsWeightMoreThanExam(): ?bool
+    {
+        return $this->assignmentsWeightMoreThanExam;
+    }
 
-    public function getSavesPartialGrades(): ?bool { return $this->savesPartialGrades; }
-    public function setSavesPartialGrades(?bool $v): static { $this->savesPartialGrades = $v; return $this; }
+    public function setAssignmentsWeightMoreThanExam(?bool $v): static
+    {
+        $this->assignmentsWeightMoreThanExam = $v;
 
-    public function getAssignmentsBoostGradeALot(): ?bool { return $this->assignmentsBoostGradeALot; }
-    public function setAssignmentsBoostGradeALot(?bool $v): static { $this->assignmentsBoostGradeALot = $v; return $this; }
+        return $this;
+    }
 
-    public function getHasFinalExam(): ?bool { return $this->hasFinalExam; }
-    public function setHasFinalExam(?bool $v): static { $this->hasFinalExam = $v; return $this; }
+    public function getAllowsNotesInExam(): ?bool
+    {
+        return $this->allowsNotesInExam;
+    }
 
-    public function getCanPassWithoutAttending(): ?bool { return $this->canPassWithoutAttending; }
-    public function setCanPassWithoutAttending(?bool $v): static { $this->canPassWithoutAttending = $v; return $this; }
+    public function setAllowsNotesInExam(?bool $v): static
+    {
+        $this->allowsNotesInExam = $v;
 
-    public function getExtraPoints(): ?bool { return $this->extraPoints; }
-    public function setExtraPoints(?bool $v): static { $this->extraPoints = $v; return $this; }
+        return $this;
+    }
 
-    public function getAveragesEvenIfFail(): ?bool { return $this->averagesEvenIfFail; }
-    public function setAveragesEvenIfFail(?bool $v): static { $this->averagesEvenIfFail = $v; return $this; }
+    public function getParticipationBoostsGrade(): ?bool
+    {
+        return $this->participationBoostsGrade;
+    }
 
-    public function getReputationHard(): ?bool { return $this->reputationHard; }
-    public function setReputationHard(?bool $v): static { $this->reputationHard = $v; return $this; }
+    public function setParticipationBoostsGrade(?bool $v): static
+    {
+        $this->participationBoostsGrade = $v;
 
-    public function getTakesAttendance(): ?bool { return $this->takesAttendance; }
-    public function setTakesAttendance(?bool $v): static { $this->takesAttendance = $v; return $this; }
+        return $this;
+    }
 
-    public function getAttendanceFrequency(): ?string { return $this->attendanceFrequency; }
-    public function setAttendanceFrequency(?string $v): static { $this->attendanceFrequency = $v; return $this; }
+    public function getExplainsWell(): ?bool
+    {
+        return $this->explainsWell;
+    }
 
-    public function getPenalizesSpelling(): ?bool { return $this->penalizesSpelling; }
-    public function setPenalizesSpelling(?bool $v): static { $this->penalizesSpelling = $v; return $this; }
+    public function setExplainsWell(?bool $v): static
+    {
+        $this->explainsWell = $v;
 
-    public function getAllowsLateSubmissions(): ?bool { return $this->allowsLateSubmissions; }
-    public function setAllowsLateSubmissions(?bool $v): static { $this->allowsLateSubmissions = $v; return $this; }
+        return $this;
+    }
 
-    public function getRequiresTutoringSessions(): ?bool { return $this->requiresTutoringSessions; }
-    public function setRequiresTutoringSessions(?bool $v): static { $this->requiresTutoringSessions = $v; return $this; }
+    public function getAccessible(): ?bool
+    {
+        return $this->accessible;
+    }
 
-    public function getHasRecordedClassesOrOnlineMaterial(): ?bool { return $this->hasRecordedClassesOrOnlineMaterial; }
-    public function setHasRecordedClassesOrOnlineMaterial(?bool $v): static { $this->hasRecordedClassesOrOnlineMaterial = $v; return $this; }
+    public function setAccessible(?bool $v): static
+    {
+        $this->accessible = $v;
 
-    public function getStatus(): ReviewStatus { return $this->status; }
-    public function setStatus(ReviewStatus $status): static { $this->status = $status; return $this; }
+        return $this;
+    }
 
-    public function getCreatedAt(): \DateTimeImmutable { return $this->createdAt; }
+    public function getExamIsTest(): ?bool
+    {
+        return $this->examIsTest;
+    }
 
-    public function getUpdatedAt(): \DateTime { return $this->updatedAt; }
-    public function setUpdatedAt(\DateTime $updatedAt): static { $this->updatedAt = $updatedAt; return $this; }
+    public function setExamIsTest(?bool $v): static
+    {
+        $this->examIsTest = $v;
 
-    public function getDeletedAt(): ?\DateTime { return $this->deletedAt; }
-    public function setDeletedAt(?\DateTime $deletedAt): static { $this->deletedAt = $deletedAt; return $this; }
+        return $this;
+    }
 
-    public function isExcludedFromAggregate(): bool { return $this->excludedFromAggregate; }
-    public function setExcludedFromAggregate(bool $v): static { $this->excludedFromAggregate = $v; return $this; }
+    public function getGivesSecondChances(): ?bool
+    {
+        return $this->givesSecondChances;
+    }
+
+    public function setGivesSecondChances(?bool $v): static
+    {
+        $this->givesSecondChances = $v;
+
+        return $this;
+    }
+
+    public function getFollowsFixedSyllabus(): ?bool
+    {
+        return $this->followsFixedSyllabus;
+    }
+
+    public function setFollowsFixedSyllabus(?bool $v): static
+    {
+        $this->followsFixedSyllabus = $v;
+
+        return $this;
+    }
+
+    public function getGradesQuickly(): ?bool
+    {
+        return $this->gradesQuickly;
+    }
+
+    public function setGradesQuickly(?bool $v): static
+    {
+        $this->gradesQuickly = $v;
+
+        return $this;
+    }
+
+    public function getRepeatsOldExams(): ?bool
+    {
+        return $this->repeatsOldExams;
+    }
+
+    public function setRepeatsOldExams(?bool $v): static
+    {
+        $this->repeatsOldExams = $v;
+
+        return $this;
+    }
+
+    public function getWrongAnswerPenalty(): ?bool
+    {
+        return $this->wrongAnswerPenalty;
+    }
+
+    public function setWrongAnswerPenalty(?bool $v): static
+    {
+        $this->wrongAnswerPenalty = $v;
+
+        return $this;
+    }
+
+    public function getWrongAnswerPenaltyAmount(): ?string
+    {
+        return $this->wrongAnswerPenaltyAmount;
+    }
+
+    public function setWrongAnswerPenaltyAmount(?string $v): static
+    {
+        $this->wrongAnswerPenaltyAmount = $v;
+
+        return $this;
+    }
+
+    public function getReusesOldQuestions(): ?bool
+    {
+        return $this->reusesOldQuestions;
+    }
+
+    public function setReusesOldQuestions(?bool $v): static
+    {
+        $this->reusesOldQuestions = $v;
+
+        return $this;
+    }
+
+    public function getGivesClosedSyllabus(): ?bool
+    {
+        return $this->givesClosedSyllabus;
+    }
+
+    public function setGivesClosedSyllabus(?bool $v): static
+    {
+        $this->givesClosedSyllabus = $v;
+
+        return $this;
+    }
+
+    public function getUnexpectedExams(): ?bool
+    {
+        return $this->unexpectedExams;
+    }
+
+    public function setUnexpectedExams(?bool $v): static
+    {
+        $this->unexpectedExams = $v;
+
+        return $this;
+    }
+
+    public function getSharesSampleExams(): ?bool
+    {
+        return $this->sharesSampleExams;
+    }
+
+    public function setSharesSampleExams(?bool $v): static
+    {
+        $this->sharesSampleExams = $v;
+
+        return $this;
+    }
+
+    public function getAllowsCalculatorFormulaSheet(): ?bool
+    {
+        return $this->allowsCalculatorFormulaSheet;
+    }
+
+    public function setAllowsCalculatorFormulaSheet(?bool $v): static
+    {
+        $this->allowsCalculatorFormulaSheet = $v;
+
+        return $this;
+    }
+
+    public function getRoundsUpFinalGrade(): ?bool
+    {
+        return $this->roundsUpFinalGrade;
+    }
+
+    public function setRoundsUpFinalGrade(?bool $v): static
+    {
+        $this->roundsUpFinalGrade = $v;
+
+        return $this;
+    }
+
+    public function getHasPartialExams(): ?bool
+    {
+        return $this->hasPartialExams;
+    }
+
+    public function setHasPartialExams(?bool $v): static
+    {
+        $this->hasPartialExams = $v;
+
+        return $this;
+    }
+
+    public function getSavesPartialGrades(): ?bool
+    {
+        return $this->savesPartialGrades;
+    }
+
+    public function setSavesPartialGrades(?bool $v): static
+    {
+        $this->savesPartialGrades = $v;
+
+        return $this;
+    }
+
+    public function getAssignmentsBoostGradeALot(): ?bool
+    {
+        return $this->assignmentsBoostGradeALot;
+    }
+
+    public function setAssignmentsBoostGradeALot(?bool $v): static
+    {
+        $this->assignmentsBoostGradeALot = $v;
+
+        return $this;
+    }
+
+    public function getHasFinalExam(): ?bool
+    {
+        return $this->hasFinalExam;
+    }
+
+    public function setHasFinalExam(?bool $v): static
+    {
+        $this->hasFinalExam = $v;
+
+        return $this;
+    }
+
+    public function getCanPassWithoutAttending(): ?bool
+    {
+        return $this->canPassWithoutAttending;
+    }
+
+    public function setCanPassWithoutAttending(?bool $v): static
+    {
+        $this->canPassWithoutAttending = $v;
+
+        return $this;
+    }
+
+    public function getExtraPoints(): ?bool
+    {
+        return $this->extraPoints;
+    }
+
+    public function setExtraPoints(?bool $v): static
+    {
+        $this->extraPoints = $v;
+
+        return $this;
+    }
+
+    public function getAveragesEvenIfFail(): ?bool
+    {
+        return $this->averagesEvenIfFail;
+    }
+
+    public function setAveragesEvenIfFail(?bool $v): static
+    {
+        $this->averagesEvenIfFail = $v;
+
+        return $this;
+    }
+
+    public function getReputationHard(): ?bool
+    {
+        return $this->reputationHard;
+    }
+
+    public function setReputationHard(?bool $v): static
+    {
+        $this->reputationHard = $v;
+
+        return $this;
+    }
+
+    public function getTakesAttendance(): ?bool
+    {
+        return $this->takesAttendance;
+    }
+
+    public function setTakesAttendance(?bool $v): static
+    {
+        $this->takesAttendance = $v;
+
+        return $this;
+    }
+
+    public function getAttendanceFrequency(): ?string
+    {
+        return $this->attendanceFrequency;
+    }
+
+    public function setAttendanceFrequency(?string $v): static
+    {
+        $this->attendanceFrequency = $v;
+
+        return $this;
+    }
+
+    public function getPenalizesSpelling(): ?bool
+    {
+        return $this->penalizesSpelling;
+    }
+
+    public function setPenalizesSpelling(?bool $v): static
+    {
+        $this->penalizesSpelling = $v;
+
+        return $this;
+    }
+
+    public function getAllowsLateSubmissions(): ?bool
+    {
+        return $this->allowsLateSubmissions;
+    }
+
+    public function setAllowsLateSubmissions(?bool $v): static
+    {
+        $this->allowsLateSubmissions = $v;
+
+        return $this;
+    }
+
+    public function getRequiresTutoringSessions(): ?bool
+    {
+        return $this->requiresTutoringSessions;
+    }
+
+    public function setRequiresTutoringSessions(?bool $v): static
+    {
+        $this->requiresTutoringSessions = $v;
+
+        return $this;
+    }
+
+    public function getHasRecordedClassesOrOnlineMaterial(): ?bool
+    {
+        return $this->hasRecordedClassesOrOnlineMaterial;
+    }
+
+    public function setHasRecordedClassesOrOnlineMaterial(?bool $v): static
+    {
+        $this->hasRecordedClassesOrOnlineMaterial = $v;
+
+        return $this;
+    }
+
+    public function getStatus(): ReviewStatus
+    {
+        return $this->status;
+    }
+
+    public function setStatus(ReviewStatus $status): static
+    {
+        $this->status = $status;
+
+        return $this;
+    }
+
+    public function getCreatedAt(): \DateTimeImmutable
+    {
+        return $this->createdAt;
+    }
+
+    public function getUpdatedAt(): \DateTime
+    {
+        return $this->updatedAt;
+    }
+
+    public function setUpdatedAt(\DateTime $updatedAt): static
+    {
+        $this->updatedAt = $updatedAt;
+
+        return $this;
+    }
+
+    public function getDeletedAt(): ?\DateTime
+    {
+        return $this->deletedAt;
+    }
+
+    public function setDeletedAt(?\DateTime $deletedAt): static
+    {
+        $this->deletedAt = $deletedAt;
+
+        return $this;
+    }
+
+    public function isExcludedFromAggregate(): bool
+    {
+        return $this->excludedFromAggregate;
+    }
+
+    public function setExcludedFromAggregate(bool $v): static
+    {
+        $this->excludedFromAggregate = $v;
+
+        return $this;
+    }
 }

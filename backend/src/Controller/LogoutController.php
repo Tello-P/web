@@ -15,16 +15,17 @@ final class LogoutController
         private readonly RefreshTokenManagerInterface $refreshTokenManager,
         #[Autowire(env: 'bool:COOKIE_SECURE')]
         private readonly bool $cookieSecure,
-    ) {}
+    ) {
+    }
 
     #[Route('/logout', name: 'app_logout', methods: ['POST'])]
     public function __invoke(Request $request): Response
     {
         $tokenString = $request->cookies->get('refresh_token');
 
-        if ($tokenString !== null) {
+        if (null !== $tokenString) {
             $refreshToken = $this->refreshTokenManager->get($tokenString);
-            if ($refreshToken !== null) {
+            if (null !== $refreshToken) {
                 $this->refreshTokenManager->delete($refreshToken);
             }
         }

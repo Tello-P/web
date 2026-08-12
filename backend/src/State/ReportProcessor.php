@@ -5,17 +5,14 @@ namespace App\State;
 use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\ProcessorInterface;
 use App\ApiResource\ReportInput;
-use App\Entity\Degree;
-use App\Entity\Professor;
 use App\Entity\Report;
-use App\Entity\Review;
-use App\Entity\Subject;
 use App\Entity\User;
 use App\Repository\DegreeRepository;
 use App\Repository\ProfessorRepository;
 use App\Repository\ReviewRepository;
 use App\Repository\SubjectRepository;
 use App\Repository\UserRepository;
+use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\SecurityBundle\Security;
@@ -79,7 +76,14 @@ final class ReportProcessor implements ProcessorInterface
         return $report;
     }
 
-    private function resolveEntity(string $iri, object $repo, string $label): object
+    /**
+     * @template T of object
+     *
+     * @param ServiceEntityRepository<T> $repo
+     *
+     * @return T
+     */
+    private function resolveEntity(string $iri, ServiceEntityRepository $repo, string $label): object
     {
         $id = basename($iri);
         $uuid = Uuid::isValid($id) ? Uuid::fromString($id) : null;

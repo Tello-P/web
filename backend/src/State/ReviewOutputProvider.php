@@ -78,6 +78,7 @@ final class ReviewOutputProvider implements ProviderInterface
 
     /**
      * @param list<Review> $reviewEntities
+     *
      * @return list<ReviewOutput>
      */
     private function mapMany(array $reviewEntities): array
@@ -111,16 +112,16 @@ final class ReviewOutputProvider implements ProviderInterface
         $rid = (string) $review->getId();
 
         $subject = $review->getProfessorSubject()->getSubject();
-        $degree  = $subject->getDegree();
+        $degree = $subject->getDegree();
 
-        $o->id          = $rid;
-        $o->username    = $review->getUser()->getUsername();
-        $o->userId      = (string) $review->getUser()->getId();
-        $o->date        = $review->getCreatedAt()->format('Y-m-d');
+        $o->id = $rid;
+        $o->username = $review->getUser()->getUsername();
+        $o->userId = (string) $review->getUser()->getId();
+        $o->date = $review->getCreatedAt()->format('Y-m-d');
         $o->subjectName = $subject->getName();
-        $o->subjectIri  = '/api/subjects/' . $subject->getId();
-        $o->degreeIri   = '/api/degrees/' . $degree->getId();
-        $o->degreeName  = $degree->getName();
+        $o->subjectIri = '/api/subjects/'.$subject->getId();
+        $o->degreeIri = '/api/degrees/'.$degree->getId();
+        $o->degreeName = $degree->getName();
 
         $o->likeCount = $counts[$rid] ?? 0;
         $o->likedByMe = $likedByMe[$rid] ?? false;

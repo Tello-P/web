@@ -25,6 +25,7 @@ class ReviewLikeRepository extends ServiceEntityRepository
 
     /**
      * @param list<string> $reviewIds UUIDs as strings
+     *
      * @return array<string, int> reviewId → count
      */
     public function countsByReviewIds(array $reviewIds): array
@@ -51,6 +52,7 @@ class ReviewLikeRepository extends ServiceEntityRepository
 
     /**
      * @param list<string> $reviewIds UUIDs as strings
+     *
      * @return array<string, bool> reviewId → liked
      */
     public function likedByUserForReviews(array $reviewIds, User $user): array

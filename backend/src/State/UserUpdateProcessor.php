@@ -24,15 +24,18 @@ final class UserUpdateProcessor implements ProcessorInterface
 
     public function process(mixed $data, Operation $operation, array $uriVariables = [], array $context = []): User
     {
-        /** @var User $user */
         $user = $context['object'] ?? $context['previous_data'] ?? null;
 
         if (!$user instanceof User) {
             throw new \LogicException('UserUpdateProcessor requiere un User como objeto de contexto.');
         }
 
-        \assert($data instanceof UserUpdateInput);
-        \assert(null !== $data->username);
+        // $username es nullable en el input (un PATCH puede no traerlo) pero
+        // NotBlank lo rechaza antes de llegar aquí; el guard existe para que
+        // el tipo cuadre sin un assert que PHPStan no puede verificar.
+        if (null === $data->username) {
+            throw new \LogicException('UserUpdateInput::$username no debería ser null tras la validación.');
+        }
 
         $user->setUsername($data->username);
 

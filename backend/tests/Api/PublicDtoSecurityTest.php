@@ -63,12 +63,9 @@ final class PublicDtoSecurityTest extends ApiTestCase
         $review = new Review();
         $review->setUser($author)
             ->setProfessorSubject($ps)
-            ->setAcademicYear(2025)
             ->setScoreGlobal(7)
-            ->setScoreEase(6)
-            ->setScoreLearning(8)
-            ->setDescription('Descripción de prueba.')
-            ->setTips('Consejo de prueba.');
+            ->setScoreDifficulty(6)
+            ->setScoreWorkload(8)->setScoreExamDifficulty(8);
         $em->persist($review);
         $em->flush();
 

@@ -66,12 +66,9 @@ final class ReviewApiTest extends ApiTestCase
         $review = new Review();
         $review->setUser($author)
             ->setProfessorSubject($professorSubject)
-            ->setAcademicYear(2025)
             ->setScoreGlobal(8)
-            ->setScoreEase(7)
-            ->setScoreLearning(9)
-            ->setDescription('Buena asignatura.')
-            ->setTips('Estudia con tiempo.');
+            ->setScoreDifficulty(7)
+            ->setScoreWorkload(9)->setScoreExamDifficulty(9);
         $em->persist($review);
         $em->flush();
 

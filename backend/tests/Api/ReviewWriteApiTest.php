@@ -68,11 +68,9 @@ final class ReviewWriteApiTest extends ApiTestCase
         return json_encode([
             'professorSubject' => '/api/professor_subjects/'.$ps->getId(),
             'scoreGlobal' => $score,
-            'scoreEase' => 7,
-            'scoreLearning' => 9,
-            'description' => 'Buena asignatura.',
-            'tips' => 'Estudia con tiempo.',
-            'academicYear' => 2025,
+            'scoreDifficulty' => 7,
+            'scoreWorkload' => 9,
+            'scoreExamDifficulty' => 9,
         ], \JSON_THROW_ON_ERROR);
     }
 
@@ -202,9 +200,8 @@ final class ReviewWriteApiTest extends ApiTestCase
         // hacer (simulando la carrera: otra petición ya insertó esto entre
         // el lookup y el INSERT de la petición que vamos a probar).
         $existing = new Review();
-        $existing->setUser($user)->setProfessorSubject($ps)->setAcademicYear(2025)
-            ->setScoreGlobal(7)->setScoreEase(7)->setScoreLearning(7)
-            ->setDescription('Ya estaba.')->setTips('—');
+        $existing->setUser($user)->setProfessorSubject($ps)
+            ->setScoreGlobal(7)->setScoreDifficulty(7)->setScoreWorkload(7)->setScoreExamDifficulty(7);
         $ps->getProfessor()->addReviewScore(7);
         $em->persist($existing);
         $em->flush();

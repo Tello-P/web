@@ -8,8 +8,6 @@ use ApiPlatform\Metadata\Get;
 use ApiPlatform\Metadata\GetCollection;
 use ApiPlatform\Metadata\Post;
 use App\ApiResource\ReportInput;
-use App\Entity\Degree;
-use App\Entity\Subject;
 use App\ApiResource\ReportResolutionInput;
 use App\Enum\ReportReason;
 use App\Enum\ReportStatus;
@@ -151,14 +149,41 @@ class Report
         return $this;
     }
 
-    public function getSubject(): ?Subject { return $this->subject; }
-    public function setSubject(?Subject $subject): static { $this->subject = $subject; return $this; }
+    public function getSubject(): ?Subject
+    {
+        return $this->subject;
+    }
 
-    public function getDegree(): ?Degree { return $this->degree; }
-    public function setDegree(?Degree $degree): static { $this->degree = $degree; return $this; }
+    public function setSubject(?Subject $subject): static
+    {
+        $this->subject = $subject;
 
-    public function getTargetUser(): ?User { return $this->targetUser; }
-    public function setTargetUser(?User $targetUser): static { $this->targetUser = $targetUser; return $this; }
+        return $this;
+    }
+
+    public function getDegree(): ?Degree
+    {
+        return $this->degree;
+    }
+
+    public function setDegree(?Degree $degree): static
+    {
+        $this->degree = $degree;
+
+        return $this;
+    }
+
+    public function getTargetUser(): ?User
+    {
+        return $this->targetUser;
+    }
+
+    public function setTargetUser(?User $targetUser): static
+    {
+        $this->targetUser = $targetUser;
+
+        return $this;
+    }
 
     public function getReporter(): User
     {
