@@ -79,6 +79,8 @@ Requisitos, no opcionales:
 
 ## Documentación
 
+- [`docs/funcionamiento.md`](docs/funcionamiento.md) — cómo funciona la aplicación: qué puede hacer
+  cada tipo de usuario, qué implica cada acción y qué no puede hacer nadie. Empieza por aquí.
 - `legal/` — política de privacidad, moderación, SLA de derechos y LIA. Todos en borrador: describen
   con precisión lo que hace el sistema, pero necesitan validación jurídica antes de publicarse.
 - `DocentRate_Build_Plan.docx` — plan de construcción por sprints.
