@@ -280,6 +280,20 @@ class Professor
         return $this->recomputeRatingCache();
     }
 
+    /**
+     * Fija el agregado a un valor calculado desde cero. Solo para el comando
+     * de reconciliación (app:professors:recalculate-aggregates): el camino
+     * normal es siempre incremental, y usar esto en una petición HTTP sería
+     * recorrer todas las reseñas del profesor por cada escritura.
+     */
+    public function resetAggregate(int $sumScoreGlobal, int $reviewCount): static
+    {
+        $this->sumScoreGlobal = $sumScoreGlobal;
+        $this->reviewCount = $reviewCount;
+
+        return $this->recomputeRatingCache();
+    }
+
     private function recomputeRatingCache(): static
     {
         $this->globalRatingCache = $this->reviewCount > 0

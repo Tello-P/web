@@ -32,8 +32,14 @@ use Symfony\Component\Validator\Constraints as Assert;
 #[UniqueEntity('username')]
 #[ApiResource(
     operations: [
-        new Get(),
-        new GetCollection(),
+        // El censo completo de usuarios es material de admin: sin security
+        // cualquiera podía paginar /api/users y quedarse con la lista de
+        // todos los alias y sus UUID. Como ReviewOutput expone userId, eso
+        // permitía además reconstruir el historial de reseñas de cada uno.
+        // El item queda en ROLE_USER porque el front lo usa como IRI (por
+        // ejemplo al denunciar a alguien), no para navegación pública.
+        new Get(security: "is_granted('ROLE_USER')"),
+        new GetCollection(security: "is_granted('ROLE_ADMIN')"),
         // Sprint 5, I5.1: ban/unban restringido a ROLE_ADMIN. No es un PUT
         // de User a propósito (mismo motivo que ReviewModerationInput): un
         // input mínimo con solo `action`, sin abrir el resto de campos del

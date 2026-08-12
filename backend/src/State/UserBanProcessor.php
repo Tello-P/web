@@ -8,6 +8,7 @@ use App\ApiResource\UserBanInput;
 use App\Entity\User;
 use App\Repository\ReviewRepository;
 use App\Repository\UserRepository;
+use App\Service\ReviewAggregate;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
@@ -35,6 +36,7 @@ final class UserBanProcessor implements ProcessorInterface
         private readonly UserRepository $users,
         private readonly ReviewRepository $reviews,
         private readonly Security $security,
+        private readonly ReviewAggregate $aggregate,
     ) {
     }
 
@@ -70,7 +72,7 @@ final class UserBanProcessor implements ProcessorInterface
         $user->ban($admin);
 
         foreach ($this->reviews->findScoredByUser($user) as $review) {
-            $review->getProfessorSubject()->getProfessor()->removeReviewScore($review->getScoreGlobal());
+            $this->aggregate->removeIfCounted($review);
             $review->setExcludedFromAggregate(true);
         }
     }
@@ -84,8 +86,11 @@ final class UserBanProcessor implements ProcessorInterface
         $user->unban();
 
         foreach ($this->reviews->findExcludedByUserBan($user) as $review) {
-            $review->getProfessorSubject()->getProfessor()->addReviewScore($review->getScoreGlobal());
+            // addIfCounts, no una suma incondicional: si mientras el usuario
+            // estaba baneado un admin ocultó una de sus reseñas, o el propio
+            // usuario la borró, desbanear no debe devolverla a la media.
             $review->setExcludedFromAggregate(false);
+            $this->aggregate->addIfCounts($review);
         }
     }
 }

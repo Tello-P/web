@@ -59,9 +59,18 @@ class ReviewRepository extends ServiceEntityRepository
      *
      * @return list<Review>
      */
-    public function findAllVisible(): array
+    public function findAllVisible(int $limit, int $offset = 0): array
     {
-        return $this->visibleQueryBuilder()->getQuery()->getResult();
+        // Siempre acotado: sin LIMIT esto devolvía todas las reseñas
+        // visibles de la base en cada GET /api/reviews anónimo, y encima
+        // ReviewOutputProvider hacía después dos consultas de likes sobre
+        // el conjunto entero. Barato de pedir, caro de servir.
+        return $this->visibleQueryBuilder()
+            ->orderBy('r.createdAt', 'DESC')
+            ->setMaxResults($limit)
+            ->setFirstResult($offset)
+            ->getQuery()
+            ->getResult();
     }
 
     public function findVisibleById(Uuid $id): ?Review

@@ -9,6 +9,7 @@ use App\ApiResource\ReviewOutput;
 use App\Entity\Review;
 use App\Enum\ReviewStatus;
 use App\Repository\ReviewRepository;
+use App\Service\ReviewAggregate;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -31,6 +32,7 @@ final class ReviewModerationProcessor implements ProcessorInterface
         private readonly EntityManagerInterface $entityManager,
         private readonly ReviewRepository $reviews,
         private readonly ReviewOutputProvider $reviewOutput,
+        private readonly ReviewAggregate $aggregate,
     ) {
     }
 
@@ -66,8 +68,8 @@ final class ReviewModerationProcessor implements ProcessorInterface
             throw new ConflictHttpException('Solo se puede ocultar una reseña publicada.');
         }
 
+        $this->aggregate->removeIfCounted($review);
         $review->setStatus(ReviewStatus::Hidden);
-        $review->getProfessorSubject()->getProfessor()->removeReviewScore($review->getScoreGlobal());
     }
 
     private function restore(Review $review): void
@@ -77,6 +79,6 @@ final class ReviewModerationProcessor implements ProcessorInterface
         }
 
         $review->setStatus(ReviewStatus::Published);
-        $review->getProfessorSubject()->getProfessor()->addReviewScore($review->getScoreGlobal());
+        $this->aggregate->addIfCounts($review);
     }
 }

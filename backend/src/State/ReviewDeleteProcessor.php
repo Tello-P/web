@@ -5,8 +5,8 @@ namespace App\State;
 use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\ProcessorInterface;
 use App\Entity\Review;
-use App\Enum\ReviewStatus;
 use App\Repository\ReviewRepository;
+use App\Service\ReviewAggregate;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Uid\Uuid;
@@ -23,6 +23,7 @@ final class ReviewDeleteProcessor implements ProcessorInterface
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
         private readonly ReviewRepository $reviews,
+        private readonly ReviewAggregate $aggregate,
     ) {
     }
 
@@ -38,13 +39,10 @@ final class ReviewDeleteProcessor implements ProcessorInterface
             throw new NotFoundHttpException();
         }
 
-        // Sprint 4 (I4.2): si un admin ya ocultó esta Review, su score ya se
-        // restó del agregado en ese momento. Si el autor la borra después,
-        // no hay que restarlo otra vez — solo las Review que siguen
-        // Published de verdad cuentan en el agregado.
-        if (ReviewStatus::Published === $review->getStatus()) {
-            $review->getProfessorSubject()->getProfessor()->removeReviewScore($review->getScoreGlobal());
-        }
+        // La condición de "esto contaba en la media" vive en ReviewAggregate,
+        // no repetida aquí: si un admin ya la ocultó, o el baneo de su autor
+        // ya la excluyó, restarla otra vez descuadraría el agregado.
+        $this->aggregate->removeIfCounted($review);
         $review->setDeletedAt(new \DateTime());
 
         $this->entityManager->flush();

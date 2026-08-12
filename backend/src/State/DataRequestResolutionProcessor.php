@@ -11,11 +11,11 @@ use App\Entity\Review;
 use App\Entity\User;
 use App\Enum\DataRequestStatus;
 use App\Enum\DataRequestType;
-use App\Enum\ReviewStatus;
 use App\Repository\DataRequestRepository;
 use App\Repository\ProfessorRepository;
 use App\Repository\ReviewCommentRepository;
 use App\Repository\ReviewRepository;
+use App\Service\ReviewAggregate;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
@@ -40,6 +40,7 @@ final class DataRequestResolutionProcessor implements ProcessorInterface
         private readonly ReviewRepository $reviews,
         private readonly ReviewCommentRepository $reviewComments,
         private readonly Security $security,
+        private readonly ReviewAggregate $aggregate,
     ) {
     }
 
@@ -193,9 +194,7 @@ final class DataRequestResolutionProcessor implements ProcessorInterface
 
         foreach ($reviews as $review) {
             if (null === $review->getDeletedAt()) {
-                if (ReviewStatus::Published === $review->getStatus() && !$review->isExcludedFromAggregate()) {
-                    $professor->removeReviewScore($review->getScoreGlobal());
-                }
+                $this->aggregate->removeIfCounted($review);
                 $review->setDeletedAt(new \DateTime());
             }
         }

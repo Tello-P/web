@@ -3,6 +3,7 @@
 namespace App\Doctrine\Extension;
 
 use ApiPlatform\Doctrine\Orm\Extension\QueryCollectionExtensionInterface;
+use ApiPlatform\Doctrine\Orm\Extension\QueryItemExtensionInterface;
 use ApiPlatform\Doctrine\Orm\Util\QueryNameGeneratorInterface;
 use ApiPlatform\Metadata\Operation;
 use App\Entity\Professor;
@@ -37,7 +38,7 @@ use Symfony\Bundle\SecurityBundle\Security;
  * colección, solo un WHERE sobre la propia tabla professor, así que no
  * aplica el problema clásico de "Paginator + JOIN a colección").
  */
-final class ProfessorVisibilityExtension implements QueryCollectionExtensionInterface
+final class ProfessorVisibilityExtension implements QueryCollectionExtensionInterface, QueryItemExtensionInterface
 {
     public function __construct(private readonly Security $security)
     {
@@ -49,6 +50,33 @@ final class ProfessorVisibilityExtension implements QueryCollectionExtensionInte
             return;
         }
 
+        $this->restrictToPublished($queryBuilder);
+    }
+
+    /**
+     * @param array<string, mixed> $identifiers
+     */
+    public function applyToItem(QueryBuilder $queryBuilder, QueryNameGeneratorInterface $queryNameGenerator, string $resourceClass, array $identifiers, ?Operation $operation = null, array $context = []): void
+    {
+        // El item sí se filtra, pero solo para el público anónimo. Un
+        // ROLE_USER conserva el acceso porque la resolución de IRI al crear
+        // un ProfessorSubject o una Review sobre su propio profesor recién
+        // propuesto (todavía Pending) pasa por este mismo pipeline: filtrarlo
+        // para todos rompería el flujo de contribución.
+        //
+        // Lo que se cierra es el enlace directo: hasta ahora, un profesor
+        // rechazado u ocultado por moderación seguía siendo visible para
+        // cualquiera que tuviera su URL — justo el contenido que la
+        // moderación había decidido retirar.
+        if (Professor::class !== $resourceClass || $this->security->isGranted('ROLE_USER')) {
+            return;
+        }
+
+        $this->restrictToPublished($queryBuilder);
+    }
+
+    private function restrictToPublished(QueryBuilder $queryBuilder): void
+    {
         $alias = $queryBuilder->getRootAliases()[0];
         $queryBuilder
             ->andWhere(sprintf('%s.status = :professor_visibility_status', $alias))

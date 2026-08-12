@@ -19,6 +19,9 @@ use Symfony\Component\Uid\Uuid;
  */
 final class ReviewOutputProvider implements ProviderInterface
 {
+    private const DEFAULT_PAGE_SIZE = 30;
+    private const MAX_PAGE_SIZE = 100;
+
     public function __construct(
         private readonly ReviewRepository $reviews,
         private readonly ReviewLikeRepository $likes,
@@ -42,7 +45,7 @@ final class ReviewOutputProvider implements ProviderInterface
             if (\is_string($professorId) && Uuid::isValid($professorId)) {
                 $reviewEntities = $this->reviews->findAllVisibleByProfessor(Uuid::fromString($professorId));
             } else {
-                $reviewEntities = $this->reviews->findAllVisible();
+                $reviewEntities = $this->reviews->findAllVisible(...self::pageOf($request));
             }
 
             return $this->mapMany($reviewEntities);
@@ -62,6 +65,24 @@ final class ReviewOutputProvider implements ProviderInterface
         $review = $this->reviews->findVisibleById($uuid);
 
         return null !== $review ? $this->mapMany([$review])[0] : null;
+    }
+
+    /**
+     * Página del listado sin filtro de profesor. No usa el Paginator de API
+     * Platform porque esta operación tiene provider propio y devuelve un DTO
+     * construido a mano; el tope duro existe para que ningún cliente pueda
+     * pedir la base entera con un `itemsPerPage` grande.
+     *
+     * @return array{int, int} [limit, offset]
+     */
+    private static function pageOf(?Request $request): array
+    {
+        $perPage = (int) ($request?->query->get('itemsPerPage') ?? self::DEFAULT_PAGE_SIZE);
+        $perPage = max(1, min($perPage, self::MAX_PAGE_SIZE));
+
+        $page = max(1, (int) ($request?->query->get('page') ?? 1));
+
+        return [$perPage, ($page - 1) * $perPage];
     }
 
     /**

@@ -13,6 +13,7 @@ use App\Enum\ProfessorStatus;
 use App\Enum\ReportStatus;
 use App\Enum\ReviewStatus;
 use App\Repository\ReportRepository;
+use App\Service\ReviewAggregate;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
@@ -39,6 +40,7 @@ final class ReportResolutionProcessor implements ProcessorInterface
         private readonly EntityManagerInterface $entityManager,
         private readonly ReportRepository $reports,
         private readonly Security $security,
+        private readonly ReviewAggregate $aggregate,
     ) {
     }
 
@@ -94,10 +96,9 @@ final class ReportResolutionProcessor implements ProcessorInterface
     }
 
     /**
-     * Mismo guard que ReviewModerationProcessor::hide (Sprint 4, I4.2): solo
-     * decrementa el agregado si la Review estaba Published. Si ya estaba
-     * Hidden (p. ej. moderada antes por otra vía), el report se resuelve
-     * igual pero sin tocar el agregado dos veces.
+     * Resolver una denuncia sobre una Review ya oculta (moderada antes por
+     * otra vía) no vuelve a tocar el agregado: la condición la decide
+     * ReviewAggregate, igual que en la moderación directa.
      */
     private function hideReview(Review $review): void
     {
@@ -105,8 +106,8 @@ final class ReportResolutionProcessor implements ProcessorInterface
             return;
         }
 
+        $this->aggregate->removeIfCounted($review);
         $review->setStatus(ReviewStatus::Hidden);
-        $review->getProfessorSubject()->getProfessor()->removeReviewScore($review->getScoreGlobal());
     }
 
     private function demoteProfessor(Professor $professor): void

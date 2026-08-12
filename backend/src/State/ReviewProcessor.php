@@ -42,10 +42,25 @@ final class ReviewProcessor implements ProcessorInterface
         $id = $uriVariables['id'] ?? null;
 
         if (null !== $id) {
+            // El limiter también en la edición: era la vía por la que el
+            // cooldown de 30 días se saltaba entero. Crear una reseña estaba
+            // limitado, pero un PUT sobre la propia reseña no tenía ni
+            // cooldown ni límite de frecuencia, así que se podía subir y
+            // bajar la nota de un profesor tantas veces como se quisiera.
+            $this->consumeWriteLimit($user);
+
             return $this->update($this->loadEditable($id), $data);
         }
 
         return $this->createOrCooldown($data, $user);
+    }
+
+    private function consumeWriteLimit(User $user): void
+    {
+        $limiter = $this->reviewCreateLimiter->create((string) $user->getId());
+        if (!$limiter->consume(1)->isAccepted()) {
+            throw new TooManyRequestsHttpException(null, 'Demasiadas reseñas creadas o editadas en poco tiempo. Inténtalo más tarde.');
+        }
     }
 
     private function loadEditable(string|Uuid $id): Review
@@ -62,10 +77,7 @@ final class ReviewProcessor implements ProcessorInterface
 
     private function createOrCooldown(ReviewInput $input, User $user): ReviewOutput
     {
-        $limiter = $this->reviewCreateLimiter->create((string) $user->getId());
-        if (!$limiter->consume(1)->isAccepted()) {
-            throw new TooManyRequestsHttpException(null, 'Demasiadas reseñas creadas en poco tiempo. Inténtalo más tarde.');
-        }
+        $this->consumeWriteLimit($user);
 
         $professorSubject = $input->professorSubject;
         \assert(null !== $professorSubject);
