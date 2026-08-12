@@ -85,6 +85,12 @@ final class ReportResolutionProcessor implements ProcessorInterface
             return;
         }
 
+        if (null !== $report->getReviewComment()) {
+            $report->getReviewComment()->hide();
+
+            return;
+        }
+
         if (null !== $report->getProfessor()) {
             $this->demoteProfessor($report->getProfessor());
 

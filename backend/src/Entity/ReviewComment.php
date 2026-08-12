@@ -10,7 +10,10 @@ use ApiPlatform\Metadata\GetCollection;
 use ApiPlatform\Metadata\Post;
 use ApiPlatform\Metadata\Put;
 use App\ApiResource\ReviewCommentInput;
+use App\ApiResource\ReviewCommentModerationInput;
+use App\Enum\ReviewStatus;
 use App\Repository\ReviewCommentRepository;
+use App\State\ReviewCommentModerationProcessor;
 use App\State\ReviewCommentProcessor;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Serializer\Attribute\Groups;
@@ -36,6 +39,15 @@ use Symfony\Component\Validator\Constraints as Assert;
         // de API Platform revienta aquí con review/user writable: false.
         new Put(security: "is_granted('EDIT', object)", processor: ReviewCommentProcessor::class, input: ReviewCommentInput::class),
         new Delete(security: "is_granted('DELETE', object)"),
+        // Moderación sin borrado, igual que en Review: ocultar es
+        // reversible y deja el rastro para revisarlo; borrar no.
+        new Post(
+            uriTemplate: '/review_comments/{id}/moderate',
+            status: 200,
+            input: ReviewCommentModerationInput::class,
+            security: "is_granted('ROLE_ADMIN')",
+            processor: ReviewCommentModerationProcessor::class,
+        ),
     ],
     normalizationContext: ['groups' => ['comment:read']],
 )]
@@ -56,10 +68,20 @@ class ReviewComment
     #[ApiProperty(writable: false)]
     private User $user;
 
+    // Longitud acotada: era un `text` con solo NotBlank, así que una sola
+    // petición podía dejar megabytes de prosa en una página pública sobre una
+    // persona con nombre y apellidos. 1000 caracteres dan de sobra para un
+    // comentario y ponen techo al abuso y al coste de servirlo.
     #[ORM\Column(type: 'text')]
     #[Assert\NotBlank]
+    #[Assert\Length(max: 1000, maxMessage: 'Un comentario no puede pasar de {{ limit }} caracteres.')]
     #[Groups(['comment:read'])]
     private string $content = '';
+
+    #[ORM\Column(length: 20, enumType: ReviewStatus::class, options: ['default' => 'published'])]
+    #[ApiProperty(writable: false)]
+    #[Groups(['comment:read'])]
+    private ReviewStatus $status = ReviewStatus::Published;
 
     #[ORM\Column]
     #[ApiProperty(writable: false)]
@@ -70,6 +92,25 @@ class ReviewComment
     {
         $this->id = Uuid::v7();
         $this->createdAt = new \DateTimeImmutable();
+    }
+
+    public function getStatus(): ReviewStatus
+    {
+        return $this->status;
+    }
+
+    public function hide(): static
+    {
+        $this->status = ReviewStatus::Hidden;
+
+        return $this;
+    }
+
+    public function restore(): static
+    {
+        $this->status = ReviewStatus::Published;
+
+        return $this;
     }
 
     public function getId(): Uuid

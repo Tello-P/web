@@ -12,6 +12,8 @@ use App\Repository\ReviewRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
+use Symfony\Component\RateLimiter\RateLimiterFactory;
 use Symfony\Component\Uid\Uuid;
 
 /**
@@ -36,6 +38,7 @@ final class ReviewCommentProcessor implements ProcessorInterface
         private readonly ReviewRepository $reviews,
         private readonly ReviewCommentRepository $comments,
         private readonly Security $security,
+        private readonly RateLimiterFactory $commentCreateLimiter,
     ) {
     }
 
@@ -69,6 +72,13 @@ final class ReviewCommentProcessor implements ProcessorInterface
 
     private function create(ReviewCommentInput $input, User $user): ReviewComment
     {
+        // Los comentarios eran la única escritura pública sin límite de
+        // frecuencia: reseñas, denuncias y solicitudes ya lo tenían.
+        $limiter = $this->commentCreateLimiter->create((string) $user->getId());
+        if (!$limiter->consume(1)->isAccepted()) {
+            throw new TooManyRequestsHttpException(null, 'Demasiados comentarios en poco tiempo. Inténtalo más tarde.');
+        }
+
         // $input->review es la IRI en bruto (ver ReviewCommentInput): se
         // extrae el id a mano en vez de depender de la resolución automática
         // de IRI a objeto, que para Review falla (su Get usa ReviewOutput,

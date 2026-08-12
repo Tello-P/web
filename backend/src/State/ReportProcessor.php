@@ -9,6 +9,7 @@ use App\Entity\Report;
 use App\Entity\User;
 use App\Repository\DegreeRepository;
 use App\Repository\ProfessorRepository;
+use App\Repository\ReviewCommentRepository;
 use App\Repository\ReviewRepository;
 use App\Repository\SubjectRepository;
 use App\Repository\UserRepository;
@@ -30,6 +31,7 @@ final class ReportProcessor implements ProcessorInterface
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
         private readonly ReviewRepository $reviews,
+        private readonly ReviewCommentRepository $reviewComments,
         private readonly ProfessorRepository $professors,
         private readonly SubjectRepository $subjects,
         private readonly DegreeRepository $degrees,
@@ -55,6 +57,8 @@ final class ReportProcessor implements ProcessorInterface
 
         if (null !== $data->review && '' !== $data->review) {
             $report->setReview($this->resolveEntity($data->review, $this->reviews, 'Review'));
+        } elseif (null !== $data->reviewComment && '' !== $data->reviewComment) {
+            $report->setReviewComment($this->resolveEntity($data->reviewComment, $this->reviewComments, 'Comentario'));
         } elseif (null !== $data->professor && '' !== $data->professor) {
             $report->setProfessor($this->resolveEntity($data->professor, $this->professors, 'Professor'));
         } elseif (null !== $data->subject && '' !== $data->subject) {

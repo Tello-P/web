@@ -9,6 +9,7 @@ use Symfony\Component\Validator\Context\ExecutionContextInterface;
 final class ReportInput
 {
     public ?string $review = null;
+    public ?string $reviewComment = null;
     public ?string $professor = null;
     public ?string $subject = null;
     public ?string $degree = null;
@@ -23,7 +24,7 @@ final class ReportInput
     public function validateExactlyOneTarget(ExecutionContextInterface $context): void
     {
         $targets = array_filter(
-            [$this->review, $this->professor, $this->subject, $this->degree, $this->targetUser],
+            [$this->review, $this->reviewComment, $this->professor, $this->subject, $this->degree, $this->targetUser],
             static fn (?string $v) => null !== $v && '' !== $v,
         );
 

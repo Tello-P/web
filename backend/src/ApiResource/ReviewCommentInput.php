@@ -24,6 +24,10 @@ final class ReviewCommentInput
     #[Assert\NotBlank]
     public string $review = '';
 
+    // El tope vive también aquí, no solo en la entidad: Post y Put usan este
+    // DTO como input, así que es este objeto —y no ReviewComment— el que pasa
+    // por el validador de API Platform.
     #[Assert\NotBlank]
+    #[Assert\Length(max: 1000, maxMessage: 'Un comentario no puede pasar de {{ limit }} caracteres.')]
     public string $content = '';
 }

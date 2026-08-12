@@ -1080,6 +1080,7 @@ function answeredBoolFields(review: ReviewOutput, fields: BoolSection[]) {
               class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500">
               <option value="nombre_inapropiado">Nombre inapropiado</option>
               <option value="nombre_incorrecto">Nombre incorrecto</option>
+              <option value="lenguaje_inapropiado">Lenguaje inapropiado</option>
               <option value="spam">Spam</option>
               <option value="otro">Otro</option>
             </select>
