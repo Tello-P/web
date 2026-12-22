@@ -1,0 +1,56 @@
+/*
+ * Tokens de «Expediente claro». Se suman a los de Tailwind mientras queden
+ * vistas antiguas. Al migrar la última, añadir `--color-*: initial;` y
+ * `--text-*: initial;` al principio del bloque para retirar los de serie.
+ * Hasta entonces, tests/design/tokens.test.ts impide usarlos en lo nuevo.
+ */
+@theme {
+  --font-ui: "Schibsted Grotesk Variable", "Helvetica Neue", Arial, sans-serif;
+  --font-reading: "Source Serif 4 Variable", Georgia, serif;
+
+  /* Tinta: texto. Petróleo: acción y dato. Amarillo: solo «tú». */
+  --color-paper: oklch(1 0 0);
+  --color-ink: oklch(0.28 0.085 264);
+  --color-ink-soft: oklch(0.47 0.045 262);
+  --color-petrol: oklch(0.42 0.078 212);
+  --color-petrol-deep: oklch(0.33 0.065 214);
+  --color-petrol-wash: oklch(0.962 0.014 212);
+  --color-petrol-tint: oklch(0.905 0.032 212);
+  --color-line: oklch(0.885 0.014 250);
+  --color-edge: oklch(0.6 0.035 256);
+  --color-you: oklch(0.87 0.17 92);
+  /* Solo para errores de la interfaz, nunca para un dato sobre una persona. */
+  --color-fault: oklch(0.47 0.16 22);
+
+  --text-note: 0.875rem;
+  --text-note--line-height: 1.45;
+  --text-body: 1rem;
+  --text-body--line-height: 1.5;
+  --text-reading: 1.125rem;
+  --text-reading--line-height: 1.6;
+  --text-lead: 1.25rem;
+  --text-lead--line-height: 1.35;
+  --text-heading: 1.5rem;
+  --text-heading--line-height: 1.2;
+  --text-title: clamp(1.75rem, 1.45rem + 1.3vw, 2.375rem);
+  --text-title--line-height: 1.12;
+  --text-figure: 3.25rem;
+  --text-figure--line-height: 1;
+  --text-name: clamp(2.25rem, 1.65rem + 2.6vw, 3.75rem);
+  --text-name--line-height: 1.02;
+  --text-display: clamp(2.5rem, 1.55rem + 4.2vw, 5rem);
+  --text-display--line-height: 0.98;
+
+  --radius-control: 0.5rem;
+  --radius-panel: 0.875rem;
+
+  --container-page: 76rem;
+  --container-reading: 38rem;
+
+  --ease-land: cubic-bezier(0.2, 0, 0, 1);
+  --animate-land: land 160ms var(--ease-land) backwards;
+
+  @keyframes land {
+    from { opacity: 0; transform: translateY(-0.625rem); }
+  }
+}

@@ -25,7 +25,9 @@ const go = async (path: string) => {
 
 it('ninguna ruta queda fuera de estas listas', () => {
   const known = [...PRIVATE, ...ADMIN, ...PUBLIC.map(([p]) => p.replace('/no/existe', '/:pathMatch(.*)*').replace('p1', ':id'))]
-  expect(router.getRoutes().map((r) => r.path).sort()).toEqual(known.sort())
+  // /_diseno solo existe en desarrollo, sin datos reales.
+  const paths = router.getRoutes().map((r) => r.path).filter((p) => !p.startsWith('/_diseno'))
+  expect(paths.sort()).toEqual(known.sort())
 })
 
 describe('anónimo', () => {

@@ -30,6 +30,8 @@ async function leave() {
   <div v-if="restoring" class="flex h-screen items-center justify-center text-gray-500">
     Cargando…
   </div>
+  <!-- Las páginas del rediseño traen su propio marco (AppShell). -->
+  <RouterView v-else-if="route.meta.bare" />
   <div v-else class="min-h-screen bg-gray-50">
     <header class="flex flex-wrap items-center justify-between gap-y-2 border-b bg-white px-6 py-3 shadow-sm">
       <RouterLink to="/" class="text-xl font-bold tracking-tight text-purple-700">DocentRate</RouterLink>

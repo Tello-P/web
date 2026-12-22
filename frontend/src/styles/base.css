@@ -1,0 +1,89 @@
+/*
+ * Base de lo nuevo. `:has(.dr)` la limita a las páginas que usan AppShell, y
+ * alcanza también a los diálogos, que se montan fuera de él.
+ * Al migrar la última vista, sustituir `:root:has(.dr)` por `:root`.
+ */
+@layer base {
+  :root:has(.dr) {
+    color: var(--color-ink);
+    background: var(--color-paper);
+    font-family: var(--font-ui);
+    font-synthesis: none;
+    -webkit-text-size-adjust: 100%;
+    scroll-padding-block: 1.5rem 7rem;
+
+    & h1, & h2, & h3, & legend { text-wrap: balance; }
+    & p, & li, & dd { text-wrap: pretty; }
+    & ::selection { background: var(--color-you); color: var(--color-ink); }
+    & :focus-visible {
+      outline: 3px solid var(--focus, var(--color-petrol));
+      outline-offset: 2px;
+    }
+    & button, & summary { cursor: pointer; }
+    & button:disabled { cursor: not-allowed; }
+  }
+}
+
+/* Texto en el que se pulsa. */
+@utility link {
+  color: var(--color-petrol);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+  &:hover { text-decoration-thickness: 2px; }
+}
+
+@utility page {
+  width: 100%;
+  max-width: var(--container-page);
+  margin-inline: auto;
+  padding-inline: clamp(1rem, 4vw, 2.5rem);
+}
+
+/* Un punto = un estudiante verificado. El tamaño lo fija --dot. */
+@utility dot {
+  display: block;
+  flex: none;
+  box-sizing: border-box;
+  width: var(--dot, 0.875rem);
+  height: var(--dot, 0.875rem);
+  border-radius: 50%;
+  background: var(--dot-color, var(--color-petrol));
+  print-color-adjust: exact;
+  @media (forced-colors: active) {
+    forced-color-adjust: none;
+    background: CanvasText;
+  }
+}
+@utility dot-hollow {
+  background: transparent;
+  border: 1.5px solid var(--dot-color, var(--color-petrol));
+  @media (forced-colors: active) { background: Canvas; border-color: CanvasText; }
+}
+@utility dot-missing {
+  background: transparent;
+  border: 1.5px dashed var(--dot-color, var(--color-edge));
+  @media (forced-colors: active) { background: Canvas; border-color: GrayText; }
+}
+/* El punto de quien mira: el único amarillo de la web. */
+@utility dot-you {
+  background: var(--color-you);
+  border: 2px solid var(--color-ink);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:has(.dr) *, :root:has(.dr) *::before, :root:has(.dr) *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media print {
+  @page { margin: 18mm 16mm; }
+  :root:has(.dr) {
+    & figure, & [data-keep] { break-inside: avoid; }
+    & h2, & h3 { break-after: avoid; }
+    & .dot { animation: none; }
+  }
+}
