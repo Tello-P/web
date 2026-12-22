@@ -1,0 +1,20 @@
+{
+  "name": "docentrate-e2e",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "test": "playwright test",
+    "typecheck": "tsc --noEmit",
+    "report": "playwright show-report"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.63.0",
+    "@types/node": "^24.13.2",
+    "typescript": "~5.9.3"
+  },
+  "overrides": {
+    "playwright-core": "1.63.0"
+  }
+}
