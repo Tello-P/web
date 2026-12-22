@@ -1,0 +1,92 @@
+<script setup lang="ts">
+import { computed, useId } from 'vue'
+import type { Attendance, SubjectSummary } from '../../types/ratings'
+import { ATTENDANCE, QUESTION_GROUPS } from '../../utils/ratings'
+import AnswerSummary from '../ratings/AnswerSummary.vue'
+import CalculationDialog from '../ratings/CalculationDialog.vue'
+import DotStrip from '../ratings/DotStrip.vue'
+import ReplyNote from '../ratings/ReplyNote.vue'
+import ReportedNotice from '../ratings/ReportedNotice.vue'
+import ReviewProgress from '../ratings/ReviewProgress.vue'
+import ScoreFigure from '../ratings/ScoreFigure.vue'
+import BaseButton from '../ui/BaseButton.vue'
+
+/** Todo lo que se sabe de un docente en una asignatura. */
+const { data, min } = defineProps<{ data: SubjectSummary; professor: string; min: number; reviewTo: string }>()
+
+const id = useId()
+const YEARS = ['primer', 'segundo', 'tercer', 'cuarto', 'quinto', 'sexto']
+const place = computed(() => {
+  const year = data.subject.year ? YEARS[data.subject.year - 1] : undefined
+  return year ? `${data.degree.name}, ${year} curso` : data.degree.name
+})
+const groups = computed(() => data.published
+  ? QUESTION_GROUPS.map((g) => ({
+      title: g.title,
+      answers: g.keys.flatMap((k) => data.questions.filter((q) => q.key === k)),
+    })).filter((g) => g.answers.length)
+  : [])
+const attendance = computed(() => {
+  if (!data.published) return null
+  const total = Object.values(data.attendance).reduce((a, b) => a + b, 0)
+  if (total < min) return null
+  return { total, rows: (Object.keys(ATTENDANCE) as Attendance[]).map((k) => ({ text: ATTENDANCE[k], count: data.published ? data.attendance[k] : 0 })) }
+})
+</script>
+
+<template>
+  <div>
+    <header>
+      <h2 class="text-title font-bold tracking-tight">{{ data.subject.name }}</h2>
+      <p class="mt-1.5 text-body text-ink-soft">{{ place }}</p>
+      <ReportedNotice v-if="data.reported" level="subject" class="mt-4" />
+    </header>
+
+    <template v-if="data.published">
+      <ScoreFigure class="mt-8" wide measure="global" :score="data.scores.global" :count="data.reviewCount" :years="data.academicYears" />
+      <div class="mt-10 grid gap-x-12 gap-y-10 md:grid-cols-2">
+        <ScoreFigure measure="difficulty" :score="data.scores.difficulty" :count="data.reviewCount" :years="data.academicYears" />
+        <ScoreFigure measure="workload" :score="data.scores.workload" :count="data.reviewCount" :years="data.academicYears" />
+      </div>
+      <div class="mt-8 flex flex-wrap gap-x-7 print:hidden">
+        <a :href="`#${id}-reviews`" class="link inline-flex min-h-11 items-center font-semibold">Leer las {{ data.reviewCount }} reseñas</a>
+        <CalculationDialog :min="min" />
+      </div>
+
+      <ReplyNote v-if="data.reply" class="mt-8" :reply="data.reply" :professor="professor" />
+
+      <section v-for="g in groups" :key="g.title" class="mt-12">
+        <h3 class="text-heading font-bold">{{ g.title }}</h3>
+        <ul class="mt-5 space-y-4"><AnswerSummary v-for="a in g.answers" :key="a.key" :answer="a" :min="min" /></ul>
+      </section>
+
+      <section v-if="attendance" class="mt-12" data-keep>
+        <h3 class="text-heading font-bold">Ir a clase</h3>
+        <ul class="mt-5 space-y-4">
+          <li v-for="r in attendance.rows" :key="r.text" class="grid items-center gap-x-8 gap-y-2 sm:grid-cols-[1fr_minmax(0,16.25rem)]">
+            <p><strong class="font-bold tabular-nums">{{ r.count }}&nbsp;de&nbsp;{{ attendance.total }}</strong>: {{ r.text.toLowerCase() }}</p>
+            <DotStrip class="[--dot:10px]" :filled="r.count" />
+          </li>
+        </ul>
+      </section>
+
+      <section v-if="data.tags.length" class="mt-12" data-keep>
+        <h3 class="text-heading font-bold">Lo que más se repite</h3>
+        <ul class="mt-4 flex flex-wrap gap-2">
+          <li v-for="t in data.tags" :key="t.id" class="rounded-full bg-petrol-wash px-4 py-2">{{ t.name }} <strong class="font-bold tabular-nums">{{ t.count }}</strong></li>
+        </ul>
+      </section>
+
+      <div :id="`${id}-reviews`" tabindex="-1" class="mt-16 scroll-mt-6 outline-none"><slot /></div>
+    </template>
+
+    <template v-else>
+      <ReviewProgress class="mt-9" :count="data.reviewCount" :min="min" />
+      <p class="mt-2 max-w-reading font-reading text-reading">
+        El resumen y las reseñas se publican a partir de {{ min }}. Con menos sería fácil adivinar quién ha escrito cada una, y la media diría muy poco.
+      </p>
+      <BaseButton class="mt-6 print:hidden" :to="reviewTo">Reseñar esta asignatura</BaseButton>
+      <ReplyNote v-if="data.reply" class="mt-10" :reply="data.reply" :professor="professor" />
+    </template>
+  </div>
+</template>

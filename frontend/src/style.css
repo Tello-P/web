@@ -1,4 +1,8 @@
 @import "tailwindcss";
+@import "@fontsource-variable/schibsted-grotesk/wght.css";
+@import "@fontsource-variable/source-serif-4/wght.css";
+@import "./styles/tokens.css";
+@import "./styles/base.css";
 /* Las clases de los tests no son de la aplicación. */
 @source not "../tests";
 

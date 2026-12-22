@@ -13,7 +13,8 @@ export default mergeConfig(
       coverage: {
         provider: 'v8',
         include: ['src/**/*.{ts,vue}'],
-        exclude: ['src/types/**'],
+        // src/dev se prueba (tests/design/pages), pero no llega a producción ni sube la nota.
+        exclude: ['src/types/**', 'src/dev/**'],
         reporter: ['text', 'html', 'lcov'],
         thresholds: { statements: 96, branches: 95, functions: 98, lines: 98 },
       },
