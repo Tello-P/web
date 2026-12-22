@@ -81,6 +81,14 @@ Dominio: `University → Degree → Subject`; `ProfessorSubject` une `Professor`
 - El refresh es de un solo uso: no lanzar refrescos en paralelo (`sharedRefresh` en `api/http.ts`).
 - **Retirar una función** incluye código, tests, frontend, docs y `legal/`. Los fallos más graves del proyecto vinieron de no hacerlo.
 
+## Hoja de ruta (decidida por el propietario)
+
+1. **Que funcione:** bloqueantes técnicos, bugs, etiquetas y tests de frontend.
+2. **Que sea bonito:** rediseño completo con identidad propia. No partir del morado ni de las tarjetas actuales.
+3. **Lanzar:** limpieza del historial, validación jurídica, SMTP real, despliegue.
+
+No adelantar trabajo de una fase posterior sin que lo pida.
+
 ## Estado (22-12-2026, commit `d7b99ea`)
 
 Comprobado con PHP 8.4 y `pg_trgm` creada a mano: 117 tests, PHPStan y php-cs-fixer en verde.
@@ -107,10 +115,11 @@ Comprobado con PHP 8.4 y `pg_trgm` creada a mano: 117 tests, PHPStan y php-cs-fi
 
 ### Pendiente
 
-- [ ] Repositorio **público** con `APP_SECRET` y `JWT_PASSPHRASE` antiguos en el historial (rotados, según la documentación).
+- [ ] El repositorio sigue **público**: limpiar `APP_SECRET` y `JWT_PASSPHRASE` antiguos del historial con `git filter-repo`. Exige push forzado: pedir permiso expreso antes de ejecutarlo.
 - [ ] Sin tests ni CI de frontend.
 - [ ] SMTP real sin probar.
-- [ ] `ReviewTag` huérfano e `isClaimed` sin uso: reenganchar o retirar.
+- [ ] **Reenganchar `ReviewTag`** a `Review`: relación N-N, `ReviewInput`/`ReviewOutput`, formulario, ficha y tests. Solo etiquetas del catálogo, nunca texto libre.
+- [ ] `isClaimed` sin uso: decidir si se implementa la reclamación de ficha o se retira.
 - [ ] Sin derecho de réplica del profesor.
 - [ ] Restos de plantilla: `HelloWorld.vue`, `hero.png`, `vite.svg`, `vue.svg`, `frontend/README.md`, `<title>frontend</title>`, `lang="en"`.
 - [ ] Vistas a dividir: `ProfessorDetailView.vue` (1103 líneas), `ContributeView.vue` (581), `CatalogView.vue` (561).
@@ -124,7 +133,7 @@ Comprobado con PHP 8.4 y `pg_trgm` creada a mano: 117 tests, PHPStan y php-cs-fi
 | `logic` | Processors, agregados, moderación |
 | `code-review`, `security-review` | Antes de fusionar; la segunda, siempre que toque auth, permisos o RGPD |
 | `testing-web-apps` | E2E y responsive; el frontend no tiene tests |
-| `diseno-web-unico` | Rediseño visual (ahora: morado y tarjetas genéricas) |
+| `diseno-web-unico` | Fase 2: rediseño completo |
 | `design-skills:accessibility-audit` | Formularios, ficha de profesor, contraste |
 | `design-skills:ux-writing` | Errores, estados vacíos, textos de moderación |
 
