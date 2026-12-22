@@ -46,6 +46,37 @@ class ReviewRepository extends ServiceEntityRepository
     }
 
     /**
+     * ¿Borró el usuario una reseña que la moderación había ocultado? Desactiva
+     * SoftDeleteFilter mientras consulta: con él activo esas filas no se ven.
+     */
+    public function hasDeletedHiddenForPair(User $user, ProfessorSubject $professorSubject): bool
+    {
+        $filters = $this->getEntityManager()->getFilters();
+        $filterWasEnabled = $filters->isEnabled('soft_delete');
+        if ($filterWasEnabled) {
+            $filters->disable('soft_delete');
+        }
+
+        try {
+            return (int) $this->createQueryBuilder('r')
+                ->select('COUNT(r.id)')
+                ->andWhere('r.user = :user')
+                ->andWhere('r.professorSubject = :professorSubject')
+                ->andWhere('r.status = :status')
+                ->andWhere('r.deletedAt IS NOT NULL')
+                ->setParameter('user', $user)
+                ->setParameter('professorSubject', $professorSubject)
+                ->setParameter('status', ReviewStatus::Hidden)
+                ->getQuery()
+                ->getSingleScalarResult() > 0;
+        } finally {
+            if ($filterWasEnabled) {
+                $filters->enable('soft_delete');
+            }
+        }
+    }
+
+    /**
      * Reviews públicamente visibles (Sprint 4, I4.2/I4.4): Published, no
      * borradas, y cuyo Professor está Published. El JOIN explícito hasta
      * Professor es necesario porque Review no lo joinea por defecto — un

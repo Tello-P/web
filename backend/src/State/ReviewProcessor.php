@@ -9,6 +9,7 @@ use App\ApiResource\ReviewOutput;
 use App\Entity\Review;
 use App\Entity\User;
 use App\Repository\ReviewRepository;
+use App\Service\ReviewAggregate;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\SecurityBundle\Security;
@@ -31,6 +32,7 @@ final class ReviewProcessor implements ProcessorInterface
         private readonly Security $security,
         private readonly RateLimiterFactory $reviewCreateLimiter,
         private readonly ReviewOutputProvider $reviewOutput,
+        private readonly ReviewAggregate $aggregate,
     ) {
     }
 
@@ -93,6 +95,12 @@ final class ReviewProcessor implements ProcessorInterface
             return $this->update($existing, $input);
         }
 
+        // Borrar la reseña y crear otra es legítimo, salvo si la borrada estaba
+        // oculta: sería la forma de saltarse la moderación.
+        if ($this->reviews->hasDeletedHiddenForPair($user, $professorSubject)) {
+            throw new ConflictHttpException('Tu reseña anterior fue retirada por moderación. No puedes publicar otra sobre este profesor en esta asignatura.');
+        }
+
         $review = new Review();
         $review->setUser($user)->setProfessorSubject($professorSubject);
         $this->applyInput($review, $input);
@@ -117,7 +125,7 @@ final class ReviewProcessor implements ProcessorInterface
         $this->applyInput($review, $input);
         $review->setUpdatedAt(new \DateTime());
 
-        $review->getProfessorSubject()->getProfessor()->applyReviewScoreDelta($scoreDelta);
+        $this->aggregate->applyDeltaIfCounts($review, $scoreDelta);
 
         $this->entityManager->flush();
 

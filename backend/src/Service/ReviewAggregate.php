@@ -58,4 +58,18 @@ final class ReviewAggregate
 
         $review->getProfessorSubject()->getProfessor()->addReviewScore($review->getScoreGlobal());
     }
+
+    /**
+     * Ajusta la suma al editar la nota. Si la reseña no cuenta (oculta por
+     * moderación, por ejemplo) no se toca nada: al restaurarla, addIfCounts
+     * sumará la nota vigente en ese momento.
+     */
+    public function applyDeltaIfCounts(Review $review, int $delta): void
+    {
+        if (!$this->counts($review)) {
+            return;
+        }
+
+        $review->getProfessorSubject()->getProfessor()->applyReviewScoreDelta($delta);
+    }
 }

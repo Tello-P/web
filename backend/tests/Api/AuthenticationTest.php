@@ -117,9 +117,13 @@ final class AuthenticationTest extends WebTestCase
         // Segundo uso del MISMO token original: la cookie del jar ahora contiene
         // el segundo token. Para reproducir el replay, sobreescribimos la cookie
         // con el primer token y volvemos a intentarlo.
+        // Se vacía antes el jar: con dos cookies del mismo nombre podría viajar
+        // la segunda, y el test no estaría probando el replay.
+        $client->getCookieJar()->clear();
         $client->getCookieJar()->set(new Cookie('refresh_token', $firstRefreshToken));
         $client->request('POST', '/token/refresh', server: ['CONTENT_TYPE' => 'application/json'], content: '{}');
 
+        self::assertSame($firstRefreshToken, $client->getRequest()->cookies->get('refresh_token'));
         self::assertFalse($client->getResponse()->isSuccessful(), 'Replayed refresh token must be rejected (single_use: true).');
     }
 }

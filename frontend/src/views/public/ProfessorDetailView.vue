@@ -269,13 +269,6 @@ async function submitClaim() {
 
 // ── Helpers de visualización ──────────────────────────────────────────────────
 
-function scoreColor(v: number, max: number): string {
-  const ratio = v / max
-  if (ratio >= 0.7) return 'text-green-600'
-  if (ratio >= 0.4) return 'text-yellow-600'
-  return 'text-red-500'
-}
-
 function globalScoreColor(v: number): string {
   if (v >= 7) return 'text-green-600'
   if (v >= 5) return 'text-yellow-600'

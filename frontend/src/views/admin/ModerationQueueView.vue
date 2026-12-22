@@ -14,7 +14,7 @@ async function load() {
 
 onMounted(load)
 
-async function act(item: ModerationQueueItem, action: 'approve' | 'reject' | 'hide' | 'restore') {
+async function act(item: ModerationQueueItem, action: 'approve' | 'reject' | 'hide' | 'restore' | 'dismiss') {
   if (item.type === 'professor') {
     await moderateProfessor(item.id, action)
   } else if (action === 'hide' || action === 'restore') {
