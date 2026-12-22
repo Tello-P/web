@@ -70,7 +70,7 @@ final class ReportResolutionProcessor implements ProcessorInterface
         }
 
         $report->setResolutionNote($data->resolutionNote);
-        $this->reportCloser->close($report, 'uphold' === $data->action ? ReportStatus::Resolved : ReportStatus::Dismissed, $admin);
+        $this->reportCloser->close($report, 'dismiss' === $data->action ? ReportStatus::Dismissed : ReportStatus::Resolved, $admin);
 
         $this->entityManager->flush();
         $this->notifier->send();

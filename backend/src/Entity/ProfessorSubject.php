@@ -19,6 +19,7 @@ use App\Repository\ProfessorSubjectRepository;
 use App\State\CatalogModerationProcessor;
 use App\State\ProfessorReplyDeleteProcessor;
 use App\State\ProfessorReplyProcessor;
+use App\State\ProfessorReplyProvider;
 use App\State\ProfessorSubjectProcessor;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Uid\Uuid;
@@ -43,6 +44,12 @@ use Symfony\Component\Validator\Constraints as Assert;
     operations: [
         new GetCollection(order: ['id' => 'ASC']),
         new Get(),
+        new Get(
+            uriTemplate: '/admin/professor_subjects/{id}/reply',
+            security: "is_granted('ROLE_ADMIN')",
+            output: ProfessorReplyOutput::class,
+            provider: ProfessorReplyProvider::class,
+        ),
         // Réplica del docente: la publica un administrador después de hablar con
         // él y acreditar su identidad. El docente nunca escribe aquí.
         new Put(

@@ -183,4 +183,41 @@ final class AccountsPilotApiTest extends PilotTestCase
         self::assertStringContainsString('1 professor', $tester->getDisplay());
         self::assertSame(1, $tester->execute(['--threshold' => '0']));
     }
+
+    public function testAdministrationAccountsCannotBeSuspended(): void
+    {
+        $admin = $this->admin();
+        $this->login('jefa', ['ROLE_ADMIN']);
+
+        foreach (['admin', 'jefa'] as $name) {
+            $this->api(409, 'POST', '/api/users/'.$this->user($name)->getId().'/ban', ['action' => 'ban'], $admin);
+        }
+    }
+
+    public function testDatabaseConflictsAreExplainedWithoutSql(): void
+    {
+        $admin = $this->admin();
+        $university = $this->pair()->getSubject()->getDegree()->getUniversity();
+
+        $detail = $this->api(409, 'DELETE', '/api/universities/'.$university->getId(), null, $admin)['detail'];
+        self::assertSame('No se puede borrar: hay contenido que depende de esto.', $detail);
+
+        $error = $this->api(422, 'POST', '/api/universities', ['name' => $university->getName(), 'acronym' => 'X'], $admin);
+        self::assertStringContainsString('Ya hay una universidad con ese nombre.', $error['detail']);
+        self::assertStringContainsString('Este valor no debería estar vacío', $this->api(422, 'POST', '/api/universities', ['name' => '', 'acronym' => 'X'], $admin)['detail']);
+    }
+
+    public function testAdminReadsTheReplyOfAHiddenProfessor(): void
+    {
+        $admin = $this->admin();
+        $pair = $this->pair();
+        $url = '/api/admin/professor_subjects/'.$pair->getId().'/reply';
+        $this->api(404, 'GET', $url, null, $admin);
+        $this->api(200, 'PUT', $url, ['text' => 'Gracias por leerme.'], $admin);
+        $this->api(200, 'POST', '/api/professors/'.$pair->getProfessor()->getId().'/moderate', ['action' => 'hide'], $admin);
+
+        self::assertSame('Gracias por leerme.', $this->api(200, 'GET', $url, null, $admin)['text']);
+        $this->api(403, 'GET', $url, null, $this->login('curiosa'));
+        $this->api(401, 'GET', $url);
+    }
 }

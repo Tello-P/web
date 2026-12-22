@@ -2,6 +2,8 @@
 
 namespace App\Entity;
 
+use ApiPlatform\Doctrine\Orm\Filter\SearchFilter;
+use ApiPlatform\Metadata\ApiFilter;
 use ApiPlatform\Metadata\ApiProperty;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Get;
@@ -14,6 +16,7 @@ use App\Enum\ReportStatus;
 use App\Repository\ReportRepository;
 use App\State\ReportProcessor;
 use App\State\ReportResolutionProcessor;
+use Doctrine\ORM\EntityNotFoundException;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Uid\Uuid;
 
@@ -30,6 +33,7 @@ use Symfony\Component\Uid\Uuid;
 //    devuelve id, motivo, estado y fecha (es la respuesta a quien denuncia).
 #[ORM\Entity(repositoryClass: ReportRepository::class)]
 #[ORM\Table(name: 'report')]
+#[ApiFilter(SearchFilter::class, properties: ['status' => 'exact'])]
 #[ApiResource(
     operations: [
         new GetCollection(security: "is_granted('ROLE_ADMIN')", order: ['createdAt' => 'ASC', 'id' => 'ASC']),
@@ -50,9 +54,11 @@ class Report
     #[ORM\GeneratedValue(strategy: 'NONE')]
     private Uuid $id;
 
+    // Sin leer: su IRI exige cargarla, y con la reseña borrada rompía el listado
+    // entero. Para administración está getTarget().
     #[ORM\ManyToOne(targetEntity: Review::class)]
     #[ORM\JoinColumn(nullable: true, onDelete: 'NO ACTION')]
-    #[ApiProperty(writable: false, security: "is_granted('ROLE_ADMIN')")]
+    #[ApiProperty(readable: false, writable: false)]
     private ?Review $review = null;
 
     #[ORM\ManyToOne(targetEntity: Professor::class)]
@@ -129,6 +135,35 @@ class Report
     public function getReview(): ?Review
     {
         return $this->review;
+    }
+
+    /**
+     * Qué se denunció, para el historial: la IRI de una reseña deja de servir en
+     * cuanto deja de ser pública.
+     *
+     * @return array{type: string, id: string, label: string, professorId?: string}|null
+     */
+    #[ApiProperty(writable: false, security: "is_granted('ROLE_ADMIN')")]
+    public function getTarget(): ?array
+    {
+        if (null !== $this->review) {
+            $target = ['type' => 'review', 'id' => (string) $this->review->getId(), 'label' => 'Reseña borrada por su autor'];
+            try {
+                $link = $this->review->getProfessorSubject();
+            } catch (EntityNotFoundException) {
+                // SoftDeleteFilter no deja cargar una reseña borrada.
+                return $target;
+            }
+
+            return ['label' => sprintf('Reseña sobre %s en %s', $link->getProfessor()->getFullName(), $link->getSubject()->getName()), 'professorId' => (string) $link->getProfessor()->getId()] + $target;
+        }
+
+        return match (true) {
+            null !== $this->professor => ['type' => 'professor', 'id' => (string) $this->professor->getId(), 'label' => $this->professor->getFullName(), 'professorId' => (string) $this->professor->getId()],
+            null !== $this->subject => ['type' => 'subject', 'id' => (string) $this->subject->getId(), 'label' => $this->subject->getName()],
+            null !== $this->degree => ['type' => 'degree', 'id' => (string) $this->degree->getId(), 'label' => $this->degree->getName()],
+            default => null,
+        };
     }
 
     public function setReview(?Review $review): static

@@ -338,6 +338,8 @@ que ordena una supresión por derechos.
 
 ### 6.3 Suspender una cuenta
 
+No se puede suspender una cuenta de administración, tampoco la propia.
+
 `GET /api/users` da lo necesario para decidir: identificador, universidad, si está verificada o suspendida
 y cuántas reseñas tiene. Se puede filtrar con `?isBanned=true`. Nunca el correo.
 
@@ -358,7 +360,8 @@ cada media, asignatura a asignatura, con la realidad y `--fix` la corrige.
 
 ### 6.4 Resolver denuncias
 
-`POST /api/reports/{id}/resolve` con `uphold` (dar la razón) o `dismiss` (desestimar).
+`POST /api/reports/{id}/resolve` con `uphold` (dar la razón y retirar), `correct` (dar la razón sin retirar
+nada, tras corregir el dato) o `dismiss` (desestimar).
 
 Dar la razón **aplica la retirada automáticamente** según el objetivo: oculta la reseña (y sale de la
 media) o el docente. Sobre asignaturas y grados no hay acción automática: el administrador decide si

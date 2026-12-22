@@ -67,6 +67,11 @@ final class UserBanProcessor implements ProcessorInterface
             throw new ConflictHttpException('El usuario ya está baneado.');
         }
 
+        // Tampoco a uno mismo: dejaría la web sin nadie que pudiera deshacerlo.
+        if (\in_array('ROLE_ADMIN', $user->getRoles(), true)) {
+            throw new ConflictHttpException('No se puede suspender una cuenta de administración.');
+        }
+
         $admin = $this->security->getUser();
         \assert($admin instanceof User); // security: is_granted('ROLE_ADMIN') ya lo garantiza
         $user->ban($admin);
