@@ -31,9 +31,9 @@ async function leave() {
     Cargando…
   </div>
   <div v-else class="min-h-screen bg-gray-50">
-    <header class="flex items-center justify-between border-b bg-white px-6 py-3 shadow-sm">
+    <header class="flex flex-wrap items-center justify-between gap-y-2 border-b bg-white px-6 py-3 shadow-sm">
       <RouterLink to="/" class="text-xl font-bold tracking-tight text-purple-700">DocentRate</RouterLink>
-      <nav class="flex items-center gap-4 text-sm">
+      <nav class="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 text-sm">
         <RouterLink
           to="/browse"
           :class="['text-gray-600 hover:text-purple-700 transition', { 'text-purple-700 font-semibold': $route.path === '/browse' }]"

@@ -15,7 +15,8 @@ Profesor identificado, autor bajo alias: esa asimetría justifica casi todas las
 | Auth | JWT Lexik (15 min, en memoria) + refresh Gesdinet (cookie HttpOnly, 30 días, un solo uso) |
 | `frontend/` | Vue 3 `<script setup lang="ts">`, Vite 8, Pinia, vue-router, Axios, Tailwind 4 |
 | `legal/` | Borradores sin validar por jurista |
-| CI | `.github/workflows/ci.yml`: solo backend |
+| `e2e/` | Playwright: chromium, firefox, webkit y móvil |
+| CI | `.github/workflows/ci.yml`, en cada push: calidad, tests, E2E, despliegue de producción, dependencias, secretos y CodeQL |
 
 ## Comandos
 
@@ -34,11 +35,18 @@ php bin/console app:professors:recalculate-aggregates # --fix corrige
 cd frontend
 npm ci
 npm run dev      # :5173, API en :8080
-npm run build    # vue-tsc + vite: es la única comprobación del frontend
+npm run build    # vue-tsc + vite
+npm test         # Vitest; con umbrales: npm run test:coverage
 ```
 
+```bash
+cd e2e && npx playwright test --project=chromium   # con API, web y Mailpit en marcha
+```
+
+- **E2E:** migrar y cargar fixtures con `APP_ENV=dev`; servir con `APP_ENV=e2e` (sin límites de frecuencia). Pasos exactos en el job `e2e` de la CI. Tras cambiar PHP: `APP_ENV=e2e php bin/console cache:clear`.
+- `php -S` necesita `-d variables_order=EGPCS` para ver las variables de entorno.
 - `./start.sh` arranca ambos en el host. `backend/.env` apunta a los hosts Docker `database` y `mailer`: fuera de Docker, definir `DATABASE_URL` y `MAILER_DSN` en `.env.local`.
-- Tests: `APP_ENV=test` añade el sufijo `_test` al nombre de la BD. La BD necesita `CREATE EXTENSION pg_trgm` **antes** de migrar.
+- Tests: `APP_ENV=test` añade el sufijo `_test` al nombre de la BD.
 - Usuarios de fixtures (solo dev/test): `admin@udp.test` / `admin1234`, `estudiante@udp.test` / `estudiante1234`.
 
 ## Mapa del backend
@@ -63,7 +71,7 @@ Dominio: `University → Degree → Subject`; `ProfessorSubject` une `Professor`
 2. Reseñas sin texto libre. El único texto libre público es `ReviewComment`.
 3. Fechas públicas de reseñas truncadas a día.
 4. La media solo se toca pasando por `ReviewAggregate`; nada de copiar la condición en un processor.
-5. Una reseña por usuario y `ProfessorSubject`; reemplazo a los 30 días.
+5. Una reseña activa por usuario y `ProfessorSubject`; reemplazo a los 30 días. Hasta 5 etiquetas, solo del catálogo. Sin reseñas no se muestra nota, nunca un 0.
 6. Profesor creado por `ROLE_USER` nace `pending`; solo un admin lo publica.
 7. Las denuncias nunca retiran contenido automáticamente.
 8. Supresión RGPD: exige identidad verificada.
@@ -74,8 +82,12 @@ Dominio: `University → Degree → Subject`; `ProfessorSubject` une `Professor`
 
 ## Trampas
 
-- **Migraciones:** `doctrine:migrations:diff` y `schema:update` proponen borrar los índices parciales `uniq_report_pending_*`. No aceptarlo: impiden denuncias duplicadas. Leer entera toda migración autogenerada.
+- **Migraciones:** `doctrine:migrations:diff` y `schema:update` proponen borrar `uniq_report_pending_*`, `idx_professor_name_trgm` e `idx_professor_status`. No aceptarlo. Leer entera toda migración autogenerada.
 - `exception_to_status` en `api_platform.yaml` sustituye los valores por defecto, no los combina.
+- En un processor con DTO de entrada, `previous_data` es un clon: modificarlo no guarda nada.
+- La API omite los campos `null`: en Vue, comparar con `!= null`, no `!== null`.
+- Las listas de la API van de 30 en 30: usar `getAll` (`frontend/src/api/http.ts`).
+- Copias de seguridad con el cliente de PostgreSQL 16, igual que el servidor.
 - FK con `NO ACTION`, no `RESTRICT`: Doctrine no traduce este último a 409.
 - La API solo habla `application/ld+json`; las colecciones llegan en `.member`.
 - El refresh es de un solo uso: no lanzar refrescos en paralelo (`sharedRefresh` en `api/http.ts`).
@@ -89,40 +101,27 @@ Dominio: `University → Degree → Subject`; `ProfessorSubject` une `Professor`
 
 No adelantar trabajo de una fase posterior sin que lo pida.
 
-## Estado (22-12-2026, commit `d7b99ea`)
+## Estado (22-12-2026)
 
-Comprobado con PHP 8.4 y `pg_trgm` creada a mano: 117 tests, PHPStan y php-cs-fixer en verde.
+Fase 1 casi cerrada. Tests: PHPUnit 149, Vitest 607, Playwright 192 por navegador.
 
-### Bloqueantes
+### Bloquea el lanzamiento
 
-- [ ] **CI en rojo** (`docs/funcionamiento.md` §10.3 dice lo contrario). Dos causas:
-  - `composer.lock` exige PHP ≥ 8.4.1; CI y `docker/php/Dockerfile` usan 8.3. `composer install` falla. Corregir también `"php": ">=8.2"` en `composer.json`.
-  - `Version20260618101940` usa `gin_trgm_ops`, pero la extensión no se crea hasta `Version20260812200000`: migrar desde cero falla sin `docker/init-pgtrgm.sql`.
-- [ ] **`npm run build` falla** (TypeScript):
-  - `ModerationQueueView.vue:65`: `act()` no admite `'dismiss'`.
-  - `ProfessorDetailView.vue:272`: `scoreColor` sin usar.
-- [ ] **Dependencias vulnerables:** 108 avisos en 24 paquetes Composer; 8 en npm (1 crítico, Vite).
-- [ ] **LIA y textos legales** sin validar. Impide abrir al público.
-
-### Bugs reproducidos con test temporal
-
-- [ ] Borrar una reseña propia y volver a reseñar devuelve siempre 409: `uniq_user_professor_subject` incluye las filas con `deleted_at`.
-- [ ] Editar una reseña oculta altera la media: `ReviewProcessor::update()` aplica el delta sin consultar `ReviewAggregate::counts()`. Nota 8, ocultar, editar a 1: suma −7 con 0 reseñas.
-
-### Detectado leyendo el código, sin ejecutar
-
-- [ ] `frontend/nginx.conf`: los `add_header` de `/assets/` y `/index.html` anulan los heredados, así que `index.html` se sirve sin CSP ni cabeceras de seguridad.
+- [ ] **Validación jurídica** de `legal/`, incluida la LIA. Preguntar también si se aplica el art. 20.4 de la Ley de Consumidores (reseñas de los últimos 30 días, derecho de respuesta).
+- [ ] Limpiar `APP_SECRET` y `JWT_PASSPHRASE` antiguos del historial (repositorio **público**) con `git filter-repo`. Exige push forzado: pedir permiso expreso antes.
+- [ ] SMTP real sin probar.
 
 ### Pendiente
 
-- [ ] El repositorio sigue **público**: limpiar `APP_SECRET` y `JWT_PASSPHRASE` antiguos del historial con `git filter-repo`. Exige push forzado: pedir permiso expreso antes de ejecutarlo.
-- [ ] Sin tests ni CI de frontend.
-- [ ] SMTP real sin probar.
-- [ ] **Reenganchar `ReviewTag`** a `Review`: relación N-N, `ReviewInput`/`ReviewOutput`, formulario, ficha y tests. Solo etiquetas del catálogo, nunca texto libre.
-- [ ] `isClaimed` sin uso: decidir si se implementa la reclamación de ficha o se retira.
-- [ ] Sin derecho de réplica del profesor.
-- [ ] Restos de plantilla: `HelloWorld.vue`, `hero.png`, `vite.svg`, `vue.svg`, `frontend/README.md`, `<title>frontend</title>`, `lang="en"`.
-- [ ] Vistas a dividir: `ProfessorDetailView.vue` (1103 líneas), `ContributeView.vue` (581), `CatalogView.vue` (561).
+- [ ] Los comentarios de reseña no tienen interfaz: solo API.
+- [ ] No se puede editar, borrar ni listar las propias reseñas desde la web.
+- [ ] Moderar una reseña desde la cola no cierra su denuncia: hay que resolverla en Denuncias.
+- [ ] La nota global del formulario empieza en 5: se puede publicar sin elegirla.
+- [ ] Contraste insuficiente en 13 pantallas (`e2e/support/a11y-baseline.ts`). Resolver en el rediseño.
+- [ ] Sin derecho de réplica del profesor. `isClaimed` sin uso.
+- [ ] Revisar las etiquetas sembradas por `Version20260623082657`: sin acentos y repiten preguntas del formulario.
+- [ ] Sin pie de página ni enlaces a los textos legales.
+- [ ] Vistas a dividir: `ProfessorDetailView.vue`, `ContributeView.vue`, `CatalogView.vue`.
 
 ## Skills
 
@@ -132,7 +131,7 @@ Comprobado con PHP 8.4 y `pg_trgm` creada a mano: 117 tests, PHPStan y php-cs-fi
 |---|---|
 | `logic` | Processors, agregados, moderación |
 | `code-review`, `security-review` | Antes de fusionar; la segunda, siempre que toque auth, permisos o RGPD |
-| `testing-web-apps` | E2E y responsive; el frontend no tiene tests |
+| `testing-web-apps` | Ampliar E2E y revisar responsive |
 | `diseno-web-unico` | Fase 2: rediseño completo |
 | `design-skills:accessibility-audit` | Formularios, ficha de profesor, contraste |
 | `design-skills:ux-writing` | Errores, estados vacíos, textos de moderación |
@@ -149,6 +148,6 @@ Comprobado con PHP 8.4 y `pg_trgm` creada a mano: 117 tests, PHPStan y php-cs-fi
 
 ## Al terminar un cambio
 
-1. PHPUnit, PHPStan, cs-fixer y `npm run build` en verde.
+1. PHPUnit, PHPStan, cs-fixer, Vitest, `npm run build` y los E2E afectados en verde. Revisar la CI tras el push.
 2. Test nuevo por cada bug o regla.
 3. Actualizar `docs/funcionamiento.md`, `legal/` y la sección Estado si cambia el comportamiento.

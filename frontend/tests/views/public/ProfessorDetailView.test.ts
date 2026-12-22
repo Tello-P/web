@@ -34,7 +34,7 @@ describe('cabecera', () => {
   it('muestra nombre, media y número de reseñas', async () => {
     const { wrapper } = await setup()
     expect(wrapper.find('h1').text()).toBe('Marta Ruiz')
-    expect(pageText()).toContain('7.5/ 10')
+    expect(pageText()).toContain('7,5/ 10')
     expect(pageText()).toContain('(2 reseñas)')
     expect(server.callsTo(REVIEWS)[0].params).toEqual({ professor: 'p1' })
     expect(server.callsTo('GET /api/professor_subjects')[0].params).toEqual({ professor: 'p1' })
@@ -84,6 +84,14 @@ describe('reseñas', () => {
     server.on(REVIEWS, reply(collection([])))
     await setup()
     expect(pageText()).toContain('Aún no hay reseñas para este profesor.')
+  })
+
+  it('sin reseñas no enseña un cero como nota', async () => {
+    server.on('GET /api/professors/p1', reply(professor({ globalRatingCache: 0, reviewCount: 0 })))
+    server.on(REVIEWS, reply(collection([])))
+    await setup()
+    expect(pageText()).toContain('Aún sin valoraciones')
+    expect(pageText()).not.toContain('/ 10')
   })
 
   it('muestra autor, asignatura, grado, fecha y notas', async () => {
@@ -378,7 +386,7 @@ describe('formulario de reseña', () => {
     await click(wrapper, SEND)
 
     expect(pageText()).toContain('nueva')
-    expect(pageText()).toContain('6.2')
+    expect(pageText()).toContain('6,2')
     expect(button(wrapper, SEND).attributes('disabled')).toBeDefined()
     expect(pageText()).not.toContain('¿Da puntos extra?')
   })

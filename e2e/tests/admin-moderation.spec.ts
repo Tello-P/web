@@ -59,7 +59,6 @@ test.describe('Cola de moderación', () => {
       row(page, professor.fullName).getByRole('button', { name: 'Confirmar' }).click(),
     )
     const queue = await make.admin.list<{ id: string }>('/api/admin/moderation')
-    test.fail(true, 'BUG: moderar desde la cola no resuelve la denuncia; el elemento reaparece siempre')
     expect(queue.map((i) => i.id)).not.toContain(professor.id)
   })
 

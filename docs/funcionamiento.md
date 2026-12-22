@@ -5,7 +5,7 @@ qué implica cada acción una vez ejecutada, y qué no puede hacer nadie. Está 
 código, no del plan de producto; cuando algo suene a limitación arbitraria, suele haber una razón
 explicada en el comentario del fichero correspondiente.
 
-_Actualizado a 12 de agosto de 2026._
+_Actualizado a 22 de diciembre de 2026._
 
 ---
 
@@ -57,7 +57,7 @@ crear administradores sería el objetivo más valioso de todo el sistema.
 
 | Acción | Endpoint | Qué ve exactamente |
 |---|---|---|
-| Buscar profesores por nombre | `GET /api/professors/search?name=` | Búsqueda tolerante a erratas y acentos (índice trigram) |
+| Buscar profesores por nombre | `GET /api/professors/search?name=` | Búsqueda tolerante a erratas y acentos (índice trigram). Solo aprobados; con sesión salen también los demás, para avisar de duplicados |
 | Listar y filtrar profesores | `GET /api/professors` | **Solo los aprobados** (`published`) |
 | Ver la ficha de un profesor | `GET /api/professors/{id}` | Solo si está aprobado |
 | Leer reseñas | `GET /api/reviews` | Máximo 100 por página; solo las visibles |
@@ -101,6 +101,11 @@ cuatro y desaparece del listado público, sin dejar hueco ni pista de que exist�
   antes el sistema, y convertía el requisito de "estudiante verificado" en decorativo.
 - El alias público se elige en el alta y no tiene por qué parecerse al correo. Es lo único que verá
   el resto del mundo.
+- El alias tiene de 3 a 30 caracteres: letras, números, puntos y guiones. Si está cogido, 422.
+- **Registrarse con un correo que ya tiene cuenta** responde lo mismo que un alta normal y avisa solo a
+  ese buzón: la web no revela quién está registrado.
+- **Si la cuenta seguía sin verificar**, se rehace con los datos nuevos y se envía otro enlace; el
+  anterior deja de valer.
 - Límite: 3 registros por IP cada 10 minutos.
 
 ### Recuperación de contraseña
@@ -151,6 +156,8 @@ enfriamiento: se podía subir y bajar la nota de un profesor tantas veces como s
 
 **Borrar** (`DELETE`) es un borrado lógico: la reseña desaparece de las lecturas públicas y su nota
 sale de la media, pero la fila permanece para que el histórico de moderación siga teniendo sentido.
+Después se puede publicar otra reseña de la misma pareja, salvo que la borrada estuviera oculta por
+moderación: sería la forma de saltársela.
 
 ### 5.2 Comentar
 
@@ -255,6 +262,9 @@ todavía no es visible para nadie.
 | **Reseña** (`/reviews/{id}/moderate`) | `hide`, `restore` | Ocultar la saca de las lecturas públicas y de la media; restaurar la devuelve |
 | **Comentario** (`/review_comments/{id}/moderate`) | `hide`, `restore` | Igual, sobre el texto libre |
 | **Usuario** (`/users/{id}/ban`) | `ban`, `unban` | Ver abajo |
+
+Confirmar (`dismiss`) o rechazar a un profesor **cierra también sus denuncias pendientes**. Ocultarlo no:
+sigue en la cola para poder restaurarlo.
 
 Todas son **reversibles** y quedan registradas con quién las ejecutó y cuándo. No hay ninguna acción
 de moderación que borre contenido de forma definitiva: la única eliminación real del sistema es la
@@ -394,7 +404,6 @@ Honestidad sobre los límites actuales, para que nadie los descubra en producci�
   documentación se admite ni cómo se destruye después.
 - **El envío real de correo no se ha probado contra un SMTP de producción.** Alta, recuperación y
   baja están cubiertos por tests, pero la suite usa un transporte nulo.
-- **No hay tests automatizados del frontend.**
 
 ---
 
@@ -427,8 +436,8 @@ decían.
 
 ### 10.3 Qué evita que se repita
 
-- **La CI tiene que estar en verde.** Es la única forma de que un test roto signifique algo. Hoy lo
-  está: 117 tests, PHPStan nivel 8 y php-cs-fixer.
+- **La CI tiene que estar en verde.** Es la única forma de que un test roto signifique algo. La forman PHPUnit, PHPStan nivel 8,
+  php-cs-fixer, Vitest y Playwright en cuatro navegadores.
 - **PHPStan nivel 8 detecta exactamente esta clase de fallo** —llamadas a métodos que ya no
   existen— y habría atrapado dos de los cuatro casos antes de llegar a producción.
 - **Una migración autogenerada se lee entera antes de aceptarla.** Si conserva el comentario de

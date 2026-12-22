@@ -231,11 +231,11 @@ onMounted(loadUniversities)
   <div class="space-y-6">
     <h1 class="text-2xl font-bold text-gray-800">Catálogo académico</h1>
 
-    <div class="flex gap-1 rounded-xl bg-gray-100 p-1">
+    <div class="flex flex-wrap gap-1 rounded-xl bg-gray-100 p-1">
       <button
         v-for="(label, key) in { universities: 'Universidades', degrees: 'Grados', subjects: 'Asignaturas', professors: 'Profesores', tags: 'Etiquetas' }"
         :key="key"
-        :class="['flex-1 rounded-lg py-2 text-sm font-medium transition', tab === key ? 'bg-white shadow text-purple-700' : 'text-gray-600 hover:text-gray-800']"
+        :class="['flex-1 rounded-lg px-2 py-2 text-sm font-medium transition', tab === key ? 'bg-white shadow text-purple-700' : 'text-gray-600 hover:text-gray-800']"
         @click="tab = key as Tab"
       >{{ label }}</button>
     </div>

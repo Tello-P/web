@@ -9,4 +9,4 @@ export const PASSWORD = 'Clave-larga-e2e-2026'
 
 // Cuentas de AppFixtures: solo para entrar, nunca se modifican.
 export const ADMIN = { email: 'admin@udp.test', password: 'admin1234' }
-export const STUDENT = { email: 'estudiante@udp.test', password: 'estudiante1234' }
+export const STUDENT = { email: 'estudiante@udp.test', password: 'estudiante1234' } // gitleaks:allow (cuenta de fixtures, solo dev)

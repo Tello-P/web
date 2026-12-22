@@ -5,11 +5,13 @@ namespace App\Controller;
 use App\Dto\RegisterInput;
 use App\Entity\User;
 use App\Repository\UserRepository;
+use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 use Symfony\Component\Mailer\MailerInterface;
 use Symfony\Component\Mime\Email;
@@ -64,16 +66,43 @@ final class RegistrationController
         // buzón y, con #[UniversityEmail] en RegisterInput, de que pertenece a
         // una universidad registrada — el supuesto sobre el que se sostienen
         // el LIA de reseñas nominales y la política de privacidad.
-        $user = new User();
+        $user = $this->userRepository->findOneBy(['email' => $input->email]) ?? new User();
+
+        // El alias es público, así que decir que está cogido no revela nada.
+        $aliasOwner = $this->userRepository->findOneBy(['username' => $input->username]);
+        if (null !== $aliasOwner && $aliasOwner !== $user) {
+            return new JsonResponse(['errors' => ['username' => 'Ese nombre de usuario ya está en uso.']], Response::HTTP_UNPROCESSABLE_ENTITY);
+        }
+
+        // Se calcula siempre: saltárselo haría más rápida la respuesta cuando
+        // el correo ya tiene cuenta.
+        $passwordHash = $this->passwordHasher->hashPassword($user, $input->plainPassword);
+
+        // Correo con cuenta activa: misma respuesta que un alta normal y aviso
+        // solo a su buzón, como en la recuperación de contraseña. Contestar
+        // otra cosa permitiría comprobar quién tiene cuenta.
+        if ($user->isVerified()) {
+            $this->sendAlreadyRegisteredEmail($user->getEmail());
+
+            return new JsonResponse(['username' => $input->username], Response::HTTP_CREATED);
+        }
+
+        // Una cuenta sin verificar se rehace con los datos nuevos: es la salida
+        // de quien dejó caducar el enlace, y sigue exigiendo abrir el correo.
         $user->setEmail($input->email)
             ->setUsername($input->username)
-            ->setPassword($this->passwordHasher->hashPassword($user, $input->plainPassword))
+            ->setPassword($passwordHash)
             ->setVerified(false);
 
         $token = $user->issueVerificationToken();
 
         $this->em->persist($user);
-        $this->em->flush();
+        try {
+            $this->em->flush();
+        } catch (UniqueConstraintViolationException) {
+            // Otra alta simultánea con el mismo correo o alias.
+            throw new ConflictHttpException('No se pudo completar el registro. Inténtalo de nuevo.');
+        }
 
         $this->sendVerificationEmail($user->getEmail(), $token);
 
@@ -123,6 +152,22 @@ final class RegistrationController
                 "Para activar tu cuenta de DocentRate, abre este enlace:\n\n%s\n\n".
                 "El enlace caduca en 24 horas. Si no has sido tú, ignora este mensaje.\n",
                 $link,
+            ));
+
+        $this->mailer->send($email);
+    }
+
+    private function sendAlreadyRegisteredEmail(string $to): void
+    {
+        $email = (new Email())
+            ->from($this->mailFrom)
+            ->to($to)
+            ->subject('Ya tienes una cuenta en DocentRate')
+            ->text(sprintf(
+                "Alguien ha intentado registrarse en DocentRate con este correo, que ya tiene cuenta.\n\n".
+                "Si has sido tú, inicia sesión o recupera tu contraseña aquí:\n\n%s/reset-password\n\n".
+                "Si no has sido tú, ignora este mensaje: tu cuenta no ha cambiado.\n",
+                rtrim($this->frontendBaseUrl, '/'),
             ));
 
         $this->mailer->send($email);

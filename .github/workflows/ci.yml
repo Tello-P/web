@@ -329,7 +329,9 @@ jobs:
       - name: Levantar
         run: |
           docker compose build
-          docker compose up -d
+          # El 443 aparece ocupado a veces en las máquinas de GitHub: se enseña
+          # quién lo usa y se reintenta una vez.
+          docker compose up -d || { sudo ss -ltnp; sleep 10; docker compose up -d; }
           docker compose exec -T -u www-data php php bin/console doctrine:migrations:migrate --no-interaction
           curl --silent --insecure --fail --retry 30 --retry-all-errors --retry-delay 1 https://localhost/health
       - name: TLS, cabeceras, CORS, errores y límites reales

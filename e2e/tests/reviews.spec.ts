@@ -27,8 +27,8 @@ test.describe('Publicar', () => {
     const [previous, author] = await Promise.all([make.student(), make.student()])
     await make.review(previous, link, { scoreGlobal: 4 })
     await openAs(page, author, `/professors/${professor.id}`)
-    await expect(page.getByText('4.0', { exact: true })).toBeVisible()
-    await expect(page.getByText('(1 reseñas)')).toBeVisible()
+    await expect(page.getByText('4,0', { exact: true })).toBeVisible()
+    await expect(page.getByText('(1 reseña)')).toBeVisible()
 
     const button = page.getByRole('button', { name: 'Enviar reseña' })
     await expect(button).toBeDisabled()
@@ -55,7 +55,7 @@ test.describe('Publicar', () => {
     })
 
     // (4 + 9) / 2
-    await expect(page.getByText('6.5', { exact: true })).toBeVisible()
+    await expect(page.getByText('6,5', { exact: true })).toBeVisible()
     await expect(page.getByText('(2 reseñas)')).toBeVisible()
     await expect(page.getByText('Pasa lista (raramente)')).toBeVisible()
     await expect(page.getByText(author.username, { exact: true })).toBeVisible()
@@ -65,7 +65,7 @@ test.describe('Publicar', () => {
     const { professor, link } = await make.course()
     await make.review(await make.student(), link)
     await open(page, `/professors/${professor.id}`)
-    await expect(page.getByText('8.0', { exact: true })).toBeVisible()
+    await expect(page.getByText('8,0', { exact: true })).toBeVisible()
     await expect(page.getByText(/Fama de|Los fallos restan|Pasa lista/)).toHaveCount(0)
   })
 
@@ -124,7 +124,7 @@ test.describe('Editar y borrar', () => {
     await openAs(page, author, `/professors/${professor.id}`)
     await score(page, 6, [2, 3, 4])
     expect((await submit(page)).status()).toBe(201)
-    await expect(page.getByText('(1 reseñas)')).toBeVisible()
+    await expect(page.getByText('(1 reseña)')).toBeVisible()
     expect(await make.getProfessor(professor.id)).toMatchObject({ reviewCount: 1, globalRatingCache: 6 })
   })
 })

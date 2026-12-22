@@ -92,7 +92,7 @@ describe('profesores', () => {
     expect(server.callsTo(LINKS)[0].params).toEqual({ subject: 's1' })
     const card = link(wrapper, /Marta Ruiz/)
     expect(card.attributes('href')).toBe('/professors/p1')
-    expect(card.text()).toContain('7.5 / 10')
+    expect(card.text()).toContain('7,5 / 10')
     expect(card.text()).toContain('2 reseñas')
   })
 

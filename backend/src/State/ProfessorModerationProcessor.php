@@ -6,9 +6,13 @@ use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\ProcessorInterface;
 use App\ApiResource\ProfessorModerationInput;
 use App\Entity\Professor;
+use App\Entity\User;
 use App\Enum\ProfessorStatus;
+use App\Enum\ReportStatus;
 use App\Repository\ProfessorRepository;
+use App\Repository\ReportRepository;
 use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Uid\Uuid;
@@ -32,6 +36,8 @@ final class ProfessorModerationProcessor implements ProcessorInterface
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
         private readonly ProfessorRepository $professors,
+        private readonly ReportRepository $reports,
+        private readonly Security $security,
     ) {
     }
 
@@ -46,6 +52,20 @@ final class ProfessorModerationProcessor implements ProcessorInterface
         }
 
         $this->transition($professor, $data->action);
+
+        // Confirmar o rechazar decide también sobre las denuncias: sin cerrarlas,
+        // el profesor volvía a la cola una y otra vez. Ocultar no: es reversible
+        // y debe seguir en la cola para poder restaurarlo.
+        $reportStatus = match ($data->action) {
+            'dismiss' => ReportStatus::Dismissed,
+            'reject' => ReportStatus::Resolved,
+            default => null,
+        };
+        if (null !== $reportStatus) {
+            $admin = $this->security->getUser();
+            \assert($admin instanceof User);
+            $this->reports->closePendingOf($professor, $reportStatus, $admin);
+        }
 
         $this->entityManager->flush();
 

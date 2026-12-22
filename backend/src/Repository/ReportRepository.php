@@ -2,7 +2,9 @@
 
 namespace App\Repository;
 
+use App\Entity\Professor;
 use App\Entity\Report;
+use App\Entity\User;
 use App\Enum\ReportStatus;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
@@ -36,6 +38,19 @@ class ReportRepository extends ServiceEntityRepository
             ->getScalarResult();
 
         return array_values(array_map(static fn (array $row): string => (string) $row['id'], $rows));
+    }
+
+    /**
+     * Cierra las denuncias pendientes de un profesor tras decidir sobre él. No
+     * hace flush: viaja en la misma transacción que la decisión.
+     */
+    public function closePendingOf(Professor $professor, ReportStatus $status, User $admin): void
+    {
+        foreach ($this->findBy(['professor' => $professor, 'status' => ReportStatus::Pending]) as $report) {
+            $report->setStatus($status)
+                ->setResolvedBy($admin)
+                ->setResolvedAt(new \DateTimeImmutable());
+        }
     }
 
     /**

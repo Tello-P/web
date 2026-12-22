@@ -298,4 +298,44 @@ final class ReportApiTest extends ApiTestCase
         self::assertSame(1, $professor->getReviewCount());
         self::assertSame(10, $professor->getSumScoreGlobal());
     }
+
+    public function testConfirmingOrRejectingAProfessorClosesItsPendingReports(): void
+    {
+        $client = self::createClient();
+        $client->disableReboot();
+        /** @var EntityManagerInterface $em */
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        /** @var UserPasswordHasherInterface $hasher */
+        $hasher = self::getContainer()->get(UserPasswordHasherInterface::class);
+
+        $userToken = $this->jwtFor($client, $em, $hasher, 'close-user@uni.example');
+        $adminToken = $this->jwtFor($client, $em, $hasher, 'close-admin@uni.example', ['ROLE_ADMIN']);
+
+        foreach (['dismiss' => 'dismissed', 'reject' => 'resolved', 'hide' => 'pending'] as $action => $expected) {
+            $professor = new Professor();
+            $professor->setFullName('Profesor Denunciado')->setStatus(ProfessorStatus::Published);
+            $em->persist($professor);
+            $em->flush();
+            $id = (string) $professor->getId();
+
+            $report = $client->request('POST', '/api/reports', [
+                'auth_bearer' => $userToken,
+                'headers' => ['Content-Type' => 'application/ld+json'],
+                'body' => json_encode(['professor' => '/api/professors/'.$id, 'reason' => 'spam'], \JSON_THROW_ON_ERROR),
+            ])->toArray();
+
+            $client->request('POST', '/api/professors/'.$id.'/moderate', [
+                'auth_bearer' => $adminToken,
+                'headers' => ['Content-Type' => 'application/ld+json'],
+                'body' => json_encode(['action' => $action], \JSON_THROW_ON_ERROR),
+            ]);
+            self::assertResponseIsSuccessful();
+
+            $data = $client->request('GET', '/api/reports/'.$report['id'], ['auth_bearer' => $adminToken])->toArray();
+            self::assertSame($expected, $data['status'], $action);
+
+            $queue = $client->request('GET', '/api/admin/moderation', ['auth_bearer' => $adminToken])->toArray()['member'];
+            self::assertSame('pending' === $expected, \in_array($id, array_column($queue, 'id'), true), $action);
+        }
+    }
 }

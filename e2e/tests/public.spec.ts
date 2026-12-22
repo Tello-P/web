@@ -61,7 +61,6 @@ test.describe('Búsqueda', () => {
     const results = await make.anonymous.list<{ id: string }>(
       `/api/professors/search?name=${encodeURIComponent(pending.fullName)}`,
     )
-    test.fail(true, 'BUG: ProfessorSearchProvider no filtra por estado; el nombre pendiente es público en la API')
     expect(results.map((r) => r.id)).not.toContain(pending.id)
   })
 })
@@ -76,7 +75,7 @@ test.describe('Explorar', () => {
     await choose(field(page, 'Grado'), degree.name)
     await choose(field(page, 'Asignatura'), subject.name)
     const card = page.getByRole('link', { name: professor.fullName })
-    await expect(card).toContainText('0 reseñas')
+    await expect(card).toContainText('Aún sin valoraciones')
     await card.click()
     await expect(page.getByRole('heading', { level: 1, name: professor.fullName })).toBeVisible()
   })
@@ -113,8 +112,8 @@ test.describe('Ficha de profesor', () => {
   test('muestra media, reseñas y respuestas al visitante', async ({ page, seed }) => {
     await open(page, `/professors/${seed.course.professor.id}`)
     await expect(page.getByRole('heading', { level: 1, name: seed.course.professor.fullName })).toBeVisible()
-    await expect(page.getByText('8.0', { exact: true })).toBeVisible()
-    await expect(page.getByText('(1 reseñas)')).toBeVisible()
+    await expect(page.getByText('8,0', { exact: true })).toBeVisible()
+    await expect(page.getByText('(1 reseña)')).toBeVisible()
     await expect(page.getByText(seed.author.username)).toBeVisible()
     await expect(page.getByText('Los fallos restan (1/3)')).toBeVisible()
     await expect(page.getByText('Pasa lista (a veces)')).toBeVisible()

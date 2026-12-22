@@ -4,7 +4,9 @@ namespace App\Tests\Api;
 
 use ApiPlatform\Symfony\Bundle\Test\ApiTestCase;
 use App\Entity\Professor;
+use App\Enum\ProfessorStatus;
 use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 
 /**
  * Sprint 4 (I4.3): GET /professors/search?name=..., detección de duplicados
@@ -14,6 +16,8 @@ use Doctrine\ORM\EntityManagerInterface;
  */
 final class ProfessorSearchApiTest extends ApiTestCase
 {
+    use AuthenticatesUser;
+
     protected static ?bool $alwaysBootKernel = true;
 
     public function testSimilarNameAppearsOrderedBySimilarity(): void
@@ -23,15 +27,15 @@ final class ProfessorSearchApiTest extends ApiTestCase
         $em = self::getContainer()->get(EntityManagerInterface::class);
 
         $exact = new Professor();
-        $exact->setFullName('María José Pérez García');
+        $exact->setFullName('María José Pérez García')->setStatus(ProfessorStatus::Published);
         $em->persist($exact);
 
         $similar = new Professor();
-        $similar->setFullName('Maria Jose Perez Garcia');
+        $similar->setFullName('Maria Jose Perez Garcia')->setStatus(ProfessorStatus::Published);
         $em->persist($similar);
 
         $unrelated = new Professor();
-        $unrelated->setFullName('Roberto Sánchez Núñez');
+        $unrelated->setFullName('Roberto Sánchez Núñez')->setStatus(ProfessorStatus::Published);
         $em->persist($unrelated);
 
         $em->flush();
@@ -90,7 +94,7 @@ final class ProfessorSearchApiTest extends ApiTestCase
         // — Professor::setFullName la normaliza a NFC (compuesta) al guardar.
         $decomposed = "Jose\u{0301} Mart\u{00ED}nez";
         $professor = new Professor();
-        $professor->setFullName($decomposed);
+        $professor->setFullName($decomposed)->setStatus(ProfessorStatus::Published);
         $em->persist($professor);
         $em->flush();
 
@@ -105,5 +109,31 @@ final class ProfessorSearchApiTest extends ApiTestCase
         $results = $response->toArray()['member'] ?? $response->toArray();
         $ids = array_column($results, 'id');
         self::assertContains((string) $professor->getId(), $ids);
+    }
+
+    public function testAnonymousOnlyFindsPublishedProfessorsButUsersAreWarnedOfDuplicates(): void
+    {
+        $client = self::createClient();
+        $client->disableReboot();
+        /** @var EntityManagerInterface $em */
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        /** @var UserPasswordHasherInterface $hasher */
+        $hasher = self::getContainer()->get(UserPasswordHasherInterface::class);
+
+        foreach (ProfessorStatus::cases() as $status) {
+            $professor = new Professor();
+            $professor->setFullName('Ximena Quiroga Zubiri')->setStatus($status);
+            $em->persist($professor);
+        }
+        $em->flush();
+        $token = $this->jwtFor($client, $em, $hasher, 'search-user@uni.example');
+
+        $search = static fn (array $options): array => array_column(
+            $client->request('GET', '/api/professors/search?name=Ximena Quiroga', $options)->toArray()['member'],
+            'status',
+        );
+
+        self::assertSame(['published'], $search([]));
+        self::assertEqualsCanonicalizing(['pending', 'published', 'hidden', 'rejected'], $search(['auth_bearer' => $token]));
     }
 }

@@ -5,8 +5,10 @@ namespace App\State;
 use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\ProviderInterface;
 use App\ApiResource\ProfessorSearchResult;
+use App\Enum\ProfessorStatus;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\ParameterType;
+use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\Request;
 
 /**
@@ -17,10 +19,11 @@ use Symfony\Component\HttpFoundation\Request;
  * esto es SQL nativo vía Connection::executeQuery(), no un repositorio
  * Doctrine.
  *
- * Deliberadamente NO filtra por status: el objetivo es avisar de
- * duplicados aunque el candidato esté Pending/Hidden/Rejected — un
- * Rejected es justo la señal más fuerte de "esto ya se intentó crear y se
- * rechazó".
+ * Con sesión NO filtra por status: el objetivo es avisar de duplicados
+ * aunque el candidato esté Pending/Hidden/Rejected — un Rejected es justo la
+ * señal más fuerte de "esto ya se intentó crear y se rechazó". Un anónimo no
+ * puede crear profesores, así que solo ve los publicados: el nombre de una
+ * persona no es público hasta que lo aprueba un administrador.
  *
  * @implements ProviderInterface<ProfessorSearchResult>
  */
@@ -29,8 +32,10 @@ final class ProfessorSearchProvider implements ProviderInterface
     private const WORD_SIM_THRESHOLD = 0.2;
     private const MAX_RESULTS = 10;
 
-    public function __construct(private readonly Connection $connection)
-    {
+    public function __construct(
+        private readonly Connection $connection,
+        private readonly Security $security,
+    ) {
     }
 
     /**
@@ -72,8 +77,9 @@ final class ProfessorSearchProvider implements ProviderInterface
              LEFT JOIN subject s            ON s.id = ps.subject_id
              LEFT JOIN degree d             ON d.id = s.degree_id
              LEFT JOIN university u         ON u.id = d.university_id
-             WHERE word_similarity(unaccent(:name), unaccent(p.full_name)) > :threshold
-                OR unaccent(p.full_name) ILIKE unaccent(:pattern)
+             WHERE (word_similarity(unaccent(:name), unaccent(p.full_name)) > :threshold
+                OR unaccent(p.full_name) ILIKE unaccent(:pattern))
+               AND (:all_statuses OR p.status = :published)
              GROUP BY p.id, p.full_name, p.status
              ORDER BY
                (unaccent(p.full_name) ILIKE unaccent(:pattern)) DESC,
@@ -84,12 +90,16 @@ final class ProfessorSearchProvider implements ProviderInterface
                 'threshold' => self::WORD_SIM_THRESHOLD,
                 'pattern' => '%'.$name.'%',
                 'limit' => self::MAX_RESULTS,
+                'all_statuses' => $this->security->isGranted('ROLE_USER'),
+                'published' => ProfessorStatus::Published->value,
             ],
             [
                 'name' => ParameterType::STRING,
                 'threshold' => ParameterType::STRING,
                 'pattern' => ParameterType::STRING,
                 'limit' => ParameterType::INTEGER,
+                'all_statuses' => ParameterType::BOOLEAN,
+                'published' => ParameterType::STRING,
             ],
         )->fetchAllAssociative();
 

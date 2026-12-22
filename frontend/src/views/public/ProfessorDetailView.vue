@@ -10,6 +10,7 @@ import { listReviewsByProfessor, createReview, likeReview } from '../../api/revi
 import { listReviewTags } from '../../api/reviewTags'
 import { submitProfessorClaim } from '../../api/moderation'
 import { submitReport } from '../../api/users'
+import { formatAverage, formatReviewCount } from '../../utils/format'
 import { useAuthStore } from '../../stores/auth'
 import { errorMessage, errorStatus } from '../../utils/errors'
 import type { Professor, ProfessorSubject, ReviewOutput, ReviewInputPayload, ReviewTag, University, Degree, Subject } from '../../types/api'
@@ -67,7 +68,9 @@ async function load() {
 
 onMounted(load)
 
-const averageLabel = computed(() => professor.value?.globalRatingCache.toFixed(1) ?? '—')
+const averageLabel = computed(() =>
+  professor.value ? formatAverage(professor.value.globalRatingCache, professor.value.reviewCount) : null,
+)
 
 // ── Formulario ────────────────────────────────────────────────────────────────
 
@@ -392,7 +395,8 @@ function answeredBoolFields(review: ReviewOutput, fields: BoolSection[]) {
         >Reportar</button>
       </div>
 
-      <div class="flex items-center gap-3">
+      <p v-if="averageLabel === null" class="text-sm text-gray-500">Aún sin valoraciones</p>
+      <div v-else class="flex items-center gap-3">
         <div class="flex items-center gap-1.5">
           <svg class="h-5 w-5 text-yellow-400" fill="currentColor" viewBox="0 0 20 20">
             <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
@@ -400,7 +404,7 @@ function answeredBoolFields(review: ReviewOutput, fields: BoolSection[]) {
           <span :class="['text-2xl font-bold', globalScoreColor(professor.globalRatingCache)]">{{ averageLabel }}</span>
           <span class="text-sm text-gray-400">/ 10</span>
         </div>
-        <span class="text-sm text-gray-400">({{ professor.reviewCount }} reseñas)</span>
+        <span class="text-sm text-gray-400">({{ formatReviewCount(professor.reviewCount) }})</span>
       </div>
     </div>
 
@@ -559,31 +563,31 @@ function answeredBoolFields(review: ReviewOutput, fields: BoolSection[]) {
             </div>
             <div class="flex-1 space-y-1.5">
               <div v-if="r.scoreDifficulty != null" class="flex items-center gap-2">
-                <span class="text-xs text-gray-500 w-28 shrink-0">Dificultad de aprobar</span>
-                <div class="flex gap-0.5">
+                <span class="text-xs text-gray-500 w-20 shrink-0 sm:w-28">Dificultad de aprobar</span>
+                <div class="flex min-w-0 flex-1 gap-0.5 sm:flex-none">
                   <span
                     v-for="i in 10" :key="i"
-                    :class="['h-2 w-3 rounded-sm', i <= r.scoreDifficulty! ? 'bg-orange-400' : 'bg-gray-200']"
+                    :class="['h-2 flex-1 rounded-sm sm:w-3 sm:flex-none', i <= r.scoreDifficulty! ? 'bg-orange-400' : 'bg-gray-200']"
                   ></span>
                 </div>
                 <span class="text-xs text-gray-500">{{ r.scoreDifficulty }}/10</span>
               </div>
               <div v-if="r.scoreWorkload != null" class="flex items-center gap-2">
-                <span class="text-xs text-gray-500 w-28 shrink-0">Carga de trabajo</span>
-                <div class="flex gap-0.5">
+                <span class="text-xs text-gray-500 w-20 shrink-0 sm:w-28">Carga de trabajo</span>
+                <div class="flex min-w-0 flex-1 gap-0.5 sm:flex-none">
                   <span
                     v-for="i in 10" :key="i"
-                    :class="['h-2 w-3 rounded-sm', i <= r.scoreWorkload! ? 'bg-blue-400' : 'bg-gray-200']"
+                    :class="['h-2 flex-1 rounded-sm sm:w-3 sm:flex-none', i <= r.scoreWorkload! ? 'bg-blue-400' : 'bg-gray-200']"
                   ></span>
                 </div>
                 <span class="text-xs text-gray-500">{{ r.scoreWorkload }}/10</span>
               </div>
               <div v-if="r.scoreExamDifficulty != null" class="flex items-center gap-2">
-                <span class="text-xs text-gray-500 w-28 shrink-0">Exámenes</span>
-                <div class="flex gap-0.5">
+                <span class="text-xs text-gray-500 w-20 shrink-0 sm:w-28">Exámenes</span>
+                <div class="flex min-w-0 flex-1 gap-0.5 sm:flex-none">
                   <span
                     v-for="i in 10" :key="i"
-                    :class="['h-2 w-3 rounded-sm', i <= r.scoreExamDifficulty! ? 'bg-red-400' : 'bg-gray-200']"
+                    :class="['h-2 flex-1 rounded-sm sm:w-3 sm:flex-none', i <= r.scoreExamDifficulty! ? 'bg-red-400' : 'bg-gray-200']"
                   ></span>
                 </div>
                 <span class="text-xs text-gray-500">{{ r.scoreExamDifficulty }}/10</span>

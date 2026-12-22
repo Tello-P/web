@@ -39,15 +39,6 @@ export class ErrorGuard {
   }
 }
 
-async function fixMinimumScale(context: BrowserContext): Promise<void> {
-  await context.addInitScript(() => {
-    document.addEventListener('DOMContentLoaded', () => {
-      const meta = document.querySelector<HTMLMetaElement>('meta[name=viewport]')
-      if (meta && !meta.content.includes('minimum-scale')) meta.content += ', minimum-scale=1'
-    })
-  })
-}
-
 interface TestFixtures {
   guard: ErrorGuard
   make: Factory
@@ -102,18 +93,9 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
     { scope: 'worker', timeout: 60_000 },
   ],
 
-  // Si el contenido desborda (ver responsive.spec.ts), Chromium móvil aleja la
-  // página y Playwright calcula mal dónde pulsar. Fijar la escala mínima lo
-  // evita sin tocar el diseño; quitar cuando ninguna página desborde.
-  page: async ({ page, isMobile }, use) => {
-    if (isMobile) await fixMinimumScale(page.context())
-    await use(page)
-  },
-
-  adminPage: async ({ browser, isMobile, guard }, use) => {
+  adminPage: async ({ browser, guard }, use) => {
     const context = await browser.newContext()
     guard.watch(context)
-    if (isMobile) await fixMinimumScale(context)
     await use(await context.newPage())
     await context.close()
   },

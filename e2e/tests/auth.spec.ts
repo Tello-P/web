@@ -87,8 +87,8 @@ test.describe('Alta', () => {
         username: user.username,
         plainPassword: user.password,
       })
-      test.fail(true, 'BUG: RegistrationController no captura la violación de unicidad y responde 500')
-      expect(res.status()).toBeLessThan(500)
+      // Cuenta sin verificar: el alta se rehace. El alias, en cambio, está cogido.
+      expect(res.status()).toBe(repeated === 'email' ? 201 : 422)
     })
   }
 })
