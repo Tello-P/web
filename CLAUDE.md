@@ -103,7 +103,7 @@ No adelantar trabajo de una fase posterior sin que lo pida.
 
 ### Decisiones para el rediseño y el piloto
 
-- **Ningún texto libre público.** Fuera comentarios; la réplica del docente es con opciones cerradas; lo que propone un usuario no se ve hasta que lo aprueba un admin.
+- **Ningún texto libre público sin pasar por el admin.** Fuera comentarios; la réplica del docente es libre, pero la publica el admin tras hablar con él y acreditar su identidad; lo que propone un usuario no se ve hasta que lo aprueba un admin.
 - Resumen y reseñas individuales públicos, los dos solo desde 5 reseñas por docente y asignatura. Sin autor, alias ni fecha: solo el curso. En público, `publicId`; el `id` (UUID v7) revela la hora.
 - 3 notas y 10 preguntas. Reseñar solo en la propia universidad.
 - Fichas de docentes con `noindex`.
