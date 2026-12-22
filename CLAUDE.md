@@ -115,7 +115,7 @@ No adelantar trabajo de una fase posterior sin que lo pida.
 ## Estado (22-12-2026)
 
 - **Servidor nuevo: hecho.** 235 tests PHPUnit.
-- **Diseño nuevo: propuesto,** pendiente del visto bueno del propietario. Componentes y pantallas de muestra en `/_diseno` (solo `npm run dev`). Reglas en la skill `docentrate-diseno`.
+- **Diseño nuevo: aprobado** por el propietario. Componentes y pantallas de muestra en `/_diseno` (solo `npm run dev`). Reglas en la skill `docentrate-diseno`.
 - **Vistas reales: sin migrar.** Siguen usando la API antigua, así que la web y los E2E fallan hasta migrarlas.
 
 ### Bloquea el lanzamiento
