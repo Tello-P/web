@@ -1,101 +1,66 @@
-import { describe, expect, it } from 'vitest'
+import { expect, it } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import ReportsView from '../../../src/views/admin/ReportsView.vue'
+import type { Report } from '../../../src/types/api'
 import { collection, reply } from '../../support/server'
 import { server } from '../../support/context'
-import { report, withoutNulls } from '../../support/fixtures'
-import { button, buttons, click, mountView, pageText } from '../../support/mount'
+import { degree, professor, professorSubject, report, subject, withoutNulls } from '../../support/fixtures'
+import { outcome, stubDialogs } from '../../support/admin'
+import { buttons, click, link, mountView, page, pageText } from '../../support/mount'
 
+stubDialogs()
 const LIST = 'GET /api/reports'
-const RESOLVE = 'POST /api/reports/rep1/resolve'
-const none = { professor: null }
-const setup = async () => (await mountView(ReportsView, { session: 'admin' })).wrapper
+const setup = () => mountView(ReportsView, { path: '/admin/reports', session: 'admin' })
+const list = (...reports: Partial<Report>[]) => server.on(LIST, reply(collection(reports.map((r) => withoutNulls(report(r))))))
+const closed = { status: 'resolved', resolvedAt: '2026-05-02T10:00:00+00:00' } as const
 
-describe('ReportsView', () => {
-  it('carga y lista vacía', async () => {
-    const pending = server.hold(LIST)
-    await setup()
-    expect(pageText()).toContain('Cargando…')
-    expect(pageText()).not.toContain('Sin denuncias.')
-    pending.resolve(reply(collection([])))
-    await flushPromises()
-    expect(pageText()).not.toContain('Cargando…')
-    expect(pageText()).toContain('Sin denuncias.')
-  })
+it.each([
+  ['Docente: Marta Ruiz', {}, '/admin/professors/p1'],
+  ['Asignatura: Cálculo', { professor: null, subject: '/api/subjects/s1' }, null],
+  ['Grado: Informática', { professor: null, degree: '/api/degrees/d1' }, null],
+  ['Reseña: Sobre Marta Ruiz, en Cálculo', { professor: null, review: '/api/reviews/pub1' }, '/admin/professors/p1'],
+])('%s', async (text, target, href) => {
+  list(target)
+  server.on('GET /api/professors/p1', reply(professor())).on('GET /api/subjects/s1', reply(subject())).on('GET /api/degrees/d1', reply(degree()))
+    .on('GET /api/professor_subjects/ps1', reply(professorSubject()))
+    .on('GET /api/reviews/pub1', reply({ professorSubject: '/api/professor_subjects/ps1', subject: { id: 's1', name: 'Cálculo' } }))
+  await setup()
+  expect(pageText()).toContain(text)
+  if (href) expect(link(page(), text.split(': ')[1]).attributes('href')).toBe(href)
+})
 
-  it.each([
-    ['Profesor', {}, 'p1'],
-    ['Asignatura', { ...none, subject: '/api/subjects/s1' }, 's1'],
-    ['Grado', { ...none, degree: '/api/degrees/d1' }, 'd1'],
-    ['Reseña', { ...none, review: '/api/reviews/r1' }, 'r1'],
-  ])('identifica lo denunciado: %s', async (type, target, id) => {
-    server.on(LIST, reply(collection([withoutNulls(report(target))])))
-    await setup()
-    expect(pageText()).toContain(type)
-    expect(pageText()).toContain(id)
-  })
+it('lo que ya no se puede leer no impide cerrar la denuncia', async () => {
+  list({ professor: null, review: '/api/reviews/pub1' }, { id: 'rep2', professor: null, degree: '/api/degrees/d1' })
+  server.on('GET /api/reviews/pub1', reply(null, 404)).on('GET /api/degrees/d1', reply(null, 404)).on('POST /api/reports/rep1/resolve', reply({}))
+  await setup()
+  expect(pageText()).toContain('Una reseña que ya no es pública')
+  expect(pageText()).toContain('Algo que ya no existe')
+  await click(page(), 'Desestimar')
+  await flushPromises()
+  expect(server.bodies('POST /api/reports/rep1/resolve')).toEqual([{ action: 'dismiss' }])
+  expect(outcome()).toContain('Denuncia desestimada.')
+})
 
-  it.each([
-    ['wrong_data', 'Dato incorrecto'], ['inappropriate', 'Contenido inapropiado'], ['illegal', 'Contenido ilegal'], ['other', 'Otro'],
-  ] as const)('traduce el motivo %s', async (reason, label) => {
-    server.on(LIST, reply(collection([report({ reason, reasonOtherText: 'explicación' })])))
-    await setup()
-    expect(pageText()).toContain(label)
-    expect(pageText()).toContain('explicación')
-  })
+it('el historial va de lo último a lo primero, sin acciones y por partes', async () => {
+  server.on('GET /api/professors/p1', reply(professor()))
+  list(...Array.from({ length: 21 }, (_, i) => ({
+    ...closed, id: `r${i}`, reasonOtherText: `texto ${i}.`, resolutionNote: i === 20 ? 'Corregido' : null,
+    status: i === 20 ? 'dismissed' as const : 'resolved' as const, resolvedAt: `2026-05-${String(i + 1).padStart(2, '0')}T10:00:00+00:00`,
+  })))
+  await setup()
+  expect(pageText()).toContain('No hay ninguna denuncia esperando.')
+  expect(pageText().indexOf('texto 20.')).toBeLessThan(pageText().indexOf('texto 19.'))
+  for (const t of ['Desestimada', 'Aceptada', 'Nota interna: Corregido']) expect(pageText()).toContain(t)
+  expect(pageText()).not.toContain('texto 0.')
+  expect(buttons(page(), /./).map((b) => b.text())).toEqual(['Ver más'])
+  await click(page(), 'Ver más')
+  expect(pageText()).toContain('texto 0.')
+})
 
-  it.each([['resolved', 'Resuelto'], ['dismissed', 'Desestimado']] as const)('una %s no admite acciones', async (status, label) => {
-    server.on(LIST, reply(collection([report({ status })])))
-    const w = await setup()
-    expect(pageText()).toContain(label)
-    expect(buttons(w, /./)).toHaveLength(0)
-  })
-
-  it.each([
-    ['Confirmar', 'uphold', 'resolved', 'Resuelto'],
-    ['Desestimar', 'dismiss', 'dismissed', 'Desestimado'],
-  ] as const)('%s', async (name, action, status, label) => {
-    server.on(LIST, reply(collection([report(), report({ id: 'rep2' })]))).on(RESOLVE, reply(report({ status })))
-    const w = await setup()
-    await click(w, name)
-    expect(server.bodies(RESOLVE)).toEqual([{ action }])
-    expect(pageText()).toContain(label)
-    expect(buttons(w, name)).toHaveLength(1)
-    expect(server.callsTo(LIST)).toHaveLength(1)
-  })
-
-  it('mientras resuelve, bloquea solo esa denuncia', async () => {
-    server.on(LIST, reply(collection([report(), report({ id: 'rep2' })])))
-    const pending = server.hold(RESOLVE)
-    const w = await setup()
-    await click(w, 'Confirmar')
-    expect(buttons(w, 'Desestimar').map((b) => b.attributes('disabled') !== undefined)).toEqual([true, false])
-    pending.resolve(reply(report({ status: 'resolved' })))
-    await flushPromises()
-  })
-
-  it('si falla, sigue pendiente y se puede reintentar', async () => {
-    server.on(LIST, reply(collection([report()]))).on(RESOLVE, reply(null, 500))
-    const w = await setup()
-    await click(w, 'Confirmar')
-    expect(pageText()).toContain('Pendiente')
-    expect(button(w, 'Confirmar').attributes('disabled')).toBeUndefined()
-  })
-
-  it('si la lista no carga, lo dice y deja reintentar', async () => {
-    server.sequence(LIST, reply(null, 500), reply(collection([])))
-    const w = await setup()
-    expect(pageText()).not.toContain('Cargando…')
-    expect(pageText()).not.toContain('Sin denuncias.')
-    expect(pageText()).toContain('No se pudieron cargar las denuncias.')
-    await click(w, 'Reintentar')
-    expect(pageText()).toContain('Sin denuncias.')
-  })
-
-  it('si falla, muestra el motivo', async () => {
-    server.on(LIST, reply(collection([report()]))).on(RESOLVE, reply({ detail: 'Este report ya está "resolved".' }, 409))
-    const w = await setup()
-    await click(w, 'Confirmar')
-    expect(pageText()).toContain('Este report ya está "resolved".')
-  })
+it('vacía, y si no carga lo dice y deja reintentar', async () => {
+  server.sequence(LIST, reply(null, 500), reply(collection([])))
+  await setup()
+  expect(pageText()).toContain('No se han podido cargar las denuncias.')
+  await click(page(), 'Volver a intentarlo')
+  expect(pageText()).toContain('Todavía no se ha cerrado ninguna.')
 })

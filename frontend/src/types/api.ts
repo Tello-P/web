@@ -148,14 +148,6 @@ export interface Report {
   resolvedAt?: string | null
 }
 
-// action de POST /reports/{id}/resolve: 'uphold' oculta/rechaza el
-// contenido denunciado y marca el Report resolved; 'dismiss' lo deja
-// intacto y marca dismissed.
-export interface ReportResolutionPayload {
-  action: 'uphold' | 'dismiss'
-  resolutionNote?: string
-}
-
 export type DataRequestType = 'acceso' | 'rectificacion' | 'oposicion' | 'supresion' | 'replica'
 
 export interface DataRequest {
@@ -181,10 +173,4 @@ export interface DataRequestPayload {
   professor?: string
   /** Campo trampa: una persona siempre lo deja vacío. */
   honeypot: string
-}
-
-export interface DataRequestResolutionPayload {
-  action: 'move_to_in_review' | 'resolve' | 'reject' | 'revert_to_pending' | 'verify_identity'
-  resolutionNote?: string
-  professorId?: string
 }

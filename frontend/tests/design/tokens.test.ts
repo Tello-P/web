@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-const NEW = ['src/components/ui', 'src/components/ratings', 'src/components/layout', 'src/components/review', 'src/components/professor', 'src/components/search', 'src/dev']
+const NEW = ['src/components/ui', 'src/components/ratings', 'src/components/layout', 'src/components/review', 'src/components/professor', 'src/components/search', 'src/components/admin', 'src/views/admin', 'src/dev']
 const files = NEW.flatMap((dir) => readdirSync(dir, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.vue')).map((f) => join(dir, f)))
 const css = readFileSync('src/styles/tokens.css', 'utf8')
 

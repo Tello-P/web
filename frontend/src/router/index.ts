@@ -17,7 +17,7 @@ declare module 'vue-router' {
   }
 }
 
-const admin = { requiresAuth: true, requiresRole: 'ROLE_ADMIN', noindex: true, legacy: true }
+const admin = { requiresAuth: true, requiresRole: 'ROLE_ADMIN', noindex: true }
 const pending = () => import('../views/PendingView.vue')
 
 // Hoja de componentes y ficha con datos inventados. En producción la rama desaparece.
@@ -31,6 +31,8 @@ const router = createRouter({
     { path: '/admin/moderation', name: 'admin-moderation', component: () => import('../views/admin/ModerationQueueView.vue'), meta: { ...admin, title: 'Moderación' } },
     { path: '/admin/reports', name: 'admin-reports', component: () => import('../views/admin/ReportsView.vue'), meta: { ...admin, title: 'Denuncias' } },
     { path: '/admin/data-requests', name: 'admin-data-requests', component: () => import('../views/admin/DataRequestsView.vue'), meta: { ...admin, title: 'Solicitudes de datos' } },
+    { path: '/admin/professors/:id', name: 'admin-professor', component: () => import('../views/admin/ProfessorView.vue'), props: true, meta: { ...admin, title: 'Docente' } },
+    { path: '/admin/people', name: 'admin-people', component: () => import('../views/admin/PeopleView.vue'), meta: { ...admin, title: 'Personas' } },
     { path: '/login', name: 'login', component: pending },
     { path: '/403', name: 'forbidden', component: pending },
     ...designRoutes,
