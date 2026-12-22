@@ -3,7 +3,7 @@ import { flushPromises } from '@vue/test-utils'
 import SettingsView from '../../../src/views/user/SettingsView.vue'
 import { useAuthStore } from '../../../src/stores/auth'
 import { networkError, reply } from '../../support/server'
-import { server, takeUncaught } from '../../support/context'
+import { server } from '../../support/context'
 import { button, click, field, fill, mountView, pageText } from '../../support/mount'
 
 const me = { '@id': '/api/users/usr1', id: 'usr1', username: 'ana' }
@@ -158,7 +158,6 @@ describe('si /api/me falla', () => {
 
   it('no actúa sobre un usuario desconocido', async () => {
     const { wrapper } = await setup()
-    takeUncaught()
     await fill(wrapper, 'Nombre de usuario', 'ana2')
     await click(wrapper, 'Guardar cambios')
     await fill(wrapper, 'Escribe BAJA para confirmar', 'BAJA')
@@ -166,11 +165,16 @@ describe('si /api/me falla', () => {
     expect(server.calls.map((c) => c.method)).toEqual(['GET'])
   })
 
-  // BUG SettingsView.vue: sin catch; los botones quedan activos y mudos.
-  it.fails('lo comunica', async () => {
+  it('lo dice, bloquea los botones y deja reintentar', async () => {
     const { wrapper } = await setup()
     await fill(wrapper, 'Escribe BAJA para confirmar', 'BAJA')
-    await click(wrapper, 'Dar de baja mi cuenta')
-    expect(pageText()).toMatch(/no se pud|error/i)
+    expect(pageText()).toContain('No se pudieron cargar los datos de tu cuenta.')
+    expect(button(wrapper, 'Dar de baja mi cuenta').attributes('disabled')).toBeDefined()
+
+    server.on('GET /api/me', reply(me))
+    await click(wrapper, 'Reintentar')
+    expect(pageText()).not.toContain('No se pudieron cargar')
+    expect(field(wrapper, 'Nombre de usuario').element.value).toBe('ana')
+    expect(button(wrapper, 'Dar de baja mi cuenta').attributes('disabled')).toBeUndefined()
   })
 })

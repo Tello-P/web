@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { onMounted, ref, watch, useId } from 'vue'
 import {
   listUniversities,
   listDegreesByUniversity,
@@ -7,69 +7,61 @@ import {
   listProfessorSubjectsBySubject,
   getProfessor,
 } from '../../api/professors'
-import type { University, Degree, Subject, Professor } from '../../types/api'
+import type { Professor } from '../../types/api'
+import { useLatest } from '../../composables/useLatest'
 import { useAuthStore } from '../../stores/auth'
+import { errorStatus } from '../../utils/errors'
+
+const uid = useId()
 
 const auth = useAuthStore()
-
-
-const universities = ref<University[]>([])
-const degrees = ref<Degree[]>([])
-const subjects = ref<Subject[]>([])
-const professors = ref<Professor[]>([])
 
 const selectedUniversity = ref('')
 const selectedDegree = ref('')
 const selectedSubject = ref('')
 
-const loadingDegrees = ref(false)
-const loadingSubjects = ref(false)
-const loadingProfessors = ref(false)
+const { items: universities, error: universitiesError, load: loadUniversities } = useLatest(
+  listUniversities, 'No se pudieron cargar las universidades. Recarga la página.',
+)
+const { items: degrees, loading: loadingDegrees, error: degreesError, load: loadDegrees, clear: clearDegrees } = useLatest(
+  listDegreesByUniversity, 'No se pudieron cargar los grados.',
+)
+const { items: subjects, loading: loadingSubjects, error: subjectsError, load: loadSubjects, clear: clearSubjects } = useLatest(
+  listSubjectsByDegree, 'No se pudieron cargar las asignaturas.',
+)
+const { items: professors, loading: loadingProfessors, error: professorsError, load: loadProfessors, clear: clearProfessors } = useLatest(
+  publishedProfessorsOf, 'No se pudieron cargar los profesores. Inténtalo de nuevo.',
+)
 
-listUniversities().then((list) => {
-  universities.value = list
-})
+// Para un anónimo la ficha de un profesor sin publicar es un 404: se omite,
+// igual que se omiten las que llegan sin publicar a un usuario con sesión.
+async function publishedProfessorsOf(subjectId: string): Promise<Professor[]> {
+  const links = await listProfessorSubjectsBySubject(subjectId)
+  const ids = [...new Set(links.map((l) => l.professor.split('/').pop()!))]
+  const found = await Promise.all(ids.map((id) => getProfessor(id).catch((e: unknown) => {
+    if (errorStatus(e) === 404) return null
+    throw e
+  })))
+  return found.filter((p) => p?.status === 'published') as Professor[]
+}
 
-watch(selectedUniversity, async (id) => {
+onMounted(() => loadUniversities(undefined))
+
+watch(selectedUniversity, (id) => {
   selectedDegree.value = ''
-  selectedSubject.value = ''
-  degrees.value = []
-  subjects.value = []
-  professors.value = []
-  if (!id) return
-  loadingDegrees.value = true
-  try {
-    degrees.value = await listDegreesByUniversity(id)
-  } finally {
-    loadingDegrees.value = false
-  }
+  if (id) loadDegrees(id)
+  else clearDegrees()
 })
 
-watch(selectedDegree, async (id) => {
+watch(selectedDegree, (id) => {
   selectedSubject.value = ''
-  subjects.value = []
-  professors.value = []
-  if (!id) return
-  loadingSubjects.value = true
-  try {
-    subjects.value = await listSubjectsByDegree(id)
-  } finally {
-    loadingSubjects.value = false
-  }
+  if (id) loadSubjects(id)
+  else clearSubjects()
 })
 
-watch(selectedSubject, async (id) => {
-  professors.value = []
-  if (!id) return
-  loadingProfessors.value = true
-  try {
-    const links = await listProfessorSubjectsBySubject(id)
-    const profIds = [...new Set(links.map((l) => l.professor.split('/').pop()!))]
-    const results = await Promise.all(profIds.map((pid) => getProfessor(pid)))
-    professors.value = results.filter((p) => p.status === 'published')
-  } finally {
-    loadingProfessors.value = false
-  }
+watch(selectedSubject, (id) => {
+  if (id) loadProfessors(id)
+  else clearProfessors()
 })
 </script>
 
@@ -84,8 +76,8 @@ watch(selectedSubject, async (id) => {
     <div class="grid gap-4 sm:grid-cols-3">
       <!-- Universidad -->
       <div class="space-y-1">
-        <label class="block text-sm font-medium text-gray-700">Universidad</label>
-        <select
+        <label :for="`${uid}-selectedUniversity`" class="block text-sm font-medium text-gray-700">Universidad</label>
+        <select :id="`${uid}-selectedUniversity`"
           v-model="selectedUniversity"
           class="w-full rounded-lg border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-purple-500"
         >
@@ -94,12 +86,13 @@ watch(selectedSubject, async (id) => {
             {{ u.name }}
           </option>
         </select>
+        <p v-if="universitiesError" role="alert" class="text-xs text-red-600">{{ universitiesError }}</p>
       </div>
 
       <!-- Grado -->
       <div class="space-y-1">
-        <label class="block text-sm font-medium text-gray-700">Grado</label>
-        <select
+        <label :for="`${uid}-selectedDegree`" class="block text-sm font-medium text-gray-700">Grado</label>
+        <select :id="`${uid}-selectedDegree`"
           v-model="selectedDegree"
           :disabled="!selectedUniversity || loadingDegrees"
           class="w-full rounded-lg border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-purple-500 disabled:bg-gray-100 disabled:text-gray-400"
@@ -111,15 +104,16 @@ watch(selectedSubject, async (id) => {
             {{ d.name }}
           </option>
         </select>
-        <p v-if="selectedUniversity && !loadingDegrees && degrees.length === 0" class="text-xs text-gray-400">
+        <p v-if="degreesError" role="alert" class="text-xs text-red-600">{{ degreesError }}</p>
+        <p v-else-if="selectedUniversity && !loadingDegrees && degrees.length === 0" class="text-xs text-gray-400">
           No hay grados registrados para esta universidad.
         </p>
       </div>
 
       <!-- Asignatura -->
       <div class="space-y-1">
-        <label class="block text-sm font-medium text-gray-700">Asignatura</label>
-        <select
+        <label :for="`${uid}-selectedSubject`" class="block text-sm font-medium text-gray-700">Asignatura</label>
+        <select :id="`${uid}-selectedSubject`"
           v-model="selectedSubject"
           :disabled="!selectedDegree || loadingSubjects"
           class="w-full rounded-lg border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-purple-500 disabled:bg-gray-100 disabled:text-gray-400"
@@ -131,7 +125,8 @@ watch(selectedSubject, async (id) => {
             {{ s.name }}{{ s.year ? ` (año ${s.year})` : '' }}
           </option>
         </select>
-        <p v-if="selectedDegree && !loadingSubjects && subjects.length === 0" class="text-xs text-gray-400">
+        <p v-if="subjectsError" role="alert" class="text-xs text-red-600">{{ subjectsError }}</p>
+        <p v-else-if="selectedDegree && !loadingSubjects && subjects.length === 0" class="text-xs text-gray-400">
           No hay asignaturas registradas para este grado.
         </p>
       </div>
@@ -140,6 +135,8 @@ watch(selectedSubject, async (id) => {
     <!-- Resultados de profesores -->
     <div v-if="selectedSubject">
       <p v-if="loadingProfessors" class="text-center text-gray-500 py-8">Cargando profesores…</p>
+
+      <p v-else-if="professorsError" role="alert" class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">{{ professorsError }}</p>
 
       <div v-else-if="professors.length > 0" class="space-y-3">
         <h2 class="text-lg font-semibold text-gray-700">

@@ -95,15 +95,13 @@ describe('elegir contraseña (con token)', () => {
     await flushPromises()
   })
 
-  // BUG ResetPasswordView.vue: el temporizador no se cancela al salir.
-  it.fails('si el usuario ya se ha ido, no le arrastra a login', async () => {
+  it('si el usuario ya se ha ido, no le arrastra a login', async () => {
     server.on(RESET, reply(null, 204))
     const { wrapper, router } = await setup()
     await click(wrapper, 'Guardar contraseña')
-    await router.push('/browse')
+    const push = vi.spyOn(router, 'push')
     wrapper.unmount()
     vi.runAllTimers()
-    await flushPromises()
-    expect(router.currentRoute.value.name).toBe('browse')
+    expect(push).not.toHaveBeenCalled()
   })
 })

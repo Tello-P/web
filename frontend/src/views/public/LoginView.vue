@@ -1,7 +1,11 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, useId } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useAuthStore } from '../../stores/auth'
+import { errorStatus } from '../../utils/errors'
+import { internalPath } from '../../utils/redirect'
+
+const uid = useId()
 
 const router = useRouter()
 const route = useRoute()
@@ -17,10 +21,12 @@ async function submit() {
   loading.value = true
   try {
     await auth.login({ email: email.value, password: password.value })
-    const redirect = (route.query.redirect as string) || '/'
-    router.push(redirect)
-  } catch {
-    error.value = 'Email o contraseña incorrectos, o la cuenta no está verificada.'
+    router.push(internalPath(route.query.redirect))
+  } catch (e) {
+    const status = errorStatus(e)
+    if (status === 429) error.value = 'Demasiados intentos. Espera un momento antes de volver a intentarlo.'
+    else if (status === undefined || status >= 500) error.value = 'No se pudo iniciar sesión. Inténtalo de nuevo.'
+    else error.value = 'Email o contraseña incorrectos, o la cuenta no está verificada.'
   } finally {
     loading.value = false
   }
@@ -34,8 +40,8 @@ async function submit() {
 
       <form class="space-y-4" @submit.prevent="submit">
         <div class="space-y-1">
-          <label class="block text-sm font-medium text-gray-700">Email institucional</label>
-          <input
+          <label :for="`${uid}-email`" class="block text-sm font-medium text-gray-700">Email institucional</label>
+          <input :id="`${uid}-email`"
             v-model="email"
             type="email"
             placeholder="tu@universidad.es"
@@ -45,8 +51,8 @@ async function submit() {
         </div>
 
         <div class="space-y-1">
-          <label class="block text-sm font-medium text-gray-700">Contraseña</label>
-          <input
+          <label :for="`${uid}-password`" class="block text-sm font-medium text-gray-700">Contraseña</label>
+          <input :id="`${uid}-password`"
             v-model="password"
             type="password"
             placeholder="••••••••"

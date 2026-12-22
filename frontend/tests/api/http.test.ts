@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AxiosError } from 'axios'
-import { http, registerAuthHooks } from '../../src/api/http'
-import { networkError, reply } from '../support/server'
+import { getAll, http, registerAuthHooks } from '../../src/api/http'
+import { collection, networkError, reply } from '../support/server'
 import { server } from '../support/context'
 
 let token: string | null
@@ -153,11 +153,9 @@ describe('401', () => {
     expect(onAuthFailure).not.toHaveBeenCalled()
   })
 
-  // BUG http.ts: unas credenciales incorrectas también son un 401, y se
-  // tratan como un access token caducado: refresco, y cierre de sesión si falla.
-  it.fails('un 401 de /login no lanza un refresco', async () => {
-    server.on('POST /login', reply(null, 401))
-    await rejection(http.post('/login', {}))
+  it.each(['/login', '/logout'])('un 401 de %s no lanza un refresco', async (route) => {
+    server.on(`POST ${route}`, reply(null, 401))
+    await rejection(http.post(route, {}))
     expect(onRefresh).not.toHaveBeenCalled()
   })
 })
@@ -177,6 +175,40 @@ describe('otros errores', () => {
     const error = await rejection(http.get('/api/x'))
     expect(error.response).toBeUndefined()
     expect(onRefresh).not.toHaveBeenCalled()
+  })
+})
+
+describe('getAll', () => {
+  const page = (member: number[], next?: string) =>
+    reply({ ...collection(member), view: { '@id': '/api/x?page=1', '@type': 'PartialCollectionView', ...(next && { next }) } })
+
+  it('sin paginar, una petición con sus filtros', async () => {
+    server.on('GET /api/x', reply(collection([1, 2])))
+    await expect(getAll('/api/x', { grado: 'd1' })).resolves.toEqual([1, 2])
+    expect(server.calls.map((c) => c.params)).toEqual([{ grado: 'd1' }])
+  })
+
+  it('sigue los enlaces tal cual, sin repetir los filtros', async () => {
+    server
+      .on('GET /api/x', page([1, 2], '/api/x?grado=d1&page=2'))
+      .on('GET /api/x?grado=d1&page=2', page([3], '/api/x?grado=d1&page=3'))
+      .on('GET /api/x?grado=d1&page=3', page([4]))
+    await expect(getAll('/api/x', { grado: 'd1' })).resolves.toEqual([1, 2, 3, 4])
+    expect(server.calls.map((c) => c.params)).toEqual([{ grado: 'd1' }, {}, {}])
+  })
+
+  it('si falla una página no da la lista por completa', async () => {
+    server.on('GET /api/x', page([1], '/api/x?page=2')).on('GET /api/x?page=2', reply(null, 500))
+    const error = await rejection(getAll('/api/x'))
+    expect(error.response?.status).toBe(500)
+  })
+
+  it('un enlace en bucle se corta y deja constancia', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    server.on('GET /api/x', page([1], '/api/x'))
+    await expect(getAll('/api/x')).resolves.toHaveLength(100)
+    expect(warn).toHaveBeenCalledOnce()
+    warn.mockRestore()
   })
 })
 

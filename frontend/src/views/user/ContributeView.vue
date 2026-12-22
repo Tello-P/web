@@ -1,16 +1,18 @@
 <script setup lang="ts">
-import { ref, watch, computed, onMounted } from 'vue'
+import { ref, watch, computed, onMounted, useId } from 'vue'
 import {
   listUniversities,
   listDegreesByUniversity,
   listSubjectsByDegree,
-  searchProfessors,
   createDegree,
   createSubject,
   createProfessor,
   createProfessorSubject,
 } from '../../api/professors'
-import type { University, Degree, Subject, ProfessorSearchResult } from '../../types/api'
+import { useProfessorSearch } from '../../composables/useProfessorSearch'
+import type { University, Degree, Subject, Professor, ProfessorSearchResult } from '../../types/api'
+
+const uid = useId()
 
 type Tab = 'degree' | 'subject' | 'professor' | 'link'
 const tab = ref<Tab>('professor')
@@ -74,6 +76,25 @@ async function submitSubject() {
   }
 }
 
+// ── Alta de profesor en dos pasos ─────────────────────────────────────────────
+// Crear la ficha y vincularla son dos peticiones. Si falla la segunda, la ficha
+// ya existe: se guarda para que reintentar no cree otra de la misma persona.
+const unlinked = new Map<string, Professor>()
+
+async function createAndLink(name: string, subjectIri: string): Promise<Professor> {
+  const prof = unlinked.get(name) ?? await createProfessor({ fullName: name })
+  unlinked.set(name, prof)
+  await createProfessorSubject({ professor: prof['@id'], subject: subjectIri })
+  unlinked.delete(name)
+  return prof
+}
+
+function linkFailure(choice: ProfessorSearchResult | 'new' | null, name: string, reason: string): string {
+  return choice === 'new' && unlinked.has(name.trim())
+    ? `La ficha está creada, pero falta añadirle la asignatura. Vuelve a intentarlo. ${reason}`
+    : reason
+}
+
 // ── Profesor ──────────────────────────────────────────────────────────────────
 const profUniId = ref('')
 const profDegrees = ref<Degree[]>([])
@@ -83,28 +104,10 @@ const profError = ref('')
 const profSuccess = ref('')
 const profSaving = ref(false)
 
-// Búsqueda de nombre con debounce
-const profNameQuery = ref('')
-const profSearchResults = ref<ProfessorSearchResult[]>([])
-const profSearching = ref(false)
+const { query: profNameQuery, results: profSearchResults, searching: profSearching, error: profSearchError } = useProfessorSearch()
 // null = sin selección, objeto = profesor existente elegido, 'new' = crear nuevo
 const profChoice = ref<ProfessorSearchResult | 'new' | null>(null)
-
-let profSearchTimer: ReturnType<typeof setTimeout> | null = null
-watch(profNameQuery, (q) => {
-  profChoice.value = null
-  profSearchResults.value = []
-  if (profSearchTimer) clearTimeout(profSearchTimer)
-  if (!q.trim()) return
-  profSearchTimer = setTimeout(async () => {
-    profSearching.value = true
-    try {
-      profSearchResults.value = await searchProfessors(q.trim())
-    } finally {
-      profSearching.value = false
-    }
-  }, 300)
-})
+watch(profNameQuery, () => { profChoice.value = null })
 
 watch(profUniId, async (id) => {
   profDegrees.value = id ? await listDegreesByUniversity(id) : []
@@ -133,20 +136,17 @@ async function submitProfessor() {
     if (profChoice.value === 'new') {
       const name = profNameQuery.value.trim()
       if (!name) { profError.value = 'Escribe el nombre del profesor.'; profSaving.value = false; return }
-      const prof = await createProfessor({ fullName: name })
-      await createProfessorSubject({ professor: prof['@id'], subject: selectedSubject.value['@id'] })
+      const prof = await createAndLink(name, selectedSubject.value['@id'])
       profSuccess.value = `Profesor "${prof.fullName}" creado y añadido a "${selectedSubject.value.name}". Será revisado por un moderador.`
     } else {
       await createProfessorSubject({ professor: `/api/professors/${profChoice.value.id}`, subject: selectedSubject.value['@id'] })
       profSuccess.value = `"${profChoice.value.fullName}" añadido a "${selectedSubject.value.name}".`
     }
     profNameQuery.value = ''
-    profSearchResults.value = []
     profChoice.value = null
     profForm.value.subjectId = ''
   } catch (e: unknown) {
-    const err = apiError(e)
-    profError.value = err || 'No se pudo completar la operación.'
+    profError.value = linkFailure(profChoice.value, profNameQuery.value, apiError(e) || 'No se pudo completar la operación.')
   } finally {
     profSaving.value = false
   }
@@ -157,9 +157,7 @@ const linkUniId = ref('')
 const linkDegrees = ref<Degree[]>([])
 const linkSubjects = ref<Subject[]>([])
 const linkSubjectId = ref('')
-const linkNameQuery = ref('')
-const linkSearchResults = ref<ProfessorSearchResult[]>([])
-const linkSearching = ref(false)
+const { query: linkNameQuery, results: linkSearchResults, searching: linkSearching, error: linkSearchError } = useProfessorSearch()
 const linkChoice = ref<ProfessorSearchResult | 'new' | null>(null)
 const linkSaving = ref(false)
 const linkError = ref('')
@@ -175,21 +173,7 @@ watch(linkSubjectId, () => {
   linkChoice.value = null
 })
 
-let linkSearchTimer: ReturnType<typeof setTimeout> | null = null
-watch(linkNameQuery, (q) => {
-  linkChoice.value = null
-  linkSearchResults.value = []
-  if (linkSearchTimer) clearTimeout(linkSearchTimer)
-  if (!q.trim()) return
-  linkSearchTimer = setTimeout(async () => {
-    linkSearching.value = true
-    try {
-      linkSearchResults.value = await searchProfessors(q.trim())
-    } finally {
-      linkSearching.value = false
-    }
-  }, 300)
-})
+watch(linkNameQuery, () => { linkChoice.value = null })
 
 async function onLinkDegree(id: string) {
   linkSubjects.value = id ? await listSubjectsByDegree(id) : []
@@ -207,19 +191,17 @@ async function submitLink() {
     if (linkChoice.value === 'new') {
       const name = linkNameQuery.value.trim()
       if (!name) { linkError.value = 'Escribe el nombre del profesor.'; linkSaving.value = false; return }
-      const prof = await createProfessor({ fullName: name })
-      await createProfessorSubject({ professor: prof['@id'], subject: subject['@id'] })
+      const prof = await createAndLink(name, subject['@id'])
       linkSuccess.value = `Profesor "${prof.fullName}" creado y vinculado a "${subject.name}".`
     } else {
       await createProfessorSubject({ professor: `/api/professors/${linkChoice.value.id}`, subject: subject['@id'] })
       linkSuccess.value = `"${linkChoice.value.fullName}" vinculado a "${subject.name}".`
     }
     linkNameQuery.value = ''
-    linkSearchResults.value = []
     linkChoice.value = null
     linkSubjectId.value = ''
   } catch {
-    linkError.value = 'No se pudo vincular. Puede que ya exista esa combinación.'
+    linkError.value = linkFailure(linkChoice.value, linkNameQuery.value, 'No se pudo vincular. Puede que ya exista esa combinación.')
   } finally {
     linkSaving.value = false
   }
@@ -262,12 +244,12 @@ function apiError(e: unknown): string {
 
         <!-- 1. Buscar profesor por nombre -->
         <div class="space-y-2">
-          <label class="block text-sm font-medium text-gray-700">Nombre del profesor</label>
+          <label :for="`${uid}-profNameQuery`" class="block text-sm font-medium text-gray-700">Nombre del profesor</label>
           <div class="relative max-w-sm">
             <svg class="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
               <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11A6 6 0 115 11a6 6 0 0112 0z" />
             </svg>
-            <input
+            <input :id="`${uid}-profNameQuery`"
               v-model="profNameQuery"
               type="text"
               placeholder="Escribe para buscar…"
@@ -277,7 +259,8 @@ function apiError(e: unknown): string {
           <p v-if="profSearching" class="text-xs text-gray-400">Buscando…</p>
 
           <!-- Resultados de búsqueda -->
-          <div v-if="profNameQuery && !profSearching" class="space-y-2 max-w-lg">
+          <p v-if="profSearchError" role="alert" class="text-xs text-red-600">{{ profSearchError }}</p>
+          <div v-if="profNameQuery.trim() && !profSearching && !profSearchError" class="space-y-2 max-w-lg">
             <!-- Publicados: seleccionables -->
             <template v-if="profSearchResults.filter(r => r.status === 'published').length">
               <p class="text-xs text-gray-500 font-medium">Profesores encontrados — selecciona si es el mismo:</p>
@@ -316,7 +299,7 @@ function apiError(e: unknown): string {
 
             <!-- Opción de crear nuevo (solo si no hay pendiente con el mismo nombre exacto) -->
             <button
-              v-if="!profSearchResults.some(r => r.status === 'pending' && r.fullName.toLowerCase() === profNameQuery.trim().toLowerCase())"
+              v-if="unlinked.has(profNameQuery.trim()) || !profSearchResults.some(r => r.status === 'pending' && r.fullName.toLowerCase() === profNameQuery.trim().toLowerCase())"
               type="button"
               :class="['w-full text-left rounded-lg border px-4 py-3 transition',
                 profChoice === 'new'
@@ -334,24 +317,24 @@ function apiError(e: unknown): string {
         <template v-if="profChoice">
           <div class="border-t border-gray-100 pt-4 grid gap-4 sm:grid-cols-3">
             <div class="space-y-1">
-              <label class="block text-sm font-medium text-gray-700">Universidad</label>
-              <select v-model="profUniId"
+              <label :for="`${uid}-profUniId`" class="block text-sm font-medium text-gray-700">Universidad</label>
+              <select :id="`${uid}-profUniId`" v-model="profUniId"
                 class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500">
                 <option value="">Selecciona…</option>
                 <option v-for="u in universities" :key="u.id" :value="u.id">{{ u.acronym }} — {{ u.name }}</option>
               </select>
             </div>
             <div class="space-y-1">
-              <label class="block text-sm font-medium text-gray-700">Grado</label>
-              <select v-model="profForm.degreeId" :disabled="!profUniId"
+              <label :for="`${uid}-profForm-degreeId`" class="block text-sm font-medium text-gray-700">Grado</label>
+              <select :id="`${uid}-profForm-degreeId`" v-model="profForm.degreeId" :disabled="!profUniId"
                 class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500 disabled:bg-gray-100 disabled:text-gray-400">
                 <option value="">Selecciona…</option>
                 <option v-for="d in profDegrees" :key="d.id" :value="d.id">{{ d.name }}</option>
               </select>
             </div>
             <div class="space-y-1">
-              <label class="block text-sm font-medium text-gray-700">Asignatura</label>
-              <select v-model="profForm.subjectId" :disabled="!profForm.degreeId"
+              <label :for="`${uid}-profForm-subjectId`" class="block text-sm font-medium text-gray-700">Asignatura</label>
+              <select :id="`${uid}-profForm-subjectId`" v-model="profForm.subjectId" :disabled="!profForm.degreeId"
                 class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500 disabled:bg-gray-100 disabled:text-gray-400">
                 <option value="">Selecciona…</option>
                 <option v-for="s in profSubjects" :key="s.id" :value="s.id">{{ s.name }}</option>
@@ -386,16 +369,16 @@ function apiError(e: unknown): string {
         <!-- 1. Seleccionar asignatura -->
         <div class="grid gap-4 sm:grid-cols-3">
           <div class="space-y-1">
-            <label class="block text-sm font-medium text-gray-700">Universidad</label>
-            <select v-model="linkUniId"
+            <label :for="`${uid}-linkUniId`" class="block text-sm font-medium text-gray-700">Universidad</label>
+            <select :id="`${uid}-linkUniId`" v-model="linkUniId"
               class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500">
               <option value="">Selecciona…</option>
               <option v-for="u in universities" :key="u.id" :value="u.id">{{ u.acronym }} — {{ u.name }}</option>
             </select>
           </div>
           <div class="space-y-1">
-            <label class="block text-sm font-medium text-gray-700">Grado</label>
-            <select :disabled="!linkUniId"
+            <label :for="`${uid}-linkDegreeId`" class="block text-sm font-medium text-gray-700">Grado</label>
+            <select :id="`${uid}-linkDegreeId`" :disabled="!linkUniId"
               class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500 disabled:bg-gray-100 disabled:text-gray-400"
               @change="onLinkDegree(($event.target as HTMLSelectElement).value)">
               <option value="">Selecciona…</option>
@@ -403,8 +386,8 @@ function apiError(e: unknown): string {
             </select>
           </div>
           <div class="space-y-1">
-            <label class="block text-sm font-medium text-gray-700">Asignatura</label>
-            <select v-model="linkSubjectId" :disabled="!linkSubjects.length"
+            <label :for="`${uid}-linkSubjectId`" class="block text-sm font-medium text-gray-700">Asignatura</label>
+            <select :id="`${uid}-linkSubjectId`" v-model="linkSubjectId" :disabled="!linkSubjects.length"
               class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500 disabled:bg-gray-100 disabled:text-gray-400">
               <option value="">Selecciona…</option>
               <option v-for="s in linkSubjects" :key="s.id" :value="s.id">{{ s.name }}</option>
@@ -415,12 +398,12 @@ function apiError(e: unknown): string {
         <!-- 2. Buscar profesor (solo cuando hay asignatura seleccionada) -->
         <template v-if="linkSubjectId">
           <div class="border-t border-gray-100 pt-4 space-y-2">
-            <label class="block text-sm font-medium text-gray-700">Profesor a vincular</label>
+            <label :for="`${uid}-linkNameQuery`" class="block text-sm font-medium text-gray-700">Profesor a vincular</label>
             <div class="relative max-w-sm">
               <svg class="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
                 <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35M17 11A6 6 0 115 11a6 6 0 0112 0z" />
               </svg>
-              <input
+              <input :id="`${uid}-linkNameQuery`"
                 v-model="linkNameQuery"
                 type="text"
                 placeholder="Busca al profesor por nombre…"
@@ -429,7 +412,8 @@ function apiError(e: unknown): string {
             </div>
             <p v-if="linkSearching" class="text-xs text-gray-400">Buscando…</p>
 
-            <div v-if="linkNameQuery && !linkSearching" class="space-y-2 max-w-lg">
+            <p v-if="linkSearchError" role="alert" class="text-xs text-red-600">{{ linkSearchError }}</p>
+            <div v-if="linkNameQuery.trim() && !linkSearching && !linkSearchError" class="space-y-2 max-w-lg">
               <!-- Publicados: seleccionables -->
               <template v-if="linkSearchResults.filter(r => r.status === 'published').length">
                 <p class="text-xs text-gray-500 font-medium">Coincidencias — selecciona si es el mismo:</p>
@@ -467,7 +451,7 @@ function apiError(e: unknown): string {
               </div>
 
               <button
-                v-if="!linkSearchResults.some(r => r.status === 'pending' && r.fullName.toLowerCase() === linkNameQuery.trim().toLowerCase())"
+                v-if="unlinked.has(linkNameQuery.trim()) || !linkSearchResults.some(r => r.status === 'pending' && r.fullName.toLowerCase() === linkNameQuery.trim().toLowerCase())"
                 type="button"
                 :class="['w-full text-left rounded-lg border px-4 py-3 transition',
                   linkChoice === 'new'
@@ -506,29 +490,29 @@ function apiError(e: unknown): string {
       <form class="space-y-4" @submit.prevent="submitSubject">
         <div class="grid gap-4 sm:grid-cols-2">
           <div class="space-y-1">
-            <label class="block text-sm font-medium text-gray-700">Universidad</label>
-            <select v-model="subjUniId"
+            <label :for="`${uid}-subjUniId`" class="block text-sm font-medium text-gray-700">Universidad</label>
+            <select :id="`${uid}-subjUniId`" v-model="subjUniId"
               class="w-full rounded-lg border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-purple-500">
               <option value="">Selecciona…</option>
               <option v-for="u in universities" :key="u.id" :value="u.id">{{ u.acronym }} — {{ u.name }}</option>
             </select>
           </div>
           <div class="space-y-1">
-            <label class="block text-sm font-medium text-gray-700">Grado</label>
-            <select v-model="subjForm.degreeId" :disabled="!subjUniId" required
+            <label :for="`${uid}-subjForm-degreeId`" class="block text-sm font-medium text-gray-700">Grado</label>
+            <select :id="`${uid}-subjForm-degreeId`" v-model="subjForm.degreeId" :disabled="!subjUniId" required
               class="w-full rounded-lg border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-purple-500 disabled:bg-gray-100 disabled:text-gray-400">
               <option value="">Selecciona…</option>
               <option v-for="d in subjDegrees" :key="d.id" :value="d.id">{{ d.name }}</option>
             </select>
           </div>
           <div class="space-y-1">
-            <label class="block text-sm font-medium text-gray-700">Nombre de la asignatura</label>
-            <input v-model="subjForm.name" required placeholder="Cálculo I"
+            <label :for="`${uid}-subjForm-name`" class="block text-sm font-medium text-gray-700">Nombre de la asignatura</label>
+            <input :id="`${uid}-subjForm-name`" v-model="subjForm.name" required placeholder="Cálculo I"
               class="w-full rounded-lg border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-purple-500" />
           </div>
           <div class="space-y-1">
-            <label class="block text-sm font-medium text-gray-700">Año del grado</label>
-            <input v-model.number="subjForm.year" type="number" min="1" max="6" required
+            <label :for="`${uid}-subjForm-year`" class="block text-sm font-medium text-gray-700">Año del grado</label>
+            <input :id="`${uid}-subjForm-year`" v-model.number="subjForm.year" type="number" min="1" max="6" required
               class="w-full rounded-lg border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-purple-500" />
           </div>
         </div>
@@ -553,16 +537,16 @@ function apiError(e: unknown): string {
       <form class="space-y-4" @submit.prevent="submitDegree">
         <div class="grid gap-4 sm:grid-cols-2">
           <div class="space-y-1">
-            <label class="block text-sm font-medium text-gray-700">Universidad</label>
-            <select v-model="degUniId" required
+            <label :for="`${uid}-degUniId`" class="block text-sm font-medium text-gray-700">Universidad</label>
+            <select :id="`${uid}-degUniId`" v-model="degUniId" required
               class="w-full rounded-lg border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-purple-500">
               <option value="">Selecciona…</option>
               <option v-for="u in universities" :key="u.id" :value="u.id">{{ u.acronym }} — {{ u.name }}</option>
             </select>
           </div>
           <div class="space-y-1">
-            <label class="block text-sm font-medium text-gray-700">Nombre del grado</label>
-            <input v-model="degForm.name" required placeholder="Grado en…" :disabled="!degUniId"
+            <label :for="`${uid}-degForm-name`" class="block text-sm font-medium text-gray-700">Nombre del grado</label>
+            <input :id="`${uid}-degForm-name`" v-model="degForm.name" required placeholder="Grado en…" :disabled="!degUniId"
               class="w-full rounded-lg border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-purple-500 disabled:bg-gray-100 disabled:text-gray-400" />
           </div>
         </div>

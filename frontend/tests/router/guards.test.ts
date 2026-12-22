@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import router from '../../src/router'
+import { reply } from '../support/server'
+import { server } from '../support/context'
 import { signIn } from '../support/session'
 
 const PRIVATE = ['/contribute', '/settings']
@@ -10,7 +12,11 @@ const PUBLIC = [
   ['/professors/p1', 'professor-detail'], ['/403', 'forbidden'],
 ]
 
-beforeEach(async () => { await router.push('/?inicio') })
+// La primera navegación intenta restaurar la sesión: aquí no hay cookie.
+beforeEach(async () => {
+  server.on('POST /token/refresh', reply(null, 401)).on('POST /logout', reply(null, 204))
+  await router.push('/?inicio')
+})
 
 const go = async (path: string) => {
   await router.push(path)

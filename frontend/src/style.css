@@ -1,4 +1,6 @@
 @import "tailwindcss";
+/* Las clases de los tests no son de la aplicación. */
+@source not "../tests";
 
 body {
   margin: 0;

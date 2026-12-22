@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import * as auth from '../../src/api/auth'
 import * as moderation from '../../src/api/moderation'
 import * as professors from '../../src/api/professors'
+import * as reviewTags from '../../src/api/reviewTags'
 import * as reviews from '../../src/api/reviews'
 import * as users from '../../src/api/users'
 import type { ReviewInputPayload } from '../../src/types/api'
@@ -50,6 +51,15 @@ const suites: Record<string, { module: object; cases: Case[] }> = {
       { name: 'createReview', run: () => reviews.createReview(reviewPayload), route: 'POST /api/reviews', body: reviewPayload, returns: 'response' },
       { name: 'updateReview', run: () => reviews.updateReview('r1', reviewPayload), route: 'PUT /api/reviews/r1', body: reviewPayload, returns: 'response' },
       { name: 'likeReview', run: () => reviews.likeReview('r1'), route: 'POST /api/reviews/r1/like', returns: 'data' },
+    ],
+  },
+  reviewTags: {
+    module: reviewTags,
+    cases: [
+      { name: 'listReviewTags', run: () => reviewTags.listReviewTags(), route: 'GET /api/review_tags', returns: 'member' },
+      { name: 'createReviewTag', run: () => reviewTags.createReviewTag('Amena'), route: 'POST /api/review_tags', body: { name: 'Amena' }, returns: 'data' },
+      { name: 'updateReviewTag', run: () => reviewTags.updateReviewTag('/api/review_tags/t1', { name: 'Amena', active: false }), route: 'PUT /api/review_tags/t1', body: { name: 'Amena', active: false }, returns: 'data' },
+      { name: 'deleteReviewTag', run: () => reviewTags.deleteReviewTag('/api/review_tags/t1'), route: 'DELETE /api/review_tags/t1', returns: 'void' },
     ],
   },
   moderation: {
@@ -130,23 +140,22 @@ it('updateUsername usa merge-patch: es lo único que acepta el PATCH', async () 
   expect(server.calls[0].headers['Content-Type']).toBe('application/merge-patch+json')
 })
 
-// BUG: el backend pagina de 30 en 30 (valor por defecto de API Platform) y
-// ninguna función pide más páginas: lo que pase de 30 no existe para la web.
-it.fails.each([
+// El backend pagina de 30 en 30 (valor por defecto de API Platform).
+it.each([
   ['universidades', 'GET /api/universities', () => professors.listUniversities()],
   ['grados', 'GET /api/degrees', () => professors.listDegreesByUniversity('u1')],
   ['asignaturas', 'GET /api/subjects', () => professors.listSubjectsByDegree('d1')],
-  ['vínculos', 'GET /api/professor_subjects', () => professors.listProfessorSubjects('p1')],
+  ['asignaturas de un profesor', 'GET /api/professor_subjects', () => professors.listProfessorSubjects('p1')],
+  ['profesores de una asignatura', 'GET /api/professor_subjects', () => professors.listProfessorSubjectsBySubject('s1')],
   ['profesores', 'GET /api/professors', () => professors.listProfessors()],
+  ['profesores de una universidad', 'GET /api/professors', () => professors.listProfessorsByUniversity('/api/universities/u1')],
   ['denuncias', 'GET /api/reports', () => moderation.listReports()],
   ['solicitudes RGPD', 'GET /api/data_requests', () => moderation.listDataRequests()],
 ] as const)('la lista de %s incluye lo que pasa de la primera página', async (_, route, run) => {
   const all = Array.from({ length: 31 }, (_, i) => ({ id: String(i) }))
   const url = route.replace('GET ', '')
   const second = `${url}?page=2`
-  server.on(route, ({ params }) => reply(params.page === 2
-    ? { ...collection(all.slice(30)), totalItems: 31 }
-    : { ...collection(all.slice(0, 30)), totalItems: 31, view: { '@id': url, next: second } }))
+  server.on(route, reply({ ...collection(all.slice(0, 30)), totalItems: 31, view: { '@id': url, next: second } }))
   server.on(`GET ${second}`, reply({ ...collection(all.slice(30)), totalItems: 31 }))
 
   expect(await run()).toHaveLength(31)

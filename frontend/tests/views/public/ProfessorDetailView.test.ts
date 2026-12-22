@@ -3,8 +3,8 @@ import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import ProfessorDetailView from '../../../src/views/public/ProfessorDetailView.vue'
 import type { ReviewOutput } from '../../../src/types/api'
 import { collection, networkError, reply } from '../../support/server'
-import { server, takeUncaught } from '../../support/context'
-import { degree, professor, professorSubject, review, subject, university } from '../../support/fixtures'
+import { server } from '../../support/context'
+import { degree, professor, professorSubject, review, reviewTag, subject, university, withoutNulls } from '../../support/fixtures'
 import type { Session } from '../../support/session'
 import { answer, button, buttons, click, field, fill, link, mountView, options, page, pageText } from '../../support/mount'
 
@@ -12,6 +12,7 @@ const REVIEWS = 'GET /api/reviews'
 const LIKE = 'POST /api/reviews/r1/like'
 const REPORT = 'POST /api/reports'
 const CLAIM = 'POST /api/data_requests'
+const TAGS = 'GET /api/review_tags'
 
 beforeEach(() => {
   server
@@ -23,6 +24,7 @@ beforeEach(() => {
     ])))
     .on('GET /api/subjects/s1', reply(subject()))
     .on('GET /api/subjects/s2', reply(subject({ '@id': '/api/subjects/s2', id: 's2', name: 'Álgebra' })))
+    .on(TAGS, reply(collection([])))
 })
 
 const setup = (session: Session = 'anon') =>
@@ -45,12 +47,35 @@ describe('cabecera', () => {
     expect(back).toHaveBeenCalledOnce()
   })
 
-  // BUG ProfessorDetailView.vue: sin catch ni estado de carga; una
-  // ficha inexistente, retirada o caída deja la página en blanco.
-  it.fails.each([['404', reply(null, 404)], ['red caída', networkError()]])('%s: explica qué pasa', async (_, r) => {
+  it.each([
+    ['404', reply(null, 404), 'Este profesor no existe o su ficha no está disponible.'],
+    ['500', reply(null, 500), 'No se pudo cargar la ficha.'],
+    ['red caída', networkError(), 'No se pudo cargar la ficha.'],
+  ])('%s: explica qué pasa y deja reintentar', async (_, r, message) => {
     server.on('GET /api/professors/p1', r)
+    const { wrapper } = await setup('user')
+    expect(pageText()).toContain(message)
+    expect(link(wrapper, 'Volver al inicio').attributes('href')).toBe('/')
+    expect(wrapper.find('form').exists()).toBe(false)
+
+    server.on('GET /api/professors/p1', reply(professor()))
+    await click(wrapper, 'Reintentar')
+    expect(wrapper.find('h1').text()).toBe('Marta Ruiz')
+  })
+
+  it('mientras carga, lo dice', async () => {
+    const pending = server.hold('GET /api/professors/p1')
     await setup()
-    expect(pageText()).not.toBe('')
+    expect(pageText()).toBe('Cargando…')
+    pending.resolve(reply(professor()))
+    await flushPromises()
+    expect(pageText()).not.toContain('Cargando…')
+  })
+
+  it('una asignatura que no carga no estorba a las demás', async () => {
+    server.on('GET /api/subjects/s1', reply(null, 500))
+    const { wrapper } = await setup('user')
+    expect(options(field(wrapper, 'Asignatura'))).toEqual(['Álgebra'])
   })
 })
 
@@ -67,9 +92,13 @@ describe('reseñas', () => {
     for (const t of ['ana', 'Cálculo', 'Informática', '2026-05-01', '3/10', '4/10', '9/10']) expect(pageText()).toContain(t)
   })
 
-  it('no inventa las notas que faltan', async () => {
+  // La API omite las claves null: undefined no es una respuesta negativa.
+  it.each([['null', review()], ['ausentes', withoutNulls(review())]])('no inventa lo que nadie respondió (%s)', async (_, r) => {
+    server.on(REVIEWS, reply(collection([r])))
     await setup()
-    expect(pageText()).not.toContain('Carga de trabajo')
+    for (const t of ['✓', '✗', 'Fama de', 'Los fallos restan', 'Pasa lista', 'Dificultad de aprobar', 'Carga de trabajo', '/10']) {
+      expect(pageText()).not.toContain(t)
+    }
   })
 
   const shown: [string, keyof ReviewOutput][] = [
@@ -248,8 +277,10 @@ describe('formulario de reseña', () => {
     expect({ ps, scoreGlobal, scoreDifficulty, scoreWorkload, scoreExamDifficulty }).toEqual({
       ps: '/api/professor_subjects/ps1', scoreGlobal: 5, scoreDifficulty: 3, scoreWorkload: 10, scoreExamDifficulty: 1,
     })
-    expect(Object.keys(rest)).toHaveLength(35)
-    expect(new Set(Object.values(rest))).toEqual(new Set([null]))
+    const { tags, ...answers } = rest
+    expect(tags).toEqual([])
+    expect(Object.keys(answers)).toHaveLength(35)
+    expect(new Set(Object.values(answers))).toEqual(new Set([null]))
   })
 
   it('manda la asignatura y la nota global elegidas', async () => {
@@ -355,8 +386,12 @@ describe('formulario de reseña', () => {
   it.each([
     ['409 con detalle', reply({ detail: 'Espera 12 días' }, 409), 'Espera 12 días (el plazo se cuenta desde tu última edición de esta reseña)'],
     ['409 sin detalle', reply(null, 409), 'Ya reseñaste esto recientemente.'],
-    ['422', reply({ violations: [{ message: 'x' }] }, 422), 'No se pudo enviar la reseña.'],
-    ['429', reply({ detail: 'x' }, 429), 'No se pudo enviar la reseña.'],
+    ['422', reply({ detail: 'x', violations: [{ message: 'Uno.' }, { message: 'Dos.' }] }, 422), 'Uno. Dos.'],
+    ['422 solo con detalle', reply({ detail: 'Etiqueta retirada.' }, 422), 'Etiqueta retirada.'],
+    ['422 sin detalle', reply(null, 422), 'No se pudo enviar la reseña.'],
+    ['429', reply({ detail: 'Demasiadas reseñas creadas.' }, 429), 'Demasiadas reseñas creadas.'],
+    ['429 sin detalle', reply(null, 429), 'Demasiadas reseñas en poco tiempo.'],
+    ['500', reply({ detail: 'Internal Server Error' }, 500), 'No se pudo enviar la reseña.'],
     ['red caída', networkError(), 'No se pudo enviar la reseña.'],
   ])('%s: avisa y conserva lo rellenado', async (_, r, message) => {
     server.on(POST, r)
@@ -377,14 +412,87 @@ describe('formulario de reseña', () => {
     await flushPromises()
   })
 
-  // BUG ProfessorDetailView.vue: loadAll() comparte try con el envío.
-  it.fails('si la reseña se guarda pero falla la recarga, no dice que no se envió', async () => {
+  it('si la reseña se guarda pero falla la recarga, no dice que no se envió', async () => {
     server.on(POST, reply({}, 201))
     const { wrapper } = await setup('user')
     await rate(wrapper)
     server.on(REVIEWS, reply(null, 500))
     await click(wrapper, SEND)
     expect(pageText()).not.toContain('No se pudo enviar la reseña.')
+    expect(pageText()).toContain('Tu reseña se ha guardado')
+    expect(button(wrapper, SEND).attributes('disabled')).toBeDefined()
+  })
+})
+
+describe('etiquetas', () => {
+  const POST = 'POST /api/reviews'
+  const MAX = 5
+  const many = Array.from({ length: MAX + 1 }, (_, i) =>
+    reviewTag({ '@id': `/api/review_tags/t${i}`, id: `t${i}`, name: `Etiqueta ${i}` }))
+  const tag = (w: VueWrapper, name: string) => field(w, name) as ReturnType<typeof field>
+  const toggle = async (w: VueWrapper, name: string, on = true) => {
+    await tag(w, name).setValue(on)
+  }
+  async function send(w: VueWrapper) {
+    for (const q of ['Dificultad de aprobar', 'Carga de trabajo', 'Dificultad exámenes']) await answer(w, q, '5')
+    await click(w, 'Enviar reseña')
+  }
+
+  it('se muestran en la reseña que las tiene', async () => {
+    server.on(REVIEWS, reply(collection([review({ tags: [{ id: 't1', name: 'Clases amenas' }] }), review({ id: 'r2' })])))
+    const { wrapper } = await setup()
+    const lists = wrapper.findAll('ul[aria-label="Etiquetas"]')
+    expect(lists.map((l) => l.text())).toEqual(['Clases amenas'])
+  })
+
+  it('viajan como IRI y se vacían tras enviar', async () => {
+    server.on(TAGS, reply(collection(many))).on(POST, reply({}, 201))
+    const { wrapper } = await setup('user')
+    for (const name of ['Etiqueta 0', 'Etiqueta 1', 'Etiqueta 2']) await toggle(wrapper, name)
+    await toggle(wrapper, 'Etiqueta 1', false)
+    await send(wrapper)
+    expect(server.bodies(POST)).toMatchObject([{ tags: ['/api/review_tags/t0', '/api/review_tags/t2'] }])
+    expect(pageText()).toContain('Seleccionadas: 0 de 5.')
+  })
+
+  it('no deja pasar de cinco, y quitar una libera el resto', async () => {
+    server.on(TAGS, reply(collection(many)))
+    const { wrapper } = await setup('user')
+    for (const t of many.slice(0, MAX)) await toggle(wrapper, t.name)
+    expect(pageText()).toContain('Seleccionadas: 5 de 5.')
+    expect(tag(wrapper, 'Etiqueta 5').element.disabled).toBe(true)
+    expect(tag(wrapper, 'Etiqueta 0').element.disabled).toBe(false)
+    await toggle(wrapper, 'Etiqueta 0', false)
+    expect(tag(wrapper, 'Etiqueta 5').element.disabled).toBe(false)
+  })
+
+  // Un admin también recibe las retiradas.
+  it('no ofrece las retiradas', async () => {
+    server.on(TAGS, reply(collection([reviewTag(), reviewTag({ id: 't2', '@id': '/api/review_tags/t2', name: 'Vieja', active: false })])))
+    await setup('admin')
+    expect(pageText()).toContain('Clases amenas')
+    expect(pageText()).not.toContain('Vieja')
+  })
+
+  it.each([['500', reply(null, 500)], ['red caída', networkError()]])('si no cargan (%s), la ficha y el formulario siguen sirviendo', async (_, r) => {
+    server.on(TAGS, r).on(POST, reply({}, 201))
+    const { wrapper } = await setup('user')
+    expect(wrapper.find('h1').text()).toBe('Marta Ruiz')
+    await send(wrapper)
+    expect(server.bodies(POST)).toMatchObject([{ tags: [] }])
+  })
+
+  it('si el envío falla por una etiqueta retirada, la quita y conserva las demás', async () => {
+    server.sequence(TAGS, reply(collection(many)), reply(collection(many.slice(1))))
+    server.on(POST, reply({ detail: 'Etiqueta retirada.' }, 422))
+    const { wrapper } = await setup('user')
+    await toggle(wrapper, 'Etiqueta 0')
+    await toggle(wrapper, 'Etiqueta 1')
+    await send(wrapper)
+    expect(pageText()).toContain('Etiqueta retirada.')
+    expect(pageText()).not.toContain('Etiqueta 0')
+    await click(wrapper, 'Enviar reseña')
+    expect(server.bodies(POST)[1]).toMatchObject({ tags: ['/api/review_tags/t1'] })
   })
 })
 
@@ -616,9 +724,7 @@ describe('añadir asignatura', () => {
     expect(server.callsTo('GET /api/universities')).toHaveLength(1)
   })
 
-  // BUG ProfessorDetailView.vue: la opción nueva se guarda con IRI vacía en
-  // vez de la que devuelve la API; reseñarla sin recargar envía ''.
-  it.fails('se puede reseñar la asignatura recién añadida', async () => {
+  it('se puede reseñar la asignatura recién añadida', async () => {
     server.on('POST /api/reviews', reply({}, 201))
     const wrapper = await pick()
     await click(wrapper, 'Añadir asignatura')
@@ -629,11 +735,13 @@ describe('añadir asignatura', () => {
     await click(wrapper, 'Enviar reseña')
     expect(server.bodies('POST /api/reviews')).toMatchObject([{ professorSubject: '/api/professor_subjects/ps3' }])
   })
-})
 
-it('un fallo de carga no deja nada a medias', async () => {
-  server.on(REVIEWS, reply(null, 500))
-  const { wrapper } = await setup('user')
-  expect(wrapper.find('form').exists()).toBe(false)
-  takeUncaught()
+  it('la primera asignatura queda elegida para reseñar', async () => {
+    server.on('GET /api/professor_subjects', reply(collection([]))).on('POST /api/reviews', reply({}, 201))
+    const wrapper = await pick()
+    await click(wrapper, 'Añadir asignatura')
+    for (const q of ['Dificultad de aprobar', 'Carga de trabajo', 'Dificultad exámenes']) await answer(wrapper, q, '5')
+    await click(wrapper, 'Enviar reseña')
+    expect(server.bodies('POST /api/reviews')).toMatchObject([{ professorSubject: '/api/professor_subjects/ps3' }])
+  })
 })

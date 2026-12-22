@@ -1,6 +1,6 @@
 import type {
   DataRequest, Degree, ModerationQueueItem, Professor, ProfessorSearchResult,
-  ProfessorSubject, Report, ReviewOutput, Subject, University,
+  ProfessorSubject, Report, ReviewOutput, ReviewTag, Subject, University,
 } from '../../src/types/api'
 
 export const university = (o: Partial<University> = {}): University => ({
@@ -42,12 +42,21 @@ export const review = (o: Partial<ReviewOutput> = {}): ReviewOutput => ({
   hasPartialExams: null, savesPartialGrades: null, assignmentsBoostGradeALot: null, hasFinalExam: null,
   canPassWithoutAttending: null, extraPoints: null, averagesEvenIfFail: null, reputationHard: null,
   takesAttendance: null, attendanceFrequency: null, penalizesSpelling: null, allowsLateSubmissions: null,
-  requiresTutoringSessions: null, hasRecordedClassesOrOnlineMaterial: null, ...o,
+  requiresTutoringSessions: null, hasRecordedClassesOrOnlineMaterial: null, tags: [], ...o,
+})
+
+export const reviewTag = (o: Partial<ReviewTag> = {}): ReviewTag => ({
+  '@id': '/api/review_tags/t1', id: 't1', name: 'Clases amenas', active: true, ...o,
 })
 
 export const queueItem = (o: Partial<ModerationQueueItem> = {}): ModerationQueueItem => ({
   type: 'professor', id: 'p1', summary: 'Marta Ruiz', status: 'pending', reported: false, ...o,
 })
+
+/** Como lo manda la API: sin las claves que valen null. */
+export function withoutNulls<T extends object>(o: T): T {
+  return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== null)) as T
+}
 
 export const report = (o: Partial<Report> = {}): Report => ({
   '@id': '/api/reports/rep1', id: 'rep1', review: null, professor: '/api/professors/p1', subject: null, degree: null,

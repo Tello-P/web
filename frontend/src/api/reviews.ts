@@ -1,11 +1,8 @@
-import { http, type JsonLdCollection } from './http'
+import { getAll, http } from './http'
 import type { ReviewInputPayload, ReviewOutput } from '../types/api'
 
-export async function listReviewsByProfessor(professorId: string): Promise<ReviewOutput[]> {
-  const { data } = await http.get<JsonLdCollection<ReviewOutput>>('/api/reviews', {
-    params: { professor: professorId },
-  })
-  return data.member
+export function listReviewsByProfessor(professorId: string): Promise<ReviewOutput[]> {
+  return getAll<ReviewOutput>('/api/reviews', { professor: professorId })
 }
 
 export function createReview(payload: ReviewInputPayload) {

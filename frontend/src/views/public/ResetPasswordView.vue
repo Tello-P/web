@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { onUnmounted, ref, useId } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { requestPasswordReset, resetPassword } from '../../api/auth'
+
+const uid = useId()
 
 const route = useRoute()
 const router = useRouter()
@@ -16,6 +18,9 @@ const sending = ref(false)
 const requested = ref(false)
 const done = ref(false)
 const error = ref<string | null>(null)
+
+let redirectTimer: ReturnType<typeof setTimeout> | undefined
+onUnmounted(() => clearTimeout(redirectTimer))
 
 async function submitRequest() {
   sending.value = true
@@ -39,7 +44,7 @@ async function submitReset() {
   try {
     await resetPassword(token.value, newPassword.value)
     done.value = true
-    setTimeout(() => router.push({ name: 'login' }), 1500)
+    redirectTimer = setTimeout(() => router.push({ name: 'login' }), 1500)
   } catch (e: unknown) {
     const data = (e as { response?: { data?: { errors?: Record<string, string> } } })?.response?.data
     error.value = data?.errors ? Object.values(data.errors).join(' ') : 'El enlace no es válido o ha caducado.'
@@ -65,8 +70,8 @@ async function submitReset() {
 
       <form v-else-if="token" class="space-y-4" @submit.prevent="submitReset">
         <div class="space-y-1">
-          <label class="block text-sm font-medium text-gray-700">Contraseña nueva</label>
-          <input
+          <label :for="`${uid}-newPassword`" class="block text-sm font-medium text-gray-700">Contraseña nueva</label>
+          <input :id="`${uid}-newPassword`"
             v-model="newPassword"
             type="password"
             required
@@ -89,8 +94,8 @@ async function submitReset() {
 
       <form v-else class="space-y-4" @submit.prevent="submitRequest">
         <div class="space-y-1">
-          <label class="block text-sm font-medium text-gray-700">Email institucional</label>
-          <input
+          <label :for="`${uid}-email`" class="block text-sm font-medium text-gray-700">Email institucional</label>
+          <input :id="`${uid}-email`"
             v-model="email"
             type="email"
             required

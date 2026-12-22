@@ -23,6 +23,26 @@ export interface JsonLdCollection<T> {
   '@type': string
   totalItems?: number
   member: T[]
+  view?: { '@id': string; next?: string }
+}
+
+// 3.000 elementos: muy por encima de lo previsto, y corta un bucle.
+const MAX_PAGES = 100
+
+/** Colección completa: la API pagina de 30 en 30 y enlaza la siguiente en `view.next`. */
+export async function getAll<T>(url: string, params?: Record<string, unknown>): Promise<T[]> {
+  let { data } = await http.get<JsonLdCollection<T>>(url, { params })
+  const items = [...data.member]
+  for (let page = 1; data.view?.next; page++) {
+    if (page === MAX_PAGES) {
+      console.warn(`${url}: lista cortada en ${MAX_PAGES} páginas.`)
+      break
+    }
+    // `next` ya lleva los filtros de la petición original.
+    ;({ data } = await http.get<JsonLdCollection<T>>(data.view.next))
+    items.push(...data.member)
+  }
+  return items
 }
 
 interface RetriableConfig extends InternalAxiosRequestConfig {
@@ -63,18 +83,17 @@ http.interceptors.request.use((config) => {
 // invalidarían la segunda.
 let sharedRefresh: Promise<string> | null = null
 
+// Un 401 de estas rutas no significa "access token caducado": son credenciales
+// incorrectas o la propia sesión que se acaba. Refrescar no lo arregla y, en
+// /token/refresh y /logout, entraría en bucle.
+const SESSION_ROUTES = ['/login', '/logout', '/token/refresh']
+
 http.interceptors.response.use(
   (response) => response,
   async (error) => {
     const config = error.config as RetriableConfig | undefined
 
-    // La propia llamada de refresh nunca se reintenta a través de este
-    // interceptor: si /token/refresh devuelve 401, el problema es el
-    // refresh token (expirado/ya usado), no el access token, y reintentarla
-    // aquí entraría en bucle contra sí misma.
-    const isRefreshCall = config?.url?.includes('/token/refresh')
-
-    if (error.response?.status === 401 && config && !config._retried && !isRefreshCall) {
+    if (error.response?.status === 401 && config && !config._retried && !SESSION_ROUTES.includes(config.url ?? '')) {
       config._retried = true
 
       try {

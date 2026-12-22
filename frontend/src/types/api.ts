@@ -1,3 +1,6 @@
+// La API omite los campos null: donde el tipo dice `| null` puede llegar
+// undefined. Comparar siempre con `!= null`, nunca con `!== null`.
+//
 // Refleja los DTOs reales del backend (backend/src/ApiResource), no las
 // entidades Doctrine — la API nunca expone las entidades directamente.
 
@@ -207,6 +210,7 @@ export interface Report {
   '@id': string
   id: string
   review: string | null
+  reviewComment?: string | null
   professor: string | null
   subject: string | null
   degree: string | null
@@ -237,6 +241,7 @@ export interface DataRequest {
   professor: string | null
   status: 'pending' | 'in_review' | 'resolved' | 'rejected'
   slaDeadline: string
+  identityVerifiedAt?: string | null
   resolutionNote: string | null
 }
 

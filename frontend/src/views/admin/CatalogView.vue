@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch, computed, onMounted } from 'vue'
+import { ref, watch, computed, onMounted, useId } from 'vue'
 import {
   listUniversities, listDegreesByUniversity, listSubjectsByDegree,
   createUniversity, updateUniversity, deleteUniversity,
@@ -9,6 +9,8 @@ import {
 } from '../../api/professors'
 import ReviewTagsPanel from '../../components/admin/ReviewTagsPanel.vue'
 import type { University, Degree, Subject, Professor } from '../../types/api'
+
+const uid = useId()
 
 type Tab = 'universities' | 'degrees' | 'subjects' | 'professors' | 'tags'
 const tab = ref<Tab>('universities')
@@ -244,18 +246,18 @@ onMounted(loadUniversities)
         <h2 class="text-base font-semibold text-gray-700">Nueva universidad</h2>
         <form class="grid gap-3 sm:grid-cols-3" @submit.prevent="submitUniversity">
           <div class="space-y-1">
-            <label class="block text-sm font-medium text-gray-700">Nombre</label>
-            <input v-model="uniForm.name" required placeholder="Universidad de…"
+            <label :for="`${uid}-uniForm-name`" class="block text-sm font-medium text-gray-700">Nombre</label>
+            <input :id="`${uid}-uniForm-name`" v-model="uniForm.name" required placeholder="Universidad de…"
               class="w-full rounded-lg border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-purple-500" />
           </div>
           <div class="space-y-1">
-            <label class="block text-sm font-medium text-gray-700">Acrónimo</label>
-            <input v-model="uniForm.acronym" required placeholder="UXX"
+            <label :for="`${uid}-uniForm-acronym`" class="block text-sm font-medium text-gray-700">Acrónimo</label>
+            <input :id="`${uid}-uniForm-acronym`" v-model="uniForm.acronym" required placeholder="UXX"
               class="w-full rounded-lg border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-purple-500" />
           </div>
           <div class="space-y-1">
-            <label class="block text-sm font-medium text-gray-700">Dominio email</label>
-            <input v-model="uniForm.emailDomain" required placeholder="alumnos.uni.es"
+            <label :for="`${uid}-uniForm-emailDomain`" class="block text-sm font-medium text-gray-700">Dominio email</label>
+            <input :id="`${uid}-uniForm-emailDomain`" v-model="uniForm.emailDomain" required placeholder="alumnos.uni.es"
               class="w-full rounded-lg border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-purple-500" />
           </div>
           <p v-if="uniError" class="sm:col-span-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">{{ uniError }}</p>
@@ -288,9 +290,9 @@ onMounted(loadUniversities)
               <tr v-else class="bg-purple-50">
                 <td class="px-4 py-3" colspan="3">
                   <div class="grid gap-2 sm:grid-cols-3 items-end">
-                    <input v-model="uniEditForm.name" placeholder="Nombre" class="rounded-lg border border-purple-300 px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500" />
-                    <input v-model="uniEditForm.acronym" placeholder="Acrónimo" class="rounded-lg border border-purple-300 px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500" />
-                    <input v-model="uniEditForm.emailDomain" placeholder="Dominio email" class="rounded-lg border border-purple-300 px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500" />
+                    <input v-model="uniEditForm.name" placeholder="Nombre" aria-label="Nombre" class="rounded-lg border border-purple-300 px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500" />
+                    <input v-model="uniEditForm.acronym" placeholder="Acrónimo" aria-label="Acrónimo" class="rounded-lg border border-purple-300 px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500" />
+                    <input v-model="uniEditForm.emailDomain" placeholder="Dominio email" aria-label="Dominio email" class="rounded-lg border border-purple-300 px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500" />
                     <div class="sm:col-span-3 flex gap-2 items-center">
                       <button @click="saveUniEdit(u)" :disabled="uniEditSaving"
                         class="rounded-lg bg-purple-700 px-3 py-1.5 text-xs text-white hover:bg-purple-800 transition disabled:opacity-50">{{ uniEditSaving ? '…' : 'Guardar' }}</button>
@@ -315,16 +317,16 @@ onMounted(loadUniversities)
         <h2 class="text-base font-semibold text-gray-700">Nuevo grado</h2>
         <form class="grid gap-3 sm:grid-cols-2" @submit.prevent="submitDegree">
           <div class="space-y-1">
-            <label class="block text-sm font-medium text-gray-700">Universidad</label>
-            <select v-model="degreeForm.universityId" required
+            <label :for="`${uid}-degreeForm-universityId`" class="block text-sm font-medium text-gray-700">Universidad</label>
+            <select :id="`${uid}-degreeForm-universityId`" v-model="degreeForm.universityId" required
               class="w-full rounded-lg border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-purple-500">
               <option value="">Selecciona…</option>
               <option v-for="u in universities" :key="u.id" :value="u.id">{{ u.name }}</option>
             </select>
           </div>
           <div class="space-y-1">
-            <label class="block text-sm font-medium text-gray-700">Nombre del grado</label>
-            <input v-model="degreeForm.name" required placeholder="Grado en…"
+            <label :for="`${uid}-degreeForm-name`" class="block text-sm font-medium text-gray-700">Nombre del grado</label>
+            <input :id="`${uid}-degreeForm-name`" v-model="degreeForm.name" required placeholder="Grado en…"
               class="w-full rounded-lg border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-purple-500" />
           </div>
           <p v-if="degreeError" class="sm:col-span-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">{{ degreeError }}</p>
@@ -339,8 +341,8 @@ onMounted(loadUniversities)
 
       <div class="rounded-xl border border-gray-200 bg-white shadow-sm p-5 space-y-3">
         <div class="space-y-1">
-          <label class="block text-sm font-medium text-gray-700">Filtrar por universidad</label>
-          <select v-model="degreeUniversityId"
+          <label :for="`${uid}-degreeUniversityId`" class="block text-sm font-medium text-gray-700">Filtrar por universidad</label>
+          <select :id="`${uid}-degreeUniversityId`" v-model="degreeUniversityId"
             class="w-full max-w-sm rounded-lg border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-purple-500">
             <option value="">Todas</option>
             <option v-for="u in universities" :key="u.id" :value="u.id">{{ u.name }}</option>
@@ -364,7 +366,7 @@ onMounted(loadUniversities)
               <tr v-else class="bg-purple-50">
                 <td class="px-4 py-3" colspan="2">
                   <div class="flex items-center gap-2">
-                    <input v-model="degEditName"
+                    <input v-model="degEditName" aria-label="Nombre del grado"
                       class="flex-1 rounded-lg border border-purple-300 px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500" />
                     <button @click="saveDegEdit(d)" :disabled="degEditSaving"
                       class="rounded-lg bg-purple-700 px-3 py-1.5 text-xs text-white hover:bg-purple-800 transition disabled:opacity-50">{{ degEditSaving ? '…' : 'Guardar' }}</button>
@@ -392,29 +394,29 @@ onMounted(loadUniversities)
         <h2 class="text-base font-semibold text-gray-700">Nueva asignatura</h2>
         <form class="grid gap-3 sm:grid-cols-2" @submit.prevent="submitSubject">
           <div class="space-y-1">
-            <label class="block text-sm font-medium text-gray-700">Universidad</label>
-            <select v-model="subjUniversityId"
+            <label :for="`${uid}-subjUniversityId`" class="block text-sm font-medium text-gray-700">Universidad</label>
+            <select :id="`${uid}-subjUniversityId`" v-model="subjUniversityId"
               class="w-full rounded-lg border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-purple-500">
               <option value="">Selecciona…</option>
               <option v-for="u in universities" :key="u.id" :value="u.id">{{ u.name }}</option>
             </select>
           </div>
           <div class="space-y-1">
-            <label class="block text-sm font-medium text-gray-700">Grado</label>
-            <select v-model="subjectForm.degreeId" :disabled="!subjUniversityId" required
+            <label :for="`${uid}-subjectForm-degreeId`" class="block text-sm font-medium text-gray-700">Grado</label>
+            <select :id="`${uid}-subjectForm-degreeId`" v-model="subjectForm.degreeId" :disabled="!subjUniversityId" required
               class="w-full rounded-lg border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-purple-500 disabled:bg-gray-100 disabled:text-gray-400">
               <option value="">Selecciona…</option>
               <option v-for="d in subjDegrees" :key="d.id" :value="d.id">{{ d.name }}</option>
             </select>
           </div>
           <div class="space-y-1">
-            <label class="block text-sm font-medium text-gray-700">Nombre</label>
-            <input v-model="subjectForm.name" required placeholder="Nombre de la asignatura"
+            <label :for="`${uid}-subjectForm-name`" class="block text-sm font-medium text-gray-700">Nombre</label>
+            <input :id="`${uid}-subjectForm-name`" v-model="subjectForm.name" required placeholder="Nombre de la asignatura"
               class="w-full rounded-lg border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-purple-500" />
           </div>
           <div class="space-y-1">
-            <label class="block text-sm font-medium text-gray-700">Año</label>
-            <input v-model.number="subjectForm.year" type="number" min="1" max="6" required
+            <label :for="`${uid}-subjectForm-year`" class="block text-sm font-medium text-gray-700">Año</label>
+            <input :id="`${uid}-subjectForm-year`" v-model.number="subjectForm.year" type="number" min="1" max="6" required
               class="w-full rounded-lg border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-purple-500" />
           </div>
           <p v-if="subjectError" class="sm:col-span-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">{{ subjectError }}</p>
@@ -430,16 +432,16 @@ onMounted(loadUniversities)
       <div class="rounded-xl border border-gray-200 bg-white shadow-sm p-5 space-y-3">
         <div class="grid gap-3 sm:grid-cols-2">
           <div class="space-y-1">
-            <label class="block text-sm font-medium text-gray-700">Filtrar por universidad</label>
-            <select v-model="subjUniversityId"
+            <label :for="`${uid}-subjUniversityId-2`" class="block text-sm font-medium text-gray-700">Filtrar por universidad</label>
+            <select :id="`${uid}-subjUniversityId-2`" v-model="subjUniversityId"
               class="w-full rounded-lg border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-purple-500">
               <option value="">Selecciona…</option>
               <option v-for="u in universities" :key="u.id" :value="u.id">{{ u.name }}</option>
             </select>
           </div>
           <div class="space-y-1">
-            <label class="block text-sm font-medium text-gray-700">Filtrar por grado</label>
-            <select v-model="subjDegreeId" :disabled="!subjUniversityId"
+            <label :for="`${uid}-subjDegreeId`" class="block text-sm font-medium text-gray-700">Filtrar por grado</label>
+            <select :id="`${uid}-subjDegreeId`" v-model="subjDegreeId" :disabled="!subjUniversityId"
               class="w-full rounded-lg border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-purple-500 disabled:bg-gray-100 disabled:text-gray-400">
               <option value="">Todos</option>
               <option v-for="d in subjDegrees" :key="d.id" :value="d.id">{{ d.name }}</option>
@@ -465,9 +467,9 @@ onMounted(loadUniversities)
               <tr v-else class="bg-purple-50">
                 <td class="px-4 py-3" colspan="3">
                   <div class="flex items-center gap-2 flex-wrap">
-                    <input v-model="subjEditForm.name" placeholder="Nombre"
+                    <input v-model="subjEditForm.name" placeholder="Nombre" aria-label="Nombre"
                       class="flex-1 min-w-40 rounded-lg border border-purple-300 px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500" />
-                    <input v-model.number="subjEditForm.year" type="number" min="1" max="6" placeholder="Año"
+                    <input v-model.number="subjEditForm.year" type="number" min="1" max="6" placeholder="Año" aria-label="Año"
                       class="w-16 rounded-lg border border-purple-300 px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500" />
                     <button @click="saveSubjEdit(s)" :disabled="subjEditSaving"
                       class="rounded-lg bg-purple-700 px-3 py-1.5 text-xs text-white hover:bg-purple-800 transition disabled:opacity-50">{{ subjEditSaving ? '…' : 'Guardar' }}</button>
@@ -495,8 +497,8 @@ onMounted(loadUniversities)
         <h2 class="text-base font-semibold text-gray-700">Nuevo profesor</h2>
         <form class="flex gap-3 items-end" @submit.prevent="submitProfessor">
           <div class="flex-1 space-y-1">
-            <label class="block text-sm font-medium text-gray-700">Nombre completo</label>
-            <input v-model="profForm.fullName" required placeholder="Nombre Apellido"
+            <label :for="`${uid}-profForm-fullName`" class="block text-sm font-medium text-gray-700">Nombre completo</label>
+            <input :id="`${uid}-profForm-fullName`" v-model="profForm.fullName" required placeholder="Nombre Apellido"
               class="w-full rounded-lg border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-purple-500" />
           </div>
           <button type="submit" :disabled="profSaving"
@@ -509,7 +511,7 @@ onMounted(loadUniversities)
 
       <div class="rounded-xl border border-gray-200 bg-white shadow-sm overflow-hidden">
         <div class="p-4 border-b border-gray-100">
-          <input v-model="profSearch" placeholder="Buscar por nombre…"
+          <input v-model="profSearch" placeholder="Buscar por nombre…" aria-label="Buscar por nombre"
             class="w-full max-w-sm rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500" />
         </div>
         <table class="w-full text-sm">
@@ -540,7 +542,7 @@ onMounted(loadUniversities)
               <tr v-else class="bg-purple-50">
                 <td class="px-4 py-3" colspan="4">
                   <div class="flex items-center gap-3">
-                    <input v-model="editName" required
+                    <input v-model="editName" required aria-label="Nombre del profesor"
                       class="flex-1 rounded-lg border border-purple-300 px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500" />
                     <button @click="saveEdit(p.id)" :disabled="editSaving"
                       class="rounded-lg bg-purple-700 px-3 py-1.5 text-xs text-white hover:bg-purple-800 transition disabled:opacity-50">{{ editSaving ? '…' : 'Guardar' }}</button>

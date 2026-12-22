@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted, computed } from 'vue'
+import { ref, onMounted, computed, useId } from 'vue'
 import { useRouter } from 'vue-router'
 import {
   getProfessor, listProfessorSubjects, getSubject,
@@ -11,7 +11,10 @@ import { listReviewTags } from '../../api/reviewTags'
 import { submitProfessorClaim } from '../../api/moderation'
 import { submitReport } from '../../api/users'
 import { useAuthStore } from '../../stores/auth'
+import { errorMessage, errorStatus } from '../../utils/errors'
 import type { Professor, ProfessorSubject, ReviewOutput, ReviewInputPayload, ReviewTag, University, Degree, Subject } from '../../types/api'
+
+const uid = useId()
 
 const props = defineProps<{ id: string }>()
 const auth = useAuthStore()
@@ -39,18 +42,30 @@ async function loadAll() {
   professor.value = profData
   reviews.value = reviewsData
 
-  subjectOptions.value = await Promise.all(
-    professorSubjects.map(async (ps: ProfessorSubject) => {
-      const subject = await getSubject(ps.subject)
-      return { professorSubjectIri: ps['@id'], subjectName: subject.name }
-    }),
-  )
+  // Una asignatura que no carga no debe dejar sin reseñar las demás.
+  const subjects = await Promise.allSettled(professorSubjects.map((ps: ProfessorSubject) => getSubject(ps.subject)))
+  subjectOptions.value = subjects.flatMap((s, i) => (s.status === 'fulfilled'
+    ? [{ professorSubjectIri: professorSubjects[i]['@id'], subjectName: s.value.name }]
+    : []))
   if (subjectOptions.value.length > 0) {
     selectedProfessorSubject.value = subjectOptions.value[0].professorSubjectIri
   }
 }
 
-onMounted(loadAll)
+const loadError = ref('')
+
+async function load() {
+  loadError.value = ''
+  try {
+    await loadAll()
+  } catch (e) {
+    loadError.value = errorStatus(e) === 404
+      ? 'Este profesor no existe o su ficha no está disponible.'
+      : 'No se pudo cargar la ficha. Inténtalo de nuevo.'
+  }
+}
+
+onMounted(load)
 
 const averageLabel = computed(() => professor.value?.globalRatingCache.toFixed(1) ?? '—')
 
@@ -58,6 +73,7 @@ const averageLabel = computed(() => professor.value?.globalRatingCache.toFixed(1
 
 const selectedProfessorSubject = ref('')
 const formError = ref<string | null>(null)
+const formNotice = ref('')
 const submitting = ref(false)
 const showOptionalSections = ref(false)
 
@@ -126,27 +142,30 @@ onMounted(loadTags)
 
 async function submitReview() {
   formError.value = null
+  formNotice.value = ''
   submitting.value = true
   try {
     await createReview({ ...form.value, professorSubject: selectedProfessorSubject.value })
     form.value = emptyForm()
     showOptionalSections.value = false
-    await loadAll()
+    // La reseña ya está guardada: un fallo al recargar no es un fallo de envío.
+    await loadAll().catch(() => {
+      formNotice.value = 'Tu reseña se ha guardado, pero la ficha no se ha podido actualizar. Recarga la página para verla.'
+    })
   } catch (e: unknown) {
-    const status = (e as { response?: { status?: number } })?.response?.status
-    const data = (e as { response?: { data?: { detail?: string; violations?: { message: string }[] } } })?.response?.data
-    const detail = data?.detail
-    if (status === 422) {
-      formError.value = data?.violations?.map(v => v.message).join(' ') || detail || 'No se pudo enviar la reseña.'
-      // Puede deberse a una etiqueta retirada con el formulario ya abierto.
-      await loadTags()
-    } else if (status === 409) {
+    const status = errorStatus(e)
+    if (status === 409) {
+      const detail = errorMessage(e, '')
       formError.value = detail
         ? `${detail} (el plazo se cuenta desde tu última edición de esta reseña)`
         : 'Ya reseñaste esto recientemente.'
     } else {
-      formError.value = 'No se pudo enviar la reseña.'
+      formError.value = errorMessage(e, status === 429
+        ? 'Demasiadas reseñas en poco tiempo. Espera un momento.'
+        : 'No se pudo enviar la reseña.')
     }
+    // Puede deberse a una etiqueta retirada con el formulario ya abierto.
+    if (status === 422) await loadTags()
   } finally {
     submitting.value = false
   }
@@ -250,8 +269,10 @@ async function submitAddSubject() {
   if (!subject || !professor.value) return
   addSubjSaving.value = true
   try {
-    await createProfessorSubject({ professor: professor.value['@id'], subject: subject['@id'] })
-    subjectOptions.value = [...subjectOptions.value, { professorSubjectIri: '', subjectName: subject.name }]
+    const created = await createProfessorSubject({ professor: professor.value['@id'], subject: subject['@id'] })
+    subjectOptions.value = [...subjectOptions.value, { professorSubjectIri: created['@id'], subjectName: subject.name }]
+    // Era la primera: el formulario acaba de aparecer y no tenía nada elegido.
+    selectedProfessorSubject.value ||= created['@id']
     addSubjSuccess.value = `"${subject.name}" añadida correctamente.`
     addSubjForm.value = { uniId: '', degreeId: '', subjectId: '' }
     addSubjDegrees.value = []
@@ -343,7 +364,7 @@ const logisticsFields: BoolSection[] = [
 ]
 
 function answeredBoolFields(review: ReviewOutput, fields: BoolSection[]) {
-  return fields.filter(f => review[f.key] !== null && review[f.key] !== undefined)
+  return fields.filter(f => review[f.key] != null)
 }
 </script>
 
@@ -406,8 +427,8 @@ function answeredBoolFields(review: ReviewOutput, fields: BoolSection[]) {
         </div>
 
         <div class="space-y-1">
-          <label class="block text-xs font-medium text-gray-600">¿Qué solicitas?</label>
-          <div class="flex gap-2 flex-wrap">
+          <p :id="`${uid}-claimType`" class="block text-xs font-medium text-gray-600">¿Qué solicitas?</p>
+          <div role="radiogroup" :aria-labelledby="`${uid}-claimType`" class="flex gap-2 flex-wrap">
             <label v-for="opt in [
               { value: 'supresion', label: 'Eliminación de mis datos / reseñas' },
               { value: 'oposicion', label: 'Oposición al tratamiento' },
@@ -421,8 +442,8 @@ function answeredBoolFields(review: ReviewOutput, fields: BoolSection[]) {
 
         <div class="grid gap-3 sm:grid-cols-2">
           <div class="space-y-1">
-            <label class="block text-xs font-medium text-gray-600">Tu nombre completo <span class="text-red-500">*</span></label>
-            <input
+            <label :for="`${uid}-claimForm-requesterName`" class="block text-xs font-medium text-gray-600">Tu nombre completo <span class="text-red-500">*</span></label>
+            <input :id="`${uid}-claimForm-requesterName`"
               v-model="claimForm.requesterName"
               required
               placeholder="Nombre Apellido"
@@ -430,8 +451,8 @@ function answeredBoolFields(review: ReviewOutput, fields: BoolSection[]) {
             />
           </div>
           <div class="space-y-1">
-            <label class="block text-xs font-medium text-gray-600">Email institucional <span class="text-red-500">*</span></label>
-            <input
+            <label :for="`${uid}-claimForm-requesterEmail`" class="block text-xs font-medium text-gray-600">Email institucional <span class="text-red-500">*</span></label>
+            <input :id="`${uid}-claimForm-requesterEmail`"
               v-model="claimForm.requesterEmail"
               type="email"
               required
@@ -442,8 +463,8 @@ function answeredBoolFields(review: ReviewOutput, fields: BoolSection[]) {
         </div>
 
         <div class="space-y-1">
-          <label class="block text-xs font-medium text-gray-600">Explica brevemente tu solicitud</label>
-          <textarea
+          <label :for="`${uid}-claimForm-message`" class="block text-xs font-medium text-gray-600">Explica brevemente tu solicitud</label>
+          <textarea :id="`${uid}-claimForm-message`"
             v-model="claimForm.message"
             rows="3"
             placeholder="Describe el motivo de tu solicitud o qué información consideras incorrecta…"
@@ -475,8 +496,8 @@ function answeredBoolFields(review: ReviewOutput, fields: BoolSection[]) {
           <span v-if="filterSubject" class="text-sm font-normal text-gray-400">({{ filteredReviews.length }} de {{ reviews.length }})</span>
         </h2>
         <div v-if="reviewSubjects.length > 1" class="flex items-center gap-2">
-          <label class="text-xs text-gray-500 shrink-0">Filtrar por asignatura:</label>
-          <select
+          <label :for="`${uid}-filterSubject`" class="text-xs text-gray-500 shrink-0">Filtrar por asignatura:</label>
+          <select :id="`${uid}-filterSubject`"
             v-model="filterSubject"
             class="rounded-lg border border-gray-300 px-2 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-purple-500"
           >
@@ -537,7 +558,7 @@ function answeredBoolFields(review: ReviewOutput, fields: BoolSection[]) {
               <span class="text-xs text-gray-400">/ 10</span>
             </div>
             <div class="flex-1 space-y-1.5">
-              <div v-if="r.scoreDifficulty !== null" class="flex items-center gap-2">
+              <div v-if="r.scoreDifficulty != null" class="flex items-center gap-2">
                 <span class="text-xs text-gray-500 w-28 shrink-0">Dificultad de aprobar</span>
                 <div class="flex gap-0.5">
                   <span
@@ -547,7 +568,7 @@ function answeredBoolFields(review: ReviewOutput, fields: BoolSection[]) {
                 </div>
                 <span class="text-xs text-gray-500">{{ r.scoreDifficulty }}/10</span>
               </div>
-              <div v-if="r.scoreWorkload !== null" class="flex items-center gap-2">
+              <div v-if="r.scoreWorkload != null" class="flex items-center gap-2">
                 <span class="text-xs text-gray-500 w-28 shrink-0">Carga de trabajo</span>
                 <div class="flex gap-0.5">
                   <span
@@ -557,7 +578,7 @@ function answeredBoolFields(review: ReviewOutput, fields: BoolSection[]) {
                 </div>
                 <span class="text-xs text-gray-500">{{ r.scoreWorkload }}/10</span>
               </div>
-              <div v-if="r.scoreExamDifficulty !== null" class="flex items-center gap-2">
+              <div v-if="r.scoreExamDifficulty != null" class="flex items-center gap-2">
                 <span class="text-xs text-gray-500 w-28 shrink-0">Exámenes</span>
                 <div class="flex gap-0.5">
                   <span
@@ -571,7 +592,7 @@ function answeredBoolFields(review: ReviewOutput, fields: BoolSection[]) {
           </div>
 
           <!-- Reputación (campo especial) -->
-          <div v-if="r.reputationHard !== null">
+          <div v-if="r.reputationHard != null">
             <span
               :class="['inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-medium',
                 r.reputationHard ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700']"
@@ -606,7 +627,7 @@ function answeredBoolFields(review: ReviewOutput, fields: BoolSection[]) {
           </div>
 
           <!-- Exámenes -->
-          <div v-if="answeredBoolFields(r, examFields).length > 0 || r.wrongAnswerPenalty !== null">
+          <div v-if="answeredBoolFields(r, examFields).length > 0 || r.wrongAnswerPenalty != null">
             <p class="text-xs font-semibold uppercase tracking-wide text-gray-400 mb-1.5">Exámenes</p>
             <div class="flex flex-wrap gap-1.5">
               <span
@@ -619,7 +640,7 @@ function answeredBoolFields(review: ReviewOutput, fields: BoolSection[]) {
                 {{ f.label }}
               </span>
               <span
-                v-if="r.wrongAnswerPenalty !== null"
+                v-if="r.wrongAnswerPenalty != null"
                 :class="['inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs',
                   r.wrongAnswerPenalty ? 'border-red-200 bg-red-50 text-red-600' : 'border-green-200 bg-green-50 text-green-700']"
               >
@@ -646,11 +667,11 @@ function answeredBoolFields(review: ReviewOutput, fields: BoolSection[]) {
           </div>
 
           <!-- Logística -->
-          <div v-if="answeredBoolFields(r, logisticsFields).length > 0 || r.takesAttendance !== null">
+          <div v-if="answeredBoolFields(r, logisticsFields).length > 0 || r.takesAttendance != null">
             <p class="text-xs font-semibold uppercase tracking-wide text-gray-400 mb-1.5">Logística</p>
             <div class="flex flex-wrap gap-1.5">
               <span
-                v-if="r.takesAttendance !== null"
+                v-if="r.takesAttendance != null"
                 :class="['inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs',
                   r.takesAttendance ? 'border-orange-200 bg-orange-50 text-orange-700' : 'border-green-200 bg-green-50 text-green-700']"
               >
@@ -715,8 +736,8 @@ function answeredBoolFields(review: ReviewOutput, fields: BoolSection[]) {
 
         <div class="grid gap-3 sm:grid-cols-3">
           <div class="space-y-1">
-            <label class="block text-xs font-medium text-gray-600">Universidad</label>
-            <select
+            <label :for="`${uid}-addSubjForm-uniId`" class="block text-xs font-medium text-gray-600">Universidad</label>
+            <select :id="`${uid}-addSubjForm-uniId`"
               v-model="addSubjForm.uniId"
               class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500"
               @change="onAddSubjUni(addSubjForm.uniId)"
@@ -726,8 +747,8 @@ function answeredBoolFields(review: ReviewOutput, fields: BoolSection[]) {
             </select>
           </div>
           <div class="space-y-1">
-            <label class="block text-xs font-medium text-gray-600">Grado</label>
-            <select
+            <label :for="`${uid}-addSubjForm-degreeId`" class="block text-xs font-medium text-gray-600">Grado</label>
+            <select :id="`${uid}-addSubjForm-degreeId`"
               v-model="addSubjForm.degreeId"
               :disabled="!addSubjForm.uniId"
               class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500 disabled:bg-gray-100 disabled:text-gray-400"
@@ -738,8 +759,8 @@ function answeredBoolFields(review: ReviewOutput, fields: BoolSection[]) {
             </select>
           </div>
           <div class="space-y-1">
-            <label class="block text-xs font-medium text-gray-600">Asignatura</label>
-            <select
+            <label :for="`${uid}-addSubjForm-subjectId`" class="block text-xs font-medium text-gray-600">Asignatura</label>
+            <select :id="`${uid}-addSubjForm-subjectId`"
               v-model="addSubjForm.subjectId"
               :disabled="!addSubjForm.degreeId"
               class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500 disabled:bg-gray-100 disabled:text-gray-400"
@@ -771,8 +792,8 @@ function answeredBoolFields(review: ReviewOutput, fields: BoolSection[]) {
 
         <!-- Asignatura -->
         <div class="space-y-1">
-          <label class="block text-sm font-medium text-gray-700">Asignatura</label>
-          <select
+          <label :for="`${uid}-selectedProfessorSubject`" class="block text-sm font-medium text-gray-700">Asignatura</label>
+          <select :id="`${uid}-selectedProfessorSubject`"
             v-model="selectedProfessorSubject"
             class="w-full rounded-lg border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-purple-500"
           >
@@ -784,11 +805,11 @@ function answeredBoolFields(review: ReviewOutput, fields: BoolSection[]) {
 
         <!-- Valoración global -->
         <div class="space-y-2">
-          <label class="block text-sm font-medium text-gray-700">
+          <label :for="`${uid}-form-scoreGlobal`" class="block text-sm font-medium text-gray-700">
             Valoración global <span class="text-red-500">*</span>
           </label>
           <div class="flex items-center gap-4">
-            <input
+            <input :id="`${uid}-form-scoreGlobal`"
               v-model.number="form.scoreGlobal"
               type="range" min="1" max="10" step="1"
               class="flex-1 accent-purple-700"
@@ -1081,6 +1102,7 @@ function answeredBoolFields(review: ReviewOutput, fields: BoolSection[]) {
 
         </template><!-- fin secciones opcionales -->
 
+        <p v-if="formNotice" role="status" class="rounded-lg bg-green-50 px-3 py-2 text-sm text-green-700">{{ formNotice }}</p>
         <p v-if="formError" class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">{{ formError }}</p>
 
         <button
@@ -1110,6 +1132,20 @@ function answeredBoolFields(review: ReviewOutput, fields: BoolSection[]) {
 
   </div>
 
+  <div v-else-if="loadError" role="alert" class="rounded-xl border border-gray-200 bg-white shadow-sm p-10 text-center space-y-4">
+    <p class="text-gray-700">{{ loadError }}</p>
+    <div class="flex justify-center gap-3">
+      <button
+        type="button"
+        class="rounded-lg border border-purple-700 px-4 py-2 text-sm text-purple-700 hover:bg-purple-50 transition"
+        @click="load"
+      >Reintentar</button>
+      <RouterLink to="/" class="rounded-lg bg-purple-700 px-4 py-2 text-sm text-white font-medium hover:bg-purple-800 transition">Volver al inicio</RouterLink>
+    </div>
+  </div>
+
+  <p v-else class="py-8 text-center text-gray-500">Cargando…</p>
+
   <!-- Modal de reporte -->
   <Teleport to="body">
     <div v-if="reportTarget" class="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
@@ -1125,8 +1161,8 @@ function answeredBoolFields(review: ReviewOutput, fields: BoolSection[]) {
         </div>
         <template v-else>
           <div class="space-y-2">
-            <label class="block text-sm font-medium text-gray-700">Motivo</label>
-            <select v-model="reportReason"
+            <label :for="`${uid}-reportReason`" class="block text-sm font-medium text-gray-700">Motivo</label>
+            <select :id="`${uid}-reportReason`" v-model="reportReason"
               class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500">
               <option value="nombre_inapropiado">Nombre inapropiado</option>
               <option value="nombre_incorrecto">Nombre incorrecto</option>
@@ -1136,8 +1172,8 @@ function answeredBoolFields(review: ReviewOutput, fields: BoolSection[]) {
             </select>
           </div>
           <div v-if="reportReason === 'otro'" class="space-y-1">
-            <label class="block text-xs font-medium text-gray-600">Explica el motivo</label>
-            <textarea v-model="reportNote" rows="2"
+            <label :for="`${uid}-reportNote`" class="block text-xs font-medium text-gray-600">Explica el motivo</label>
+            <textarea :id="`${uid}-reportNote`" v-model="reportNote" rows="2"
               class="w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500" />
           </div>
           <p v-if="reportError" class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">{{ reportError }}</p>

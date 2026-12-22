@@ -13,8 +13,7 @@ export default mergeConfig(
       coverage: {
         provider: 'v8',
         include: ['src/**/*.{ts,vue}'],
-        // HelloWorld.vue: resto de la plantilla de Vite, sin uso.
-        exclude: ['src/types/**', 'src/components/HelloWorld.vue'],
+        exclude: ['src/types/**'],
         reporter: ['text', 'html', 'lcov'],
         thresholds: { statements: 96, branches: 95, functions: 98, lines: 98 },
       },

@@ -1,10 +1,9 @@
-import { http, type JsonLdCollection } from './http'
+import { getAll, http } from './http'
 import type { ReviewTag } from '../types/api'
 
 /** Solo las activas, salvo para administradores, que reciben también las retiradas. */
-export async function listReviewTags(): Promise<ReviewTag[]> {
-  const { data } = await http.get<JsonLdCollection<ReviewTag>>('/api/review_tags')
-  return data.member
+export function listReviewTags(): Promise<ReviewTag[]> {
+  return getAll<ReviewTag>('/api/review_tags')
 }
 
 export async function createReviewTag(name: string): Promise<ReviewTag> {

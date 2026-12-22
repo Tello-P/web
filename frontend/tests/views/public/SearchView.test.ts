@@ -1,16 +1,19 @@
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import SearchView from '../../../src/views/public/SearchView.vue'
 import { collection, deferred, reply } from '../../support/server'
-import { server, takeUncaught } from '../../support/context'
+import { server } from '../../support/context'
 import { searchResult } from '../../support/fixtures'
 import { link, mountView, pageText } from '../../support/mount'
 
 const SEARCH = 'GET /api/professors/search'
 const NOT_FOUND = 'en nuestra base de datos'
 
+beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }) })
+
 async function type(wrapper: VueWrapper, text: string) {
   await wrapper.find('input[type="search"]').setValue(text)
+  vi.advanceTimersByTime(250)
   await flushPromises()
 }
 
@@ -87,22 +90,44 @@ describe('SearchView', () => {
     const { wrapper } = await mountView(SearchView)
     await type(wrapper, 'mart')
     expect(pageText()).not.toContain('Buscando…')
-    takeUncaught()
     await type(wrapper, 'marta')
     expect(pageText()).toContain('Marta Ruiz')
   })
 
-  // BUG SearchView.vue: sin catch, un error se lee como "no existe" y se
-  // invita a crear un duplicado.
-  it.fails('un error de la API no se presenta como "no encontrado"', async () => {
+  it('un error de la API no se presenta como "no encontrado"', async () => {
     server.on(SEARCH, reply(null, 500))
     const { wrapper } = await mountView(SearchView)
     await type(wrapper, 'marta')
     expect(pageText()).not.toContain(NOT_FOUND)
+    expect(pageText()).toContain('No se pudo buscar.')
+    await type(wrapper, '')
+    expect(pageText()).not.toContain('No se pudo buscar.')
   })
 
-  // BUG SearchView.vue: una petición por tecla y gana la última en llegar.
-  it.fails('una respuesta atrasada no pisa a la búsqueda actual', async () => {
+  it('teclear seguido hace una sola petición, 250 ms después de parar', async () => {
+    server.on(SEARCH, reply(collection([searchResult()])))
+    const { wrapper } = await mountView(SearchView)
+    const input = wrapper.find('input[type="search"]')
+    for (const text of ['m', 'ma', 'mar']) {
+      await input.setValue(text)
+      vi.advanceTimersByTime(249)
+    }
+    expect(server.calls).toHaveLength(0)
+    expect(pageText()).toContain('Buscando…')
+    vi.advanceTimersByTime(1)
+    await flushPromises()
+    expect(server.calls.map((c) => c.params)).toEqual([{ name: 'mar' }])
+  })
+
+  it('salir antes de que venza la espera cancela la búsqueda', async () => {
+    const { wrapper } = await mountView(SearchView)
+    await wrapper.find('input[type="search"]').setValue('marta')
+    wrapper.unmount()
+    vi.runAllTimers()
+    expect(server.calls).toHaveLength(0)
+  })
+
+  it('una respuesta atrasada no pisa a la búsqueda actual', async () => {
     const slow = deferred()
     server.on(SEARCH, ({ params }) => (params.name === 'ma'
       ? slow.promise
@@ -113,5 +138,6 @@ describe('SearchView', () => {
     slow.resolve(reply(collection([searchResult({ id: 'p9', fullName: 'Manuel Gil' })])))
     await flushPromises()
     expect(pageText()).toContain('Marta Ruiz')
+    expect(pageText()).not.toContain('Manuel Gil')
   })
 })

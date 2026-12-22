@@ -64,12 +64,19 @@ const router = createRouter({
   ],
 })
 
+// El access token vive en memoria: tras recargar hay que recuperarlo antes de
+// decidir si una ruta privada es accesible. Una sola vez por carga de página:
+// el refresh token es de un solo uso.
+let restored: Promise<void> | null = null
+
 // Defensa en profundidad solo de UX: evita el parpadeo de una vista admin
 // antes del 403 real, que ya impone el backend en cada ApiResource
 // (security: "is_granted('ROLE_ADMIN')"). Este guard nunca es la barrera de
 // seguridad de verdad.
-router.beforeEach((to) => {
+router.beforeEach(async (to) => {
   const auth = useAuthStore()
+  restored ??= auth.tryRestoreSession()
+  await restored
 
   if (to.meta.requiresAuth && !auth.isAuthenticated) {
     return { name: 'login', query: { redirect: to.fullPath } }

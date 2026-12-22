@@ -1,4 +1,4 @@
-import { http, type JsonLdCollection } from './http'
+import { getAll, http } from './http'
 import type {
   DataRequest,
   DataRequestResolutionPayload,
@@ -8,9 +8,8 @@ import type {
   ReportResolutionPayload,
 } from '../types/api'
 
-export async function listModerationQueue(): Promise<ModerationQueueItem[]> {
-  const { data } = await http.get<JsonLdCollection<ModerationQueueItem>>('/api/admin/moderation')
-  return data.member
+export function listModerationQueue(): Promise<ModerationQueueItem[]> {
+  return getAll<ModerationQueueItem>('/api/admin/moderation')
 }
 
 export function moderateReview(id: string, action: 'hide' | 'restore') {
@@ -21,9 +20,8 @@ export function moderateProfessor(id: string, action: 'approve' | 'reject' | 'hi
   return http.post(`/api/professors/${id}/moderate`, { action })
 }
 
-export async function listReports(): Promise<Report[]> {
-  const { data } = await http.get<JsonLdCollection<Report>>('/api/reports')
-  return data.member
+export function listReports(): Promise<Report[]> {
+  return getAll<Report>('/api/reports')
 }
 
 export async function resolveReport(id: string, payload: ReportResolutionPayload): Promise<Report> {
@@ -31,9 +29,8 @@ export async function resolveReport(id: string, payload: ReportResolutionPayload
   return data
 }
 
-export async function listDataRequests(): Promise<DataRequest[]> {
-  const { data } = await http.get<JsonLdCollection<DataRequest>>('/api/data_requests')
-  return data.member
+export function listDataRequests(): Promise<DataRequest[]> {
+  return getAll<DataRequest>('/api/data_requests')
 }
 
 export function resolveDataRequest(id: string, payload: DataRequestResolutionPayload) {
