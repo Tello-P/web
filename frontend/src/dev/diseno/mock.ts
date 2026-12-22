@@ -164,6 +164,6 @@ export function search(query: string): SearchGroup[] {
   return [
     { title: 'Docentes', hits: hits(people, '/_diseno/docente') },
     { title: 'Asignaturas', hits: hits(subjects.map((s) => [s, 'Universidad de Ribalta']), '/_diseno/docente') },
-    { title: 'Universidades', hits: hits(universities.map((u) => [u.name, u.degrees]), '/_diseno/portada') },
+    { title: 'Universidades', hits: hits(universities.map((u) => [u.name, u.degrees]), '/browse') },
   ]
 }

@@ -4,6 +4,11 @@ import { createPinia, setActivePinia } from 'pinia'
 import { http } from '../../src/api/http'
 import { resetContext, server, uncaught } from './context'
 
+// jsdom no trae ResizeObserver, scrollIntoView ni scrollTo, que usan Reka y el router.
+globalThis.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} }
+Element.prototype.scrollIntoView = () => {}
+window.scrollTo = () => {}
+
 const warnings: string[] = []
 
 config.global.config.errorHandler = (e) => { uncaught.push(e) }
@@ -20,6 +25,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers()
   document.body.innerHTML = ''
+  sessionStorage.clear()
   expect(server.unexpected, 'peticiones sin respuesta preparada').toEqual([])
   expect(uncaught, 'errores sin capturar en componentes').toEqual([])
   expect(warnings, 'avisos de Vue').toEqual([])

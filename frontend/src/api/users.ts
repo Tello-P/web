@@ -1,21 +1,20 @@
 import { http } from './http'
-import type { User } from '../types/api'
+import type { DataRequestPayload, Me } from '../types/api'
+import type { ReportInput } from '../types/ratings'
 
-export async function updateUsername(userId: string, username: string): Promise<User> {
-  const { data } = await http.patch<User>(`/api/users/${userId}`, { username }, {
-    headers: { 'Content-Type': 'application/merge-patch+json' },
-  })
+export async function getMe(): Promise<Me> {
+  const { data } = await http.get<Me>('/api/me')
   return data
 }
 
-export async function submitReport(payload: {
-  reason: string
-  reasonOtherText?: string | null
-  review?: string | null
-  professor?: string | null
-  subject?: string | null
-  degree?: string | null
-  targetUser?: string | null
-}): Promise<void> {
-  await http.post('/api/reports', payload)
+export type ReportTarget = { professor: string } | { subject: string } | { degree: string } | { review: string }
+
+/** Sin cuenta. Una reseña se indica por su publicId; lo demás, por IRI. */
+export async function submitReport(target: ReportTarget, report: ReportInput): Promise<void> {
+  await http.post('/api/reports', { ...target, ...report })
+}
+
+/** Derechos sobre los datos y peticiones de réplica. Sin cuenta. */
+export async function submitDataRequest(payload: DataRequestPayload): Promise<void> {
+  await http.post('/api/data_requests', payload)
 }

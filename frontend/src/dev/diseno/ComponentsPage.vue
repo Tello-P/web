@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import AppShell from '../../components/layout/AppShell.vue'
 import WordMark from '../../components/layout/WordMark.vue'
 import AnswerSummary from '../../components/ratings/AnswerSummary.vue'
 import CalculationDialog from '../../components/ratings/CalculationDialog.vue'
@@ -26,8 +25,8 @@ import SheetSection from './SheetSection.vue'
 import { longReply, professor, reviews, search, shortReply, summary, tags } from './mock'
 
 const screens = [
-  ['Portada', '/_diseno/portada'], ['Ficha', '/_diseno/docente'], ['Ficha con denuncias', '/_diseno/docente?denuncias'],
-  ['Ficha con 3 reseñas', '/_diseno/docente?asignatura=ps3'], ['Formulario', '/_diseno/resena'], ['404', '/_diseno/404'],
+  ['Ficha', '/_diseno/docente'], ['Ficha con denuncias', '/_diseno/docente?denuncias'],
+  ['Ficha con 3 reseñas', '/_diseno/docente?asignatura=ps3'],
 ]
 const colors = [
   ['ink', 'Texto', 'bg-ink'], ['ink-soft', 'Texto secundario', 'bg-ink-soft'], ['petrol', 'Acción y dato', 'bg-petrol'], ['petrol-deep', 'Al pasar por encima', 'bg-petrol-deep'],
@@ -54,7 +53,7 @@ const many: ScoreSummary = { average: 6.9, distribution: [2, 4, 7, 13, 24, 38, 5
 </script>
 
 <template>
-  <AppShell>
+  <div>
     <div class="page pt-10 pb-24">
       <h1 class="text-name font-extrabold tracking-[-0.025em]">Hoja de componentes</h1>
       <p class="mt-3 max-w-reading font-reading text-reading">Solo existe en desarrollo. Personas, universidades y cifras son inventadas.</p>
@@ -94,7 +93,7 @@ const many: ScoreSummary = { average: 6.9, distribution: [2, 4, 7, 13, 24, 38, 5
           <TextField label="Universidad" model-value="Universidad de Ribalta" disabled />
           <SelectField v-model="sort" label="Ordenar por" :options="[{ value: 'useful', text: 'Más útiles' }, { value: 'recent', text: 'Curso más reciente' }]" />
         </div>
-        <SearchBox v-model:query="query" class="mt-8 max-w-xl" :groups="search(query)" />
+        <SearchBox v-model:query="query" class="mt-8 max-w-xl" label="Docente o universidad" :groups="search(query)" />
       </SheetSection>
       <SheetSection title="Nota del 1 al 10">
         <div class="max-w-2xl space-y-9">
@@ -161,5 +160,5 @@ const many: ScoreSummary = { average: 6.9, distribution: [2, 4, 7, 13, 24, 38, 5
         <EmptyState title="Todavía no has escrito ninguna reseña"><p>Busca una asignatura que hayas cursado. Con tres notas basta.</p><template #actions><BaseButton>Buscar una asignatura</BaseButton></template></EmptyState>
       </SheetSection>
     </div>
-  </AppShell>
+  </div>
 </template>

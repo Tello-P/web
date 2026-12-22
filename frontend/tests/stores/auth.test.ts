@@ -6,7 +6,7 @@ import { networkError, reply } from '../support/server'
 import { server } from '../support/context'
 import { makeToken, signIn } from '../support/session'
 
-const anonymous = { accessToken: null, roles: [], userIdentifier: null }
+const anonymous = { accessToken: null, roles: [], userIdentifier: null, me: null }
 
 describe('login', () => {
   it('guarda token, roles e identificador', async () => {
@@ -18,7 +18,7 @@ describe('login', () => {
     await auth.login({ email: 'admin@udp.test', password: 'secreta' })
 
     expect(server.bodies('POST /login')).toEqual([{ email: 'admin@udp.test', password: 'secreta' }])
-    expect(auth.$state).toEqual({ accessToken: token, roles: ['ROLE_USER', 'ROLE_ADMIN'], userIdentifier: 'admin@udp.test' })
+    expect(auth.$state).toEqual({ accessToken: token, roles: ['ROLE_USER', 'ROLE_ADMIN'], userIdentifier: 'admin@udp.test', me: null })
     expect(auth.isAuthenticated).toBe(true)
   })
 
@@ -133,5 +133,32 @@ describe('restaurar sesión', () => {
     await expect(auth.tryRestoreSession()).resolves.toBeUndefined()
     await flushPromises()
     expect(auth.$state).toEqual(anonymous)
+  })
+})
+
+describe('mi cuenta', () => {
+  it('se pide una vez por sesión y se olvida al salir', async () => {
+    signIn('user')
+    server.on('GET /api/me', reply({ id: 'usr1', roles: [] })).on('POST /logout', reply(null, 204))
+    const auth = useAuthStore()
+    await auth.loadMe()
+    expect((await auth.loadMe()).id).toBe('usr1')
+    expect(server.callsTo('GET /api/me')).toHaveLength(1)
+    await auth.logout()
+    expect(auth.me).toBeNull()
+  })
+})
+
+describe('borradores', () => {
+  const draft = 'docentrate:borrador:usr1:ps1'
+  it('salir los borra; que caduque la sesión, no', async () => {
+    server.on('POST /logout', reply(null, 204))
+    sessionStorage.setItem(draft, '{}')
+    sessionStorage.setItem('otra', '1')
+    await useAuthStore().endSession()
+    expect(sessionStorage.getItem(draft)).toBe('{}')
+    await useAuthStore().logout()
+    expect(sessionStorage.getItem(draft)).toBeNull()
+    expect(sessionStorage.getItem('otra')).toBe('1')
   })
 })

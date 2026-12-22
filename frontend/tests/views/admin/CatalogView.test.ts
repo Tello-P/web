@@ -18,10 +18,9 @@ const tabs = [
     fillNew: async (w: VueWrapper) => {
       await fill(w, 'Nombre', 'Nueva')
       await fill(w, 'Acrónimo', 'NVA')
-      await fill(w, 'Dominio email', 'nva.es')
     },
-    created: { name: 'Nueva', acronym: 'NVA', emailDomain: 'nva.es' },
-    edited: { name: 'Editado', acronym: 'UDP', emailDomain: 'udp.test' }, entity: university,
+    created: { name: 'Nueva', acronym: 'NVA' },
+    edited: { name: 'Editado', acronym: 'UDP' }, entity: university,
   },
   {
     tab: 'Grados', name: 'Informática',
@@ -269,7 +268,7 @@ describe('profesores', () => {
   })
 
   it.each(['pending', 'published', 'hidden', 'rejected'] as const)('muestra el estado %s y las reseñas', async (status) => {
-    server.on('GET /api/professors', reply(collection([professor({ status, reviewCount: 42 })])))
+    server.on('GET /api/professors', reply(collection([professor({ status, rating: { average: 7, reviewCount: 42 } })])))
     const w = await setup('Profesores')
     expect(rows(w)[0]).toContain(status)
     expect(rows(w)[0]).toContain('42')

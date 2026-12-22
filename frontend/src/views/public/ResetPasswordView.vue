@@ -1,123 +1,73 @@
 <script setup lang="ts">
-import { onUnmounted, ref, useId } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { computed, nextTick, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { requestPasswordReset, resetPassword } from '../../api/auth'
+import NarrowPage from '../../components/layout/NarrowPage.vue'
+import BaseButton from '../../components/ui/BaseButton.vue'
+import NoticeBox from '../../components/ui/NoticeBox.vue'
+import TextField from '../../components/ui/TextField.vue'
+import { focusHeading } from '../../composables/usePage'
+import { errorStatus, fieldErrors } from '../../utils/errors'
 
-const uid = useId()
-
+// Una vista para los dos pasos: sin token pide el correo; con él, la contraseña.
 const route = useRoute()
-const router = useRouter()
-
-// Una sola vista para los dos pasos: sin token en la URL pide el correo, con
-// token pide la contraseña nueva. Es el mismo enlace del email en ambos casos.
-const token = ref((route.query.token as string | undefined) ?? '')
-
+const token = computed(() => (typeof route.query.token === 'string' ? route.query.token : ''))
 const email = ref('')
-const newPassword = ref('')
-const sending = ref(false)
-const requested = ref(false)
-const done = ref(false)
-const error = ref<string | null>(null)
+const password = ref('')
+const loading = ref(false)
+const step = ref<'form' | 'requested' | 'changed' | 'stale'>('form')
+const errors = ref<Record<string, string>>({})
+const failure = ref('')
 
-let redirectTimer: ReturnType<typeof setTimeout> | undefined
-onUnmounted(() => clearTimeout(redirectTimer))
-
-async function submitRequest() {
-  sending.value = true
-  error.value = null
+async function run(action: () => Promise<unknown>, next: 'requested' | 'changed') {
+  loading.value = true
+  errors.value = {}
+  failure.value = ''
   try {
-    await requestPasswordReset(email.value)
-    requested.value = true
-  } catch (e: unknown) {
-    const status = (e as { response?: { status?: number } })?.response?.status
-    error.value = status === 429
-      ? 'Demasiadas solicitudes. Espera un momento antes de volver a intentarlo.'
-      : 'No se pudo enviar la solicitud.'
+    await action()
+    step.value = next
+  } catch (e) {
+    errors.value = fieldErrors(e)
+    if (errors.value.token) step.value = 'stale'
+    else if (errorStatus(e) === 429) failure.value = 'Lo has pedido varias veces. Podrás volver a hacerlo dentro de una hora.'
+    else if (!Object.keys(errors.value).length) failure.value = 'No hemos podido conectar. Vuelve a intentarlo en un momento.'
   } finally {
-    sending.value = false
+    loading.value = false
   }
+  if (step.value === 'form') return
+  await nextTick()
+  focusHeading()
 }
-
-async function submitReset() {
-  sending.value = true
-  error.value = null
-  try {
-    await resetPassword(token.value, newPassword.value)
-    done.value = true
-    redirectTimer = setTimeout(() => router.push({ name: 'login' }), 1500)
-  } catch (e: unknown) {
-    const data = (e as { response?: { data?: { errors?: Record<string, string> } } })?.response?.data
-    error.value = data?.errors ? Object.values(data.errors).join(' ') : 'El enlace no es válido o ha caducado.'
-  } finally {
-    sending.value = false
-  }
-}
+const request = () => run(() => requestPasswordReset(email.value), 'requested')
+const save = () => run(() => resetPassword(token.value, password.value), 'changed')
 </script>
 
 <template>
-  <div class="mx-auto max-w-sm">
-    <div class="rounded-xl border border-gray-200 bg-white shadow-sm p-8 space-y-5">
-      <h1 class="text-2xl font-bold text-gray-800">Recuperar contraseña</h1>
-
-      <div v-if="done" class="rounded-lg bg-green-50 px-3 py-2 text-sm text-green-700">
-        Contraseña actualizada. Te llevamos a iniciar sesión…
-      </div>
-
-      <div v-else-if="requested" class="rounded-lg bg-green-50 px-3 py-2 text-sm text-green-700">
-        Si esa dirección tiene una cuenta, te hemos enviado un enlace para elegir una contraseña
-        nueva. Caduca en una hora.
-      </div>
-
-      <form v-else-if="token" class="space-y-4" @submit.prevent="submitReset">
-        <div class="space-y-1">
-          <label :for="`${uid}-newPassword`" class="block text-sm font-medium text-gray-700">Contraseña nueva</label>
-          <input :id="`${uid}-newPassword`"
-            v-model="newPassword"
-            type="password"
-            required
-            minlength="12"
-            placeholder="Mínimo 12 caracteres"
-            class="w-full rounded-lg border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-purple-500"
-          />
-        </div>
-
-        <p v-if="error" class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">{{ error }}</p>
-
-        <button
-          type="submit"
-          :disabled="sending"
-          class="w-full rounded-lg bg-purple-700 py-2 text-white font-medium hover:bg-purple-800 transition disabled:opacity-50"
-        >
-          {{ sending ? 'Guardando…' : 'Guardar contraseña' }}
-        </button>
-      </form>
-
-      <form v-else class="space-y-4" @submit.prevent="submitRequest">
-        <div class="space-y-1">
-          <label :for="`${uid}-email`" class="block text-sm font-medium text-gray-700">Email institucional</label>
-          <input :id="`${uid}-email`"
-            v-model="email"
-            type="email"
-            required
-            placeholder="tu@universidad.es"
-            class="w-full rounded-lg border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-purple-500"
-          />
-        </div>
-
-        <p v-if="error" class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">{{ error }}</p>
-
-        <button
-          type="submit"
-          :disabled="sending"
-          class="w-full rounded-lg bg-purple-700 py-2 text-white font-medium hover:bg-purple-800 transition disabled:opacity-50"
-        >
-          {{ sending ? 'Enviando…' : 'Enviarme el enlace' }}
-        </button>
-      </form>
-
-      <p class="text-center text-sm text-gray-500">
-        <RouterLink to="/login" class="text-purple-700 font-medium hover:underline">Volver a iniciar sesión</RouterLink>
-      </p>
-    </div>
-  </div>
+  <NarrowPage v-if="step === 'requested'" key="requested" title="Mira tu correo">
+    <p class="mt-4 font-reading text-reading">Si <strong class="break-words">{{ email }}</strong> tiene cuenta, acabamos de enviarle un enlace para elegir otra contraseña. Caduca en una hora.</p>
+  </NarrowPage>
+  <NarrowPage v-else-if="step === 'changed'" key="changed" title="Contraseña cambiada">
+    <BaseButton class="mt-7" to="/login">Entrar</BaseButton>
+  </NarrowPage>
+  <NarrowPage v-else-if="step === 'stale'" key="stale" title="El enlace ha caducado">
+    <p class="mt-4 font-reading text-reading">Dura una hora y solo sirve una vez.</p>
+    <!-- Enlace normal: vuelve a cargar la vista sin el token. -->
+    <a class="link mt-4 inline-flex min-h-11 items-center font-semibold" href="/reset-password">Pedir otro enlace</a>
+  </NarrowPage>
+  <NarrowPage v-else-if="token" key="save" title="Elige otra contraseña">
+    <form class="mt-8 space-y-6" @submit.prevent="save">
+      <TextField v-model="password" label="Contraseña nueva" type="password" autocomplete="new-password" required minlength="12" hint="Al menos 12 caracteres." :error="errors.newPassword" />
+      <NoticeBox v-if="failure" tone="error">{{ failure }}</NoticeBox>
+      <BaseButton type="submit" :loading="loading">Guardar contraseña</BaseButton>
+    </form>
+  </NarrowPage>
+  <NarrowPage v-else key="request" title="Recuperar la contraseña">
+    <p class="mt-4 font-reading text-reading">Te enviamos un enlace para elegir otra.</p>
+    <form class="mt-8 space-y-6" @submit.prevent="request">
+      <TextField v-model="email" label="Correo de la universidad" type="email" autocomplete="username" required :error="errors.email" />
+      <NoticeBox v-if="failure" tone="error">{{ failure }}</NoticeBox>
+      <BaseButton type="submit" :loading="loading">Enviar enlace</BaseButton>
+    </form>
+    <p class="mt-8"><RouterLink class="link inline-flex min-h-11 items-center font-semibold" to="/login">Volver a entrar</RouterLink></p>
+  </NarrowPage>
 </template>

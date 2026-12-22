@@ -9,7 +9,7 @@ import { ComboboxAnchor, ComboboxContent, ComboboxGroup, ComboboxInput, Combobox
 import IconSearch from '~icons/ph/magnifying-glass-bold'
 
 /** Buscador de portada y de la 404. Quien lo usa trae los resultados. Aquí no salen notas. */
-const { groups, loading = false } = defineProps<{ groups: SearchGroup[]; loading?: boolean }>()
+const { groups, loading = false } = defineProps<{ groups: SearchGroup[]; label: string; loading?: boolean; failed?: boolean }>()
 const emit = defineEmits<{ select: [SearchHit]; submit: [string] }>()
 const query = defineModel<string>('query', { default: '' })
 const id = useId()
@@ -37,7 +37,7 @@ function submit() {
 
 <template>
   <form role="search" @submit.prevent="submit">
-    <label :for="id" class="block text-body font-semibold">Docente, asignatura o universidad</label>
+    <label :for="id" class="block text-body font-semibold">{{ label }}</label>
     <ComboboxRoot
       v-model:open="open" class="relative mt-2" ignore-filter :model-value="null"
       :reset-search-term-on-blur="false" :reset-search-term-on-select="false" @update:model-value="choose"
@@ -55,7 +55,8 @@ function submit() {
         <ComboboxViewport>
           <p v-if="!count" class="px-3 py-3">
             <template v-if="loading">Buscando…</template>
-            <template v-else>No hay nada con «{{ text }}». Prueba solo con un apellido o con el nombre de la asignatura.</template>
+            <template v-else-if="failed">No se ha podido buscar. Vuelve a intentarlo.</template>
+            <template v-else>No hay nada con «{{ text }}». Prueba solo con un apellido.</template>
           </p>
           <template v-for="g in groups" :key="g.title">
             <ComboboxGroup v-if="g.hits.length" class="not-first:mt-2">

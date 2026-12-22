@@ -3,7 +3,6 @@ import type {
   DataRequest,
   DataRequestResolutionPayload,
   ModerationQueueItem,
-  ProfessorClaimPayload,
   Report,
   ReportResolutionPayload,
 } from '../types/api'
@@ -35,8 +34,4 @@ export function listDataRequests(): Promise<DataRequest[]> {
 
 export function resolveDataRequest(id: string, payload: DataRequestResolutionPayload) {
   return http.post(`/api/data_requests/${id}/resolve`, payload)
-}
-
-export function submitProfessorClaim(payload: ProfessorClaimPayload) {
-  return http.post('/api/data_requests', payload)
 }

@@ -23,11 +23,11 @@ function apiError(e: unknown): string {
 
 // ── Universidades ─────────────────────────────────────────────────────────────
 const universities = ref<University[]>([])
-const uniForm = ref({ name: '', acronym: '', emailDomain: '' })
+const uniForm = ref({ name: '', acronym: '' })
 const uniError = ref('')
 const uniSaving = ref(false)
 const uniEditId = ref<string | null>(null)
-const uniEditForm = ref({ name: '', acronym: '', emailDomain: '' })
+const uniEditForm = ref({ name: '', acronym: '' })
 const uniEditError = ref('')
 const uniEditSaving = ref(false)
 
@@ -38,7 +38,7 @@ async function submitUniversity() {
   uniSaving.value = true
   try {
     await createUniversity(uniForm.value)
-    uniForm.value = { name: '', acronym: '', emailDomain: '' }
+    uniForm.value = { name: '', acronym: '' }
     await loadUniversities()
   } catch (e) { uniError.value = apiError(e) || 'No se pudo crear.' }
   finally { uniSaving.value = false }
@@ -46,7 +46,7 @@ async function submitUniversity() {
 
 function startUniEdit(u: University) {
   uniEditId.value = u.id
-  uniEditForm.value = { name: u.name, acronym: u.acronym, emailDomain: u.emailDomain ?? '' }
+  uniEditForm.value = { name: u.name, acronym: u.acronym }
   uniEditError.value = ''
 }
 
@@ -255,11 +255,6 @@ onMounted(loadUniversities)
             <input :id="`${uid}-uniForm-acronym`" v-model="uniForm.acronym" required placeholder="UXX"
               class="w-full rounded-lg border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-purple-500" />
           </div>
-          <div class="space-y-1">
-            <label :for="`${uid}-uniForm-emailDomain`" class="block text-sm font-medium text-gray-700">Dominio email</label>
-            <input :id="`${uid}-uniForm-emailDomain`" v-model="uniForm.emailDomain" required placeholder="alumnos.uni.es"
-              class="w-full rounded-lg border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-purple-500" />
-          </div>
           <p v-if="uniError" class="sm:col-span-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">{{ uniError }}</p>
           <div class="sm:col-span-3">
             <button type="submit" :disabled="uniSaving"
@@ -292,7 +287,6 @@ onMounted(loadUniversities)
                   <div class="grid gap-2 sm:grid-cols-3 items-end">
                     <input v-model="uniEditForm.name" placeholder="Nombre" aria-label="Nombre" class="rounded-lg border border-purple-300 px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500" />
                     <input v-model="uniEditForm.acronym" placeholder="Acrónimo" aria-label="Acrónimo" class="rounded-lg border border-purple-300 px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500" />
-                    <input v-model="uniEditForm.emailDomain" placeholder="Dominio email" aria-label="Dominio email" class="rounded-lg border border-purple-300 px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500" />
                     <div class="sm:col-span-3 flex gap-2 items-center">
                       <button @click="saveUniEdit(u)" :disabled="uniEditSaving"
                         class="rounded-lg bg-purple-700 px-3 py-1.5 text-xs text-white hover:bg-purple-800 transition disabled:opacity-50">{{ uniEditSaving ? '…' : 'Guardar' }}</button>
@@ -531,7 +525,7 @@ onMounted(loadUniversities)
                     {{ p.status }}
                   </span>
                 </td>
-                <td class="px-4 py-3 text-gray-500">{{ p.reviewCount }}</td>
+                <td class="px-4 py-3 text-gray-500">{{ p.rating?.reviewCount ?? 0 }}</td>
                 <td class="px-4 py-3 text-right space-x-2">
                   <button @click="startEdit(p)"
                     class="rounded-lg border border-gray-300 px-3 py-1 text-xs text-gray-600 hover:border-purple-400 hover:text-purple-700 transition">Editar</button>

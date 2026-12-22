@@ -1,4 +1,5 @@
 import { getAll, http, type JsonLdCollection } from './http'
+import type { ProfessorSummary } from '../types/ratings'
 import type { Degree, Professor, ProfessorSearchResult, ProfessorSubject, Subject, University } from '../types/api'
 
 // Verificado contra el servidor real: aunque el provider devuelve un array
@@ -24,8 +25,14 @@ export function listProfessorSubjects(professorId: string): Promise<ProfessorSub
   return getAll<ProfessorSubject>('/api/professor_subjects', { professor: professorId })
 }
 
-export async function getSubject(iri: string): Promise<Subject> {
-  const { data } = await http.get<Subject>(iri)
+export async function getProfessorSummary(id: string): Promise<ProfessorSummary> {
+  const { data } = await http.get<ProfessorSummary>(`/api/professors/${id}/summary`)
+  return data
+}
+
+/** Cualquier elemento del catálogo por su IRI. */
+export async function getByIri<T extends Degree | Subject | ProfessorSubject>(iri: string): Promise<T> {
+  const { data } = await http.get<T>(iri)
   return data
 }
 
@@ -41,12 +48,12 @@ export function listProfessorSubjectsBySubject(subjectId: string): Promise<Profe
   return getAll<ProfessorSubject>('/api/professor_subjects', { subject: subjectId })
 }
 
-export async function createUniversity(payload: { name: string; acronym: string; emailDomain: string }): Promise<University> {
+export async function createUniversity(payload: { name: string; acronym: string }): Promise<University> {
   const { data } = await http.post<University>('/api/universities', payload)
   return data
 }
 
-export async function updateUniversity(id: string, payload: { name?: string; acronym?: string; emailDomain?: string }): Promise<University> {
+export async function updateUniversity(id: string, payload: { name?: string; acronym?: string }): Promise<University> {
   const { data } = await http.put<University>(`/api/universities/${id}`, payload)
   return data
 }

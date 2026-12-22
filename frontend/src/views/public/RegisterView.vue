@@ -1,28 +1,33 @@
 <script setup lang="ts">
-import { ref, useId } from 'vue'
+import { nextTick, ref } from 'vue'
 import { register } from '../../api/auth'
-
-const uid = useId()
+import NarrowPage from '../../components/layout/NarrowPage.vue'
+import BaseButton from '../../components/ui/BaseButton.vue'
+import NoticeBox from '../../components/ui/NoticeBox.vue'
+import TextField from '../../components/ui/TextField.vue'
+import { focusHeading } from '../../composables/usePage'
+import { errorMessage, fieldErrors } from '../../utils/errors'
 
 const email = ref('')
-const username = ref('')
-const plainPassword = ref('')
-const error = ref<string | null>(null)
+const password = ref('')
+const errors = ref<Record<string, string>>({})
+const failure = ref('')
 const loading = ref(false)
-// La cuenta nace sin verificar y el login la rechaza hasta que se abre el
-// enlace del correo, así que mandar a /login tras registrarse solo producía
-// un "cuenta no verificada" sin explicación.
-const registeredEmail = ref<string | null>(null)
+// La cuenta nace sin verificar: hasta abrir el enlace no se puede entrar.
+const sentTo = ref('')
 
 async function submit() {
-  error.value = null
+  errors.value = {}
+  failure.value = ''
   loading.value = true
   try {
-    await register({ email: email.value, username: username.value, plainPassword: plainPassword.value })
-    registeredEmail.value = email.value
-  } catch (e: unknown) {
-    const detail = (e as { response?: { data?: { errors?: Record<string, string> } } })?.response?.data?.errors
-    error.value = detail ? Object.values(detail).join(' ') : 'No se pudo registrar.'
+    await register({ email: email.value, plainPassword: password.value })
+    sentTo.value = email.value
+    await nextTick()
+    focusHeading()
+  } catch (e) {
+    errors.value = fieldErrors(e)
+    if (!Object.keys(errors.value).length) failure.value = errorMessage(e, 'No hemos podido crear la cuenta. Vuelve a intentarlo en un momento.')
   } finally {
     loading.value = false
   }
@@ -30,71 +35,24 @@ async function submit() {
 </script>
 
 <template>
-  <div class="mx-auto max-w-sm">
-    <div v-if="registeredEmail" class="rounded-xl border border-green-200 bg-green-50 p-8 space-y-3 text-center">
-      <h1 class="text-xl font-bold text-green-800">Revisa tu correo</h1>
-      <p class="text-green-700">
-        Hemos enviado un enlace de verificación a <strong>{{ registeredEmail }}</strong>. Ábrelo para
-        activar tu cuenta; caduca en 24 horas.
-      </p>
-      <p class="text-sm text-green-700">Hasta entonces no podrás iniciar sesión.</p>
-    </div>
-
-    <div v-else class="rounded-xl border border-gray-200 bg-white shadow-sm p-8 space-y-5">
-      <h1 class="text-2xl font-bold text-gray-800">Crear cuenta</h1>
-
-      <form class="space-y-4" @submit.prevent="submit">
-        <div class="space-y-1">
-          <label :for="`${uid}-email`" class="block text-sm font-medium text-gray-700">Email institucional</label>
-          <input :id="`${uid}-email`"
-            v-model="email"
-            type="email"
-            placeholder="tu@universidad.es"
-            required
-            class="w-full rounded-lg border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-purple-500"
-          />
-        </div>
-
-        <div class="space-y-1">
-          <label :for="`${uid}-username`" class="block text-sm font-medium text-gray-700">Nombre de usuario público</label>
-          <input :id="`${uid}-username`"
-            v-model="username"
-            type="text"
-            placeholder="miusuario"
-            required
-            minlength="3"
-            maxlength="30"
-            class="w-full rounded-lg border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-purple-500"
-          />
-        </div>
-
-        <div class="space-y-1">
-          <label :for="`${uid}-plainPassword`" class="block text-sm font-medium text-gray-700">Contraseña</label>
-          <input :id="`${uid}-plainPassword`"
-            v-model="plainPassword"
-            type="password"
-            placeholder="Mínimo 12 caracteres"
-            required
-            minlength="12"
-            class="w-full rounded-lg border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-purple-500"
-          />
-        </div>
-
-        <p v-if="error" class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">{{ error }}</p>
-
-        <button
-          type="submit"
-          :disabled="loading"
-          class="w-full rounded-lg bg-purple-700 py-2 text-white font-medium hover:bg-purple-800 transition disabled:opacity-50"
-        >
-          {{ loading ? 'Creando…' : 'Crear cuenta' }}
-        </button>
-      </form>
-
-      <p class="text-center text-sm text-gray-500">
-        ¿Ya tienes cuenta?
-        <RouterLink to="/login" class="text-purple-700 font-medium hover:underline">Entra</RouterLink>
-      </p>
-    </div>
-  </div>
+  <NarrowPage v-if="sentTo" key="sent" title="Mira tu correo">
+    <p class="mt-4 font-reading text-reading">Hemos escrito a <strong class="break-words">{{ sentTo }}</strong>. Abre el enlace para activar la cuenta; caduca en 24 horas.</p>
+    <p class="mt-3 font-reading text-reading">Si no llega en unos minutos, mira en el correo no deseado.</p>
+    <button type="button" class="link mt-5 min-h-11 font-semibold" @click="sentTo = ''">Me he equivocado de correo</button>
+  </NarrowPage>
+  <NarrowPage v-else key="form" title="Crear cuenta">
+    <p class="mt-4 font-reading text-reading">Solo para estudiantes. Tu correo sirve para comprobarlo y no se enseña nunca, ni a quien administra la web.</p>
+    <form class="mt-8 space-y-6" @submit.prevent="submit">
+      <div>
+        <TextField v-model="email" label="Correo de la universidad" type="email" autocomplete="username" required :error="errors.email" />
+        <p v-if="errors.email?.includes('Para docentes')" class="mt-1"><RouterLink class="link inline-flex min-h-11 items-center font-semibold" to="/para-docentes">Ir a Para docentes</RouterLink></p>
+        <p v-else-if="errors.email" class="mt-1"><RouterLink class="link inline-flex min-h-11 items-center font-semibold" to="/contacto">Mi universidad no está</RouterLink></p>
+      </div>
+      <TextField v-model="password" label="Contraseña" type="password" autocomplete="new-password" required minlength="12" hint="Al menos 12 caracteres. Una frase es más fácil de recordar." :error="errors.plainPassword" />
+      <NoticeBox v-if="failure" tone="error">{{ failure }}</NoticeBox>
+      <BaseButton type="submit" :loading="loading">{{ loading ? 'Creando' : 'Crear cuenta' }}</BaseButton>
+    </form>
+    <p class="mt-8 text-note text-ink-soft">Al crearla aceptas las <RouterLink class="link" to="/normas">normas</RouterLink>. Lee cómo tratamos tus datos en <RouterLink class="link" to="/privacidad">Privacidad</RouterLink>.</p>
+    <p class="mt-3">¿Ya tienes cuenta? <RouterLink class="link inline-flex min-h-11 items-center font-semibold" to="/login">Entra</RouterLink></p>
+  </NarrowPage>
 </template>

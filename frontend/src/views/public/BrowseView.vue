@@ -1,199 +1,112 @@
 <script setup lang="ts">
-import { onMounted, ref, watch, useId } from 'vue'
+import { computed, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import {
-  listUniversities,
-  listDegreesByUniversity,
-  listSubjectsByDegree,
-  listProfessorSubjectsBySubject,
-  getProfessor,
+  getProfessor, listDegreesByUniversity, listProfessorsByUniversity, listProfessorSubjectsBySubject, listSubjectsByDegree, listUniversities,
 } from '../../api/professors'
-import type { Professor } from '../../types/api'
+import ProfessorRow from '../../components/professor/ProfessorRow.vue'
+import LoadError from '../../components/ui/LoadError.vue'
+import LoadingNote from '../../components/ui/LoadingNote.vue'
+import SelectField from '../../components/ui/SelectField.vue'
 import { useLatest } from '../../composables/useLatest'
-import { formatAverage, formatReviewCount } from '../../utils/format'
-import { useAuthStore } from '../../stores/auth'
+import { setPageTitle } from '../../composables/usePage'
+import type { Professor } from '../../types/api'
 import { errorStatus } from '../../utils/errors'
 
-const uid = useId()
+// Los filtros viven en la dirección: se comparten, y «atrás» los recupera.
+const route = useRoute()
+const router = useRouter()
+const param = (name: string) => computed(() => (typeof route.query[name] === 'string' ? route.query[name] : ''))
+const university = param('universidad')
+const degree = param('grado')
+const subject = param('asignatura')
+const go = (query: Record<string, string>) => router.push({ name: 'browse', query: Object.fromEntries(Object.entries(query).filter(([, v]) => v)) })
 
-const auth = useAuthStore()
+const universities = useLatest(listUniversities, 'No se han podido cargar las universidades.')
+const degrees = useLatest(listDegreesByUniversity, 'No se han podido cargar los grados.')
+const subjects = useLatest(listSubjectsByDegree, 'No se han podido cargar las asignaturas.')
+const professors = useLatest(findProfessors, 'No se han podido cargar los docentes.')
 
-const selectedUniversity = ref('')
-const selectedDegree = ref('')
-const selectedSubject = ref('')
-
-const { items: universities, error: universitiesError, load: loadUniversities } = useLatest(
-  listUniversities, 'No se pudieron cargar las universidades. Recarga la página.',
-)
-const { items: degrees, loading: loadingDegrees, error: degreesError, load: loadDegrees, clear: clearDegrees } = useLatest(
-  listDegreesByUniversity, 'No se pudieron cargar los grados.',
-)
-const { items: subjects, loading: loadingSubjects, error: subjectsError, load: loadSubjects, clear: clearSubjects } = useLatest(
-  listSubjectsByDegree, 'No se pudieron cargar las asignaturas.',
-)
-const { items: professors, loading: loadingProfessors, error: professorsError, load: loadProfessors, clear: clearProfessors } = useLatest(
-  publishedProfessorsOf, 'No se pudieron cargar los profesores. Inténtalo de nuevo.',
-)
-
-// Para un anónimo la ficha de un profesor sin publicar es un 404: se omite,
-// igual que se omiten las que llegan sin publicar a un usuario con sesión.
-async function publishedProfessorsOf(subjectId: string): Promise<Professor[]> {
-  const links = await listProfessorSubjectsBySubject(subjectId)
+// La API no da los docentes de una asignatura de una vez: se piden uno a uno.
+// Una ficha que no es pública responde 404 y se omite.
+async function findProfessors(by: { subject?: string; university?: string }): Promise<Professor[]> {
+  if (!by.subject) return (await listProfessorsByUniversity(by.university!)).filter((p) => p.status === 'published')
+  const links = await listProfessorSubjectsBySubject(by.subject)
   const ids = [...new Set(links.map((l) => l.professor.split('/').pop()!))]
   const found = await Promise.all(ids.map((id) => getProfessor(id).catch((e: unknown) => {
     if (errorStatus(e) === 404) return null
     throw e
   })))
-  return found.filter((p) => p?.status === 'published') as Professor[]
+  return found.filter((p): p is Professor => p?.status === 'published').sort((a, b) => a.fullName.localeCompare(b.fullName, 'es'))
 }
 
-onMounted(() => loadUniversities(undefined))
+const loadProfessors = () => professors.load(subject.value ? { subject: subject.value } : { university: university.value })
+universities.load(undefined)
+watch(university, (id) => { if (id) degrees.load(id); else degrees.clear() }, { immediate: true })
+watch(degree, (id) => { if (id) subjects.load(id); else subjects.clear() }, { immediate: true })
+watch([university, degree, subject], () => {
+  // Con grado y sin asignatura se eligen asignaturas, no docentes.
+  if (subject.value || (university.value && !degree.value)) loadProfessors()
+  else professors.clear()
+}, { immediate: true })
 
-watch(selectedUniversity, (id) => {
-  selectedDegree.value = ''
-  if (id) loadDegrees(id)
-  else clearDegrees()
+const name = (list: { id: string; name: string }[], id: string) => list.find((x) => x.id === id)?.name
+const heading = computed(() =>
+  name(subjects.items.value, subject.value) ?? name(degrees.items.value, degree.value) ?? name(universities.items.value, university.value) ?? 'Explorar')
+watch(heading, (text) => setPageTitle(text), { immediate: true })
+const YEARS = ['Primer', 'Segundo', 'Tercer', 'Cuarto', 'Quinto', 'Sexto']
+const byYear = computed(() => {
+  const years = [...new Set(subjects.items.value.map((s) => s.year))].sort((a, b) => a - b)
+  return years.map((y) => ({ title: YEARS[y - 1] ? `${YEARS[y - 1]} curso` : `Curso ${y}`, list: subjects.items.value.filter((s) => s.year === y) }))
 })
-
-watch(selectedDegree, (id) => {
-  selectedSubject.value = ''
-  if (id) loadSubjects(id)
-  else clearSubjects()
-})
-
-watch(selectedSubject, (id) => {
-  if (id) loadProfessors(id)
-  else clearProfessors()
-})
+const options = (list: { id: string; name: string }[], none: string) => [{ value: '', text: none }, ...list.map((x) => ({ value: x.id, text: x.name }))]
 </script>
 
 <template>
-  <div class="space-y-8">
-
-    <div class="rounded-xl bg-purple-700 px-8 py-10 text-white space-y-2">
-      <h1 class="text-3xl font-bold">Explorar por universidad</h1>
-      <p class="text-purple-200">Navega por universidad, grado y asignatura para encontrar profesores.</p>
+  <div class="page pt-8 pb-24 sm:pt-12">
+    <h1 class="text-name font-extrabold tracking-[-0.025em] break-words">{{ heading }}</h1>
+    <div class="mt-7 grid gap-4 md:grid-cols-3">
+      <SelectField label="Universidad" :model-value="university" :options="options(universities.items.value, 'Elige una')" @update:model-value="go({ universidad: $event })" />
+      <SelectField label="Grado" :model-value="degree" :disabled="!university" :options="options(degrees.items.value, 'Todos')" @update:model-value="go({ universidad: university, grado: $event })" />
+      <SelectField label="Asignatura" :model-value="subject" :disabled="!degree" :options="options(subjects.items.value, 'Todas')" @update:model-value="go({ universidad: university, grado: degree, asignatura: $event })" />
     </div>
 
-    <div class="grid gap-4 sm:grid-cols-3">
-      <!-- Universidad -->
-      <div class="space-y-1">
-        <label :for="`${uid}-selectedUniversity`" class="block text-sm font-medium text-gray-700">Universidad</label>
-        <select :id="`${uid}-selectedUniversity`"
-          v-model="selectedUniversity"
-          class="w-full rounded-lg border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-purple-500"
-        >
-          <option value="">Selecciona una universidad…</option>
-          <option v-for="u in universities" :key="u.id" :value="u.id">
-            {{ u.name }}
-          </option>
-        </select>
-        <p v-if="universitiesError" role="alert" class="text-xs text-red-600">{{ universitiesError }}</p>
-      </div>
+    <div class="mt-12">
+      <LoadError v-if="universities.error.value" :text="universities.error.value" @retry="universities.load(undefined)" />
+      <LoadError v-else-if="degrees.error.value" :text="degrees.error.value" @retry="degrees.load(university)" />
+      <LoadError v-else-if="subjects.error.value" :text="subjects.error.value" @retry="subjects.load(degree)" />
 
-      <!-- Grado -->
-      <div class="space-y-1">
-        <label :for="`${uid}-selectedDegree`" class="block text-sm font-medium text-gray-700">Grado</label>
-        <select :id="`${uid}-selectedDegree`"
-          v-model="selectedDegree"
-          :disabled="!selectedUniversity || loadingDegrees"
-          class="w-full rounded-lg border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-purple-500 disabled:bg-gray-100 disabled:text-gray-400"
-        >
-          <option value="">
-            {{ loadingDegrees ? 'Cargando…' : 'Selecciona un grado…' }}
-          </option>
-          <option v-for="d in degrees" :key="d.id" :value="d.id">
-            {{ d.name }}
-          </option>
-        </select>
-        <p v-if="degreesError" role="alert" class="text-xs text-red-600">{{ degreesError }}</p>
-        <p v-else-if="selectedUniversity && !loadingDegrees && degrees.length === 0" class="text-xs text-gray-400">
-          No hay grados registrados para esta universidad.
-        </p>
-      </div>
+      <template v-else-if="!university">
+        <LoadingNote v-if="universities.loading.value" />
+        <ul class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+          <li v-for="u in universities.items.value" :key="u.id">
+            <RouterLink :to="{ name: 'browse', query: { universidad: u.id } }" class="flex h-full items-baseline justify-between gap-4 rounded-panel bg-petrol-wash px-5 py-4 transition-colors duration-150 hover:bg-petrol-tint">
+              <span class="font-bold">{{ u.name }}</span><span class="text-note text-ink-soft">{{ u.acronym }}</span>
+            </RouterLink>
+          </li>
+        </ul>
+      </template>
 
-      <!-- Asignatura -->
-      <div class="space-y-1">
-        <label :for="`${uid}-selectedSubject`" class="block text-sm font-medium text-gray-700">Asignatura</label>
-        <select :id="`${uid}-selectedSubject`"
-          v-model="selectedSubject"
-          :disabled="!selectedDegree || loadingSubjects"
-          class="w-full rounded-lg border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-purple-500 disabled:bg-gray-100 disabled:text-gray-400"
-        >
-          <option value="">
-            {{ loadingSubjects ? 'Cargando…' : 'Selecciona una asignatura…' }}
-          </option>
-          <option v-for="s in subjects" :key="s.id" :value="s.id">
-            {{ s.name }}{{ s.year ? ` (año ${s.year})` : '' }}
-          </option>
-        </select>
-        <p v-if="subjectsError" role="alert" class="text-xs text-red-600">{{ subjectsError }}</p>
-        <p v-else-if="selectedDegree && !loadingSubjects && subjects.length === 0" class="text-xs text-gray-400">
-          No hay asignaturas registradas para este grado.
-        </p>
+      <template v-else-if="degree && !subject">
+        <LoadingNote v-if="subjects.loading.value" />
+        <p v-else-if="!subjects.items.value.length" class="text-lead font-bold">Este grado aún no tiene asignaturas.</p>
+        <section v-for="y in byYear" :key="y.title" class="mt-10 first:mt-0">
+          <h2 class="text-heading font-bold">{{ y.title }}</h2>
+          <ul class="mt-2 gap-x-10 sm:columns-2 lg:columns-3">
+            <li v-for="s in y.list" :key="s.id"><RouterLink class="link inline-flex min-h-11 items-center" :to="{ name: 'browse', query: { universidad: university, grado: degree, asignatura: s.id } }">{{ s.name }}</RouterLink></li>
+          </ul>
+        </section>
+      </template>
+
+      <div v-else class="max-w-3xl">
+        <h2 class="text-heading font-bold">{{ subject ? 'Quién la imparte' : 'Docentes' }}</h2>
+        <LoadingNote v-if="professors.loading.value" class="mt-4" />
+        <LoadError v-else-if="professors.error.value" class="mt-4" :text="professors.error.value" @retry="loadProfessors" />
+        <p v-else-if="!professors.items.value.length" class="mt-3 font-reading text-reading">Aún no hay ninguno. Si has cursado algo aquí, puedes proponerlo.</p>
+        <ul v-else class="mt-4 space-y-2"><ProfessorRow v-for="p in professors.items.value" :key="p.id" :professor="p" /></ul>
       </div>
     </div>
 
-    <!-- Resultados de profesores -->
-    <div v-if="selectedSubject">
-      <p v-if="loadingProfessors" class="text-center text-gray-500 py-8">Cargando profesores…</p>
-
-      <p v-else-if="professorsError" role="alert" class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">{{ professorsError }}</p>
-
-      <div v-else-if="professors.length > 0" class="space-y-3">
-        <h2 class="text-lg font-semibold text-gray-700">
-          Profesores que imparten esta asignatura
-        </h2>
-        <RouterLink
-          v-for="p in professors"
-          :key="p.id"
-          :to="{ name: 'professor-detail', params: { id: p.id } }"
-          class="flex items-center justify-between rounded-xl border border-gray-200 bg-white shadow-sm p-5 hover:shadow-md hover:border-purple-300 transition"
-        >
-          <div class="space-y-1">
-            <p class="font-semibold text-gray-800">{{ p.fullName }}</p>
-            <p v-if="p.reviewCount === 0" class="text-sm text-gray-500">Aún sin valoraciones</p>
-            <div v-else class="flex items-center gap-1 text-sm text-gray-500">
-              <svg class="h-4 w-4 text-yellow-400" fill="currentColor" viewBox="0 0 20 20">
-                <path d="M9.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z" />
-              </svg>
-              <span>{{ formatAverage(p.globalRatingCache, p.reviewCount) }} / 10</span>
-              <span class="text-gray-300">·</span>
-              <span>{{ formatReviewCount(p.reviewCount) }}</span>
-            </div>
-          </div>
-          <svg class="h-5 w-5 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
-          </svg>
-        </RouterLink>
-      </div>
-
-      <div
-        v-else
-        class="rounded-xl border border-gray-200 bg-white shadow-sm p-10 text-center text-gray-400"
-      >
-        No hay profesores registrados para esta asignatura aún.
-      </div>
-    </div>
-
-    <!-- Prompt contribuir -->
-    <div class="rounded-xl border border-purple-100 bg-purple-50 p-6 text-center space-y-3">
-      <p class="text-gray-600">¿No encuentras tu grado, asignatura o profesor?</p>
-      <p class="text-sm text-purple-700 font-medium">¡Añádelo y ayuda a otros estudiantes!</p>
-      <RouterLink
-        v-if="auth.isAuthenticated"
-        :to="{ name: 'contribute' }"
-        class="inline-block rounded-lg bg-purple-700 px-5 py-2 text-sm text-white font-medium hover:bg-purple-800 transition"
-      >
-        Añadir grado / asignatura / profesor
-      </RouterLink>
-      <RouterLink
-        v-else
-        :to="{ name: 'login', query: { redirect: '/contribute' } }"
-        class="inline-block rounded-lg bg-purple-700 px-5 py-2 text-sm text-white font-medium hover:bg-purple-800 transition"
-      >
-        Inicia sesión para añadirlo
-      </RouterLink>
-    </div>
-
+    <p class="mt-16 max-w-reading font-reading text-reading">¿No está tu grado, tu asignatura o tu docente? <RouterLink class="link" to="/contribute">Propón que lo añadamos</RouterLink>.</p>
   </div>
 </template>

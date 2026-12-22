@@ -19,6 +19,8 @@
       outline: 3px solid var(--focus, var(--color-petrol));
       outline-offset: 2px;
     }
+    /* Foco puesto por la aplicación (títulos, secciones): se anuncia, no se enmarca. */
+    & [tabindex="-1"]:focus { outline: none; }
     & button, & summary { cursor: pointer; }
     & button:disabled { cursor: not-allowed; }
   }
@@ -38,6 +40,26 @@
   max-width: var(--container-page);
   margin-inline: auto;
   padding-inline: clamp(1rem, 4vw, 2.5rem);
+}
+
+/* Texto corrido de las páginas informativas. */
+@utility prose {
+  max-width: var(--container-reading);
+  font-family: var(--font-reading);
+  font-size: var(--text-reading);
+  line-height: var(--text-reading--line-height);
+  & > h2 {
+    margin-top: 2em;
+    font-family: var(--font-ui);
+    font-size: var(--text-heading);
+    line-height: 1.2;
+    font-weight: 700;
+    &:first-child { margin-top: 0; }
+  }
+  & > p, & > ul { margin-top: 0.75em; }
+  & > ul { padding-left: 1.25em; list-style: disc; }
+  & > ul > li { margin-top: 0.4em; &::marker { color: var(--color-petrol); } }
+  & a { color: var(--color-petrol); text-decoration: underline; text-underline-offset: 0.2em; }
 }
 
 /* Un punto = un estudiante verificado. El tamaño lo fija --dot. */
@@ -71,9 +93,15 @@
   border: 2px solid var(--color-ink);
 }
 
+@utility appear-late {
+  animation: appear 1ms 400ms backwards;
+  @keyframes appear { from { visibility: hidden; } }
+}
+
 @media (prefers-reduced-motion: reduce) {
   :root:has(.dr) *, :root:has(.dr) *::before, :root:has(.dr) *::after {
-    animation: none !important;
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
     transition: none !important;
     scroll-behavior: auto !important;
   }

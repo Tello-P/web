@@ -1,32 +1,33 @@
 <script setup lang="ts">
-import { ref, useId } from 'vue'
-import { useRouter, useRoute } from 'vue-router'
+import { ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import NarrowPage from '../../components/layout/NarrowPage.vue'
+import BaseButton from '../../components/ui/BaseButton.vue'
+import NoticeBox from '../../components/ui/NoticeBox.vue'
+import TextField from '../../components/ui/TextField.vue'
 import { useAuthStore } from '../../stores/auth'
-import { errorStatus } from '../../utils/errors'
+import { errorStatus, loginReason } from '../../utils/errors'
 import { internalPath } from '../../utils/redirect'
 
-const uid = useId()
-
-const router = useRouter()
 const route = useRoute()
+const router = useRouter()
 const auth = useAuthStore()
-
 const email = ref('')
 const password = ref('')
-const error = ref<string | null>(null)
+const error = ref('')
 const loading = ref(false)
 
 async function submit() {
-  error.value = null
+  error.value = ''
   loading.value = true
   try {
     await auth.login({ email: email.value, password: password.value })
-    router.push(internalPath(route.query.redirect))
+    await router.push(internalPath(route.query.redirect))
   } catch (e) {
     const status = errorStatus(e)
-    if (status === 429) error.value = 'Demasiados intentos. Espera un momento antes de volver a intentarlo.'
-    else if (status === undefined || status >= 500) error.value = 'No se pudo iniciar sesión. Inténtalo de nuevo.'
-    else error.value = 'Email o contraseña incorrectos, o la cuenta no está verificada.'
+    if (status === 429) error.value = 'Demasiados intentos. Espera un minuto y vuelve a probar.'
+    else if (status === undefined || status >= 500) error.value = 'No hemos podido conectar. Vuelve a intentarlo en un momento.'
+    else error.value = loginReason(e) ?? 'El correo o la contraseña no son correctos.'
   } finally {
     loading.value = false
   }
@@ -34,54 +35,15 @@ async function submit() {
 </script>
 
 <template>
-  <div class="mx-auto max-w-sm">
-    <div class="rounded-xl border border-gray-200 bg-white shadow-sm p-8 space-y-5">
-      <h1 class="text-2xl font-bold text-gray-800">Entrar</h1>
-
-      <form class="space-y-4" @submit.prevent="submit">
-        <div class="space-y-1">
-          <label :for="`${uid}-email`" class="block text-sm font-medium text-gray-700">Email institucional</label>
-          <input :id="`${uid}-email`"
-            v-model="email"
-            type="email"
-            placeholder="tu@universidad.es"
-            required
-            class="w-full rounded-lg border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-purple-500"
-          />
-        </div>
-
-        <div class="space-y-1">
-          <label :for="`${uid}-password`" class="block text-sm font-medium text-gray-700">Contraseña</label>
-          <input :id="`${uid}-password`"
-            v-model="password"
-            type="password"
-            placeholder="••••••••"
-            required
-            class="w-full rounded-lg border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-purple-500"
-          />
-        </div>
-
-        <p v-if="error" class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">{{ error }}</p>
-
-        <button
-          type="submit"
-          :disabled="loading"
-          class="w-full rounded-lg bg-purple-700 py-2 text-white font-medium hover:bg-purple-800 transition disabled:opacity-50"
-        >
-          {{ loading ? 'Entrando…' : 'Entrar' }}
-        </button>
-      </form>
-
-      <p class="text-center text-sm text-gray-500">
-        <RouterLink to="/reset-password" class="text-purple-700 font-medium hover:underline">
-          ¿Has olvidado tu contraseña?
-        </RouterLink>
-      </p>
-
-      <p class="text-center text-sm text-gray-500">
-        ¿No tienes cuenta?
-        <RouterLink to="/register" class="text-purple-700 font-medium hover:underline">Regístrate</RouterLink>
-      </p>
-    </div>
-  </div>
+  <NarrowPage title="Entrar">
+    <p v-if="route.query.redirect" class="mt-3 font-reading text-reading">Hace falta una cuenta para seguir. Al entrar volverás a donde estabas.</p>
+    <form class="mt-8 space-y-6" @submit.prevent="submit">
+      <TextField v-model="email" label="Correo de la universidad" type="email" autocomplete="username" required />
+      <TextField v-model="password" label="Contraseña" type="password" autocomplete="current-password" required />
+      <NoticeBox v-if="error" tone="error">{{ error }}</NoticeBox>
+      <BaseButton type="submit" :loading="loading">{{ loading ? 'Entrando' : 'Entrar' }}</BaseButton>
+    </form>
+    <p class="mt-8"><RouterLink class="link inline-flex min-h-11 items-center font-semibold" to="/reset-password">He olvidado mi contraseña</RouterLink></p>
+    <p>¿Aún no tienes cuenta? <RouterLink class="link inline-flex min-h-11 items-center font-semibold" to="/register">Créala</RouterLink></p>
+  </NarrowPage>
 </template>

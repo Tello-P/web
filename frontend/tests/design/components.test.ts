@@ -25,10 +25,6 @@ import type { ProfessorSummary, PublicReview } from '../../src/types/ratings'
 import { reportedSummary, summary } from '../../src/dev/diseno/mock'
 import { button, buttons, click, field, link, mountView, page, pageText } from '../support/mount'
 
-// jsdom no trae ResizeObserver ni scrollIntoView, que usa Reka.
-vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
-Element.prototype.scrollIntoView = () => {}
-
 const at = async (component: Parameters<typeof mountView>[0], props: Record<string, unknown> = {}) => (await mountView(component, { props })).wrapper
 const squash = (s: string) => s.replace(/\s+/g, ' ').trim()
 const NOTICE = 'Alguien ha denunciado este contenido. Puede contener errores.'
@@ -241,14 +237,14 @@ describe('denunciar', () => {
     await field(page(), 'Qué has visto').setValue(' Una cosa ')
     await field(page(), 'Tu correo').setValue('ana@b.es')
     await button(page(), 'Enviar aviso').trigger('submit')
-    expect(w.emitted('submit')).toEqual([[{ reason: 'illegal', reasonOtherText: 'Una cosa', contactEmail: 'ana@b.es' }]])
+    expect(w.emitted('submit')).toEqual([[{ reason: 'illegal', honeypot: '', reasonOtherText: 'Una cosa', contactEmail: 'ana@b.es' }, null]])
   })
   it('para un dato equivocado basta el motivo; luego confirma y se cierra', async () => {
     const w = await at(ReportDialog, { open: false, about: 'una reseña' })
     await w.setProps({ open: true })
     await page().find('input[value=wrong_data]').setValue()
     await button(page(), 'Enviar aviso').trigger('submit')
-    expect(w.emitted('submit')).toEqual([[{ reason: 'wrong_data' }]])
+    expect(w.emitted('submit')).toEqual([[{ reason: 'wrong_data', honeypot: '' }, null]])
     await w.setProps({ status: 'error' })
     expect(page().find('[role=alert]').text()).toContain('Lo que has escrito sigue aquí')
     await w.setProps({ status: 'done' })
@@ -260,7 +256,7 @@ describe('denunciar', () => {
 
 describe('ficha', () => {
   const professor = { id: 'p1', fullName: 'Elena Vidal Montoro' }
-  const mount = async (data: ProfessorSummary) => (await mountView(ProfessorReport, { props: { professor, summary: data, reviewTo: '/' } })).wrapper
+  const mount = async (data: ProfessorSummary) => (await mountView(ProfessorReport, { props: { professor, summary: data, reviewTo: () => '/' } })).wrapper
   const panel = (w: DOMWrapper<Element> | Awaited<ReturnType<typeof mount>>) => w.find('[role=tabpanel][data-state=active]')
 
   it('abre la asignatura con más reseñas y deja el conjunto al final', async () => {
@@ -283,6 +279,16 @@ describe('ficha', () => {
   it('avisa de denuncias en la página y en la asignatura', async () => {
     const w = await mount(reportedSummary)
     expect(squash(w.text()).split(NOTICE)).toHaveLength(3)
+  })
+  it('en móvil «En clase» sale abierto y lo demás se despliega', async () => {
+    const w = await mount(summary)
+    const toggles = panel(w).findAll('h3 button[aria-expanded]')
+    expect(toggles.map((t) => [t.text(), t.attributes('aria-expanded')])).toEqual([['En clase', 'true'], ['En la evaluación', 'false'], ['Ir a clase', 'false']])
+    for (const t of toggles) {
+      await t.trigger('click')
+      expect(document.getElementById(t.attributes('aria-controls')!)?.tagName).toBe('UL')
+    }
+    expect(toggles.map((t) => t.attributes('aria-expanded'))).toEqual(['false', 'true', 'true'])
   })
   it('siempre se puede avisar de un error', async () => {
     const w = await mount(summary)
@@ -358,7 +364,7 @@ describe('buscador', () => {
   const hit = { id: 'p1', text: 'Elena Vidal', detail: 'Cálculo I', to: '/professors/p1' }
   const groups = [{ title: 'Docentes', hits: [hit] }, { title: 'Asignaturas', hits: [] }]
   it('lista por grupos, elige y no enseña notas', async () => {
-    const w = await at(SearchBox, { groups })
+    const w = await at(SearchBox, { label: 'Docente o universidad', groups })
     await w.find('input').setValue('vid')
     await flushPromises()
     expect(w.findAll('[role=group]')).toHaveLength(1)
@@ -367,7 +373,7 @@ describe('buscador', () => {
     expect(w.emitted('select')).toEqual([[hit]])
   })
   it('sin resultados propone qué probar; cargando lo dice; vacío no envía', async () => {
-    const w = await at(SearchBox, { groups: [] })
+    const w = await at(SearchBox, { label: 'Docente o universidad', groups: [] })
     await w.trigger('submit')
     await w.find('input').setValue('zzz')
     await flushPromises()
@@ -381,7 +387,7 @@ describe('buscador', () => {
 
 describe('marco', () => {
   it('salta al contenido y avisa al salir', async () => {
-    const w = await at(AppShell, { signedIn: true })
+    const w = await at(AppShell, { role: 'student' })
     expect(w.find(link(w, 'Saltar al contenido').attributes('href')!).element.tagName).toBe('MAIN')
     await click(w, 'Salir')
     expect(w.emitted('leave')).toHaveLength(1)
@@ -389,9 +395,8 @@ describe('marco', () => {
 })
 
 describe('cabecera', () => {
-  const links = [{ text: 'Explorar', to: '/browse' }]
   it('el menú móvil se abre y se cierra al navegar', async () => {
-    const { wrapper, router } = await mountView(SiteHeader, { props: { links } })
+    const { wrapper, router } = await mountView(SiteHeader)
     await click(wrapper, 'Menú')
     const dialog = page().find('[role=dialog]')
     expect(link(dialog, 'Crear cuenta').attributes('href')).toBe('/register')
@@ -400,7 +405,7 @@ describe('cabecera', () => {
     expect(page().find('[role=dialog]').exists()).toBe(false)
   })
   it('con sesión ofrece salir', async () => {
-    const w = await at(SiteHeader, { links, signedIn: true })
+    const w = await at(SiteHeader, { role: 'student' })
     await click(w, 'Salir')
     await click(w, 'Menú')
     await click(page().find('[role=dialog]'), 'Salir')

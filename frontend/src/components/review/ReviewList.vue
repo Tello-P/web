@@ -6,6 +6,8 @@ export type ReviewSort = 'useful' | 'recent'
 import { computed, useId, useTemplateRef, watch } from 'vue'
 import type { PublicReview } from '../../types/ratings'
 import BaseButton from '../ui/BaseButton.vue'
+import LoadError from '../ui/LoadError.vue'
+import LoadingNote from '../ui/LoadingNote.vue'
 import SelectField from '../ui/SelectField.vue'
 import ReviewRow from './ReviewRow.vue'
 
@@ -16,6 +18,8 @@ const { reviews, total, subjects = [] } = defineProps<{
   /** Con varias asignaturas a la vez, permite quedarse con una. */
   subjects?: { id: string; name: string }[]
   loading?: boolean
+  /** Ha fallado la última carga. */
+  failed?: boolean
 }>()
 const emit = defineEmits<{ more: []; useful: [PublicReview]; report: [PublicReview]; edit: [PublicReview] }>()
 const sort = defineModel<ReviewSort>('sort', { default: 'useful' })
@@ -51,15 +55,18 @@ watch(() => reviews.length, () => {
         <SelectField v-model="sort" label="Ordenar por" :options="[{ value: 'useful', text: 'Más útiles' }, { value: 'recent', text: 'Curso más reciente' }]" />
       </div>
     </div>
+    <LoadError v-if="failed && !reviews.length" text="No se han podido cargar las reseñas." class="border-t border-line pt-6" @retry="emit('more')" />
+    <LoadingNote v-else-if="loading && !reviews.length" class="border-t border-line py-6" />
     <ol ref="list" class="@container">
       <ReviewRow
         v-for="r in reviews" :key="r.publicId" :review="r" :show-subject="subjects.length > 1 && !subject"
         @useful="emit('useful', r)" @report="emit('report', r)" @edit="emit('edit', r)"
       />
     </ol>
-    <div class="flex flex-wrap items-center gap-x-5 gap-y-3 border-t border-line pt-5">
+    <div v-if="reviews.length" class="flex flex-wrap items-center gap-x-5 gap-y-3 border-t border-line pt-5">
       <BaseButton v-if="left > 0" variant="secondary" class="print:hidden" :loading="loading" @click="more">Ver {{ Math.min(left, 10) }} más</BaseButton>
       <p class="text-note text-ink-soft tabular-nums" aria-live="polite">{{ left > 0 ? `Ves ${reviews.length} de ${total}` : `Has visto las ${total}` }}</p>
+      <p v-if="failed" role="alert" class="text-note font-semibold text-fault">No se han podido cargar más. Vuelve a intentarlo.</p>
     </div>
   </section>
 </template>

@@ -1,27 +1,27 @@
 import type {
   DataRequest, Degree, ModerationQueueItem, Professor, ProfessorSearchResult,
-  ProfessorSubject, Report, ReviewOutput, ReviewTag, Subject, University,
+  OwnReview, ProfessorSubject, Report, ReviewTag, Subject, University,
 } from '../../src/types/api'
 
 export const university = (o: Partial<University> = {}): University => ({
-  '@id': '/api/universities/u1', id: 'u1', name: 'Universidad de Prueba', acronym: 'UDP', emailDomain: 'udp.test', ...o,
+  '@id': '/api/universities/u1', id: 'u1', name: 'Universidad de Prueba', acronym: 'UDP', ...o,
 })
 
 export const degree = (o: Partial<Degree> = {}): Degree => ({
-  '@id': '/api/degrees/d1', id: 'd1', name: 'Informática', university: '/api/universities/u1', ...o,
+  '@id': '/api/degrees/d1', id: 'd1', name: 'Informática', status: 'published', university: '/api/universities/u1', ...o,
 })
 
 export const subject = (o: Partial<Subject> = {}): Subject => ({
-  '@id': '/api/subjects/s1', id: 's1', name: 'Cálculo', year: 1, degree: '/api/degrees/d1', ...o,
+  '@id': '/api/subjects/s1', id: 's1', name: 'Cálculo', year: 1, status: 'published', degree: '/api/degrees/d1', ...o,
 })
 
 export const professor = (o: Partial<Professor> = {}): Professor => ({
   '@id': '/api/professors/p1', id: 'p1', fullName: 'Marta Ruiz', status: 'published',
-  sumScoreGlobal: 15, reviewCount: 2, globalRatingCache: 7.5, claimed: false, ...o,
+  rating: { average: 7.5, reviewCount: 12 }, reported: false, needsReview: false, ...o,
 })
 
 export const professorSubject = (o: Partial<ProfessorSubject> = {}): ProfessorSubject => ({
-  '@id': '/api/professor_subjects/ps1', id: 'ps1', professor: '/api/professors/p1', subject: '/api/subjects/s1', ...o,
+  '@id': '/api/professor_subjects/ps1', id: 'ps1', professor: '/api/professors/p1', subject: '/api/subjects/s1', status: 'published', ...o,
 })
 
 export const searchResult = (o: Partial<ProfessorSearchResult> = {}): ProfessorSearchResult => ({
@@ -29,20 +29,11 @@ export const searchResult = (o: Partial<ProfessorSearchResult> = {}): ProfessorS
   universityAcronyms: ['UDP'], degreeNames: ['Informática'], subjectNames: ['Cálculo'], ...o,
 })
 
-export const review = (o: Partial<ReviewOutput> = {}): ReviewOutput => ({
-  '@id': '/api/reviews/r1', id: 'r1', username: 'ana', date: '2026-05-01',
-  subjectName: 'Cálculo', subjectIri: '/api/subjects/s1', degreeIri: '/api/degrees/d1', degreeName: 'Informática',
-  userId: 'usr1', likeCount: 0, likedByMe: false,
-  scoreGlobal: 8, scoreDifficulty: null, scoreWorkload: null, scoreExamDifficulty: null,
-  attendanceMandatory: null, attendanceCountsForGrade: null, manyAssignments: null, assignmentsWeightMoreThanExam: null,
-  allowsNotesInExam: null, participationBoostsGrade: null, explainsWell: null, accessible: null, examIsTest: null,
-  givesSecondChances: null, followsFixedSyllabus: null, gradesQuickly: null, repeatsOldExams: null,
-  wrongAnswerPenalty: null, wrongAnswerPenaltyAmount: null, reusesOldQuestions: null, givesClosedSyllabus: null,
-  unexpectedExams: null, sharesSampleExams: null, allowsCalculatorFormulaSheet: null, roundsUpFinalGrade: null,
-  hasPartialExams: null, savesPartialGrades: null, assignmentsBoostGradeALot: null, hasFinalExam: null,
-  canPassWithoutAttending: null, extraPoints: null, averagesEvenIfFail: null, reputationHard: null,
-  takesAttendance: null, attendanceFrequency: null, penalizesSpelling: null, allowsLateSubmissions: null,
-  requiresTutoringSessions: null, hasRecordedClassesOrOnlineMaterial: null, tags: [], ...o,
+export const ownReview = (o: Partial<OwnReview> = {}): OwnReview => ({
+  id: 'r1', publicId: 'pub1', professorSubject: '/api/professor_subjects/ps1',
+  professor: { id: 'p1', fullName: 'Marta Ruiz' }, subject: { id: 's1', name: 'Cálculo' },
+  status: 'published', updatedAt: '2026-05-01', academicYear: 2025,
+  scoreGlobal: 8, scoreDifficulty: 6, scoreWorkload: 7, tags: [], ...o,
 })
 
 export const reviewTag = (o: Partial<ReviewTag> = {}): ReviewTag => ({
@@ -50,7 +41,7 @@ export const reviewTag = (o: Partial<ReviewTag> = {}): ReviewTag => ({
 })
 
 export const queueItem = (o: Partial<ModerationQueueItem> = {}): ModerationQueueItem => ({
-  type: 'professor', id: 'p1', summary: 'Marta Ruiz', status: 'pending', reported: false, ...o,
+  type: 'professor', id: 'p1', summary: 'Marta Ruiz', context: '', status: 'pending', reported: false, reports: [], ...o,
 })
 
 /** Como lo manda la API: sin las claves que valen null. */
@@ -60,7 +51,7 @@ export function withoutNulls<T extends object>(o: T): T {
 
 export const report = (o: Partial<Report> = {}): Report => ({
   '@id': '/api/reports/rep1', id: 'rep1', review: null, professor: '/api/professors/p1', subject: null, degree: null,
-  targetUser: null, reason: 'spam', reasonOtherText: null, status: 'pending', resolutionNote: null,
+  reason: 'wrong_data', reasonOtherText: null, status: 'pending', resolutionNote: null,
   createdAt: '2026-05-01T10:00:00+00:00', resolvedAt: null, ...o,
 })
 

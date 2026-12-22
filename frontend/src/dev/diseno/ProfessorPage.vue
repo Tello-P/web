@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue'
 import { useRoute } from 'vue-router'
-import AppShell from '../../components/layout/AppShell.vue'
 import ProfessorReport from '../../components/professor/ProfessorReport.vue'
 import ReportDialog from '../../components/review/ReportDialog.vue'
 import ReviewList, { type ReviewSort } from '../../components/review/ReviewList.vue'
@@ -42,8 +41,8 @@ function report(what: string) {
 </script>
 
 <template>
-  <AppShell>
-    <ProfessorReport v-model:tab="tab" :professor="professor" :summary="data" review-to="/_diseno/resena" @report="report(`la ficha de ${professor.fullName}`)">
+  <div>
+    <ProfessorReport v-model:tab="tab" :professor="professor" :summary="data" :review-to="() => '/browse'" @report="report(`la ficha de ${professor.fullName}`)">
       <template #reviews="{ professorSubject }">
         <ReviewList
           v-model:sort="sort" v-model:subject="subject"
@@ -53,5 +52,5 @@ function report(what: string) {
       </template>
     </ProfessorReport>
     <ReportDialog v-model:open="reporting" :about="about" :status="status" @submit="status = 'done'" />
-  </AppShell>
+  </div>
 </template>

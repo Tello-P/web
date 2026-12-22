@@ -25,11 +25,9 @@ describe('ReportsView', () => {
 
   it.each([
     ['Profesor', {}, 'p1'],
-    ['Usuario', { ...none, targetUser: '/api/users/usr1' }, 'usr1'],
     ['Asignatura', { ...none, subject: '/api/subjects/s1' }, 's1'],
     ['Grado', { ...none, degree: '/api/degrees/d1' }, 'd1'],
     ['Reseña', { ...none, review: '/api/reviews/r1' }, 'r1'],
-    ['Comentario', { ...none, reviewComment: '/api/review_comments/c1' }, 'c1'],
   ])('identifica lo denunciado: %s', async (type, target, id) => {
     server.on(LIST, reply(collection([withoutNulls(report(target))])))
     await setup()
@@ -38,9 +36,8 @@ describe('ReportsView', () => {
   })
 
   it.each([
-    ['nombre_inapropiado', 'Nombre inapropiado'], ['nombre_incorrecto', 'Nombre incorrecto'],
-    ['lenguaje_inapropiado', 'Lenguaje inapropiado'], ['spam', 'Spam'], ['otro', 'Otro'], ['motivo_nuevo', 'motivo_nuevo'],
-  ])('traduce el motivo %s', async (reason, label) => {
+    ['wrong_data', 'Dato incorrecto'], ['inappropriate', 'Contenido inapropiado'], ['illegal', 'Contenido ilegal'], ['other', 'Otro'],
+  ] as const)('traduce el motivo %s', async (reason, label) => {
     server.on(LIST, reply(collection([report({ reason, reasonOtherText: 'explicación' })])))
     await setup()
     expect(pageText()).toContain(label)
