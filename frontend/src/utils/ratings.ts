@@ -51,16 +51,19 @@ export const MEASURES: Record<Measure, { label: string; low: string; high: strin
   workload: { label: 'Carga de trabajo', low: 'Muy ligera', high: 'Muy alta' },
 }
 
-/** `ask` va en el formulario; `says`, en «8 de 10 dicen que…»; `short`, en cada reseña. */
+/**
+ * `ask` va en el formulario; `says`, en «8 de 10 dicen que…»; `short`, en cada
+ * reseña: siempre un sustantivo, para que se lea bien tras «Sí» y tras «No».
+ */
 export const QUESTIONS: Record<QuestionKey, { ask: string; says: string; short: string }> = {
-  explainsWell: { ask: '¿Explica bien?', says: 'explica bien', short: 'explica bien' },
-  accessible: { ask: '¿Atiende bien las dudas?', says: 'atiende bien las dudas', short: 'atiende bien las dudas' },
-  gradesQuickly: { ask: '¿Corrige rápido?', says: 'corrige rápido', short: 'corrige rápido' },
+  explainsWell: { ask: '¿Explica bien?', says: 'explica bien', short: 'explicaciones claras' },
+  accessible: { ask: '¿Atiende bien las dudas?', says: 'atiende bien las dudas', short: 'buena atención a las dudas' },
+  gradesQuickly: { ask: '¿Corrige rápido?', says: 'corrige rápido', short: 'correcciones rápidas' },
   hasRecordedClassesOrOnlineMaterial: { ask: '¿Hay clases grabadas o material en línea?', says: 'hay clases grabadas o material en línea', short: 'clases grabadas o material en línea' },
   hasPartialExams: { ask: '¿Hay parciales?', says: 'hay parciales', short: 'parciales' },
   examIsTest: { ask: '¿El examen es tipo test?', says: 'el examen es tipo test', short: 'examen tipo test' },
-  wrongAnswerPenalty: { ask: '¿Los fallos del test restan?', says: 'los fallos del test restan', short: 'los fallos restan' },
-  allowsMaterialInExam: { ask: '¿Se puede llevar material al examen?', says: 'se puede llevar material al examen', short: 'material en el examen' },
+  wrongAnswerPenalty: { ask: '¿Los fallos del test restan?', says: 'los fallos del test restan', short: 'fallos que restan' },
+  allowsMaterialInExam: { ask: '¿Se puede llevar material al examen?', says: 'se puede llevar material al examen', short: 'material permitido en el examen' },
   sharesSampleExams: { ask: '¿Comparte exámenes de otros años?', says: 'comparte exámenes de otros años', short: 'exámenes de otros años' },
   examMatchesClass: { ask: '¿El examen se parece a lo visto en clase?', says: 'el examen se parece a lo visto en clase', short: 'examen como lo visto en clase' },
 }

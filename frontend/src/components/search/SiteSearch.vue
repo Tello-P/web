@@ -10,7 +10,7 @@ const { query, groups, searching, failed } = useSiteSearch()
 
 <template>
   <SearchBox
-    v-model:query="query" label="Docente o universidad" :groups="groups" :loading="searching" :failed="failed"
+    v-model:query="query" label="Docente, asignatura o universidad" :groups="groups" :loading="searching" :failed="failed"
     @select="router.push($event.to)" @submit="router.push({ name: 'search', query: { q: $event } })"
   />
 </template>

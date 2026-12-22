@@ -157,7 +157,7 @@ describe('reseña', () => {
     const text = squash(w.text())
     expect(text).toContain('Curso 2025‑26')
     expect(w.findAll('.sr-only').map((s) => s.element.parentElement!.textContent)).toEqual(['8 de 10', '6 de 10', '7 de 10'])
-    expect(w.find('dl').text().replace(/\s+/g, '')).toBe('SíexplicabienNocorrigerápidoAsistenciacuentaparalanota')
+    expect(w.find('dl').text().replace(/\s+/g, '')).toBe('SíexplicacionesclarasNocorreccionesrápidasAsistenciacuentaparalanota')
     expect(text).not.toContain('parciales')
     expect(text).not.toContain(NOTICE)
     expect(w.find('time').exists()).toBe(false)
@@ -290,6 +290,12 @@ describe('ficha', () => {
     }
     expect(toggles.map((t) => t.attributes('aria-expanded'))).toEqual(['false', 'true', 'true'])
   })
+  it('de las etiquetas, solo las seis que más se repiten', async () => {
+    const s = summary.subjects[0]
+    if (!s.published) throw new Error('mock')
+    const w = await mount({ minReviews: 5, subjects: [{ ...s, tags: Array.from({ length: 9 }, (_, i) => ({ id: `t${i}`, name: `Etiqueta ${i}`, count: 9 - i })) }] })
+    expect(w.findAll('li').filter((l) => l.text().startsWith('Etiqueta'))).toHaveLength(6)
+  })
   it('siempre se puede avisar de un error', async () => {
     const w = await mount(summary)
     await click(w, 'Avísanos')
@@ -364,7 +370,7 @@ describe('buscador', () => {
   const hit = { id: 'p1', text: 'Elena Vidal', detail: 'Cálculo I', to: '/professors/p1' }
   const groups = [{ title: 'Docentes', hits: [hit] }, { title: 'Asignaturas', hits: [] }]
   it('lista por grupos, elige y no enseña notas', async () => {
-    const w = await at(SearchBox, { label: 'Docente o universidad', groups })
+    const w = await at(SearchBox, { label: 'Docente, asignatura o universidad', groups })
     await w.find('input').setValue('vid')
     await flushPromises()
     expect(w.findAll('[role=group]')).toHaveLength(1)
@@ -373,7 +379,7 @@ describe('buscador', () => {
     expect(w.emitted('select')).toEqual([[hit]])
   })
   it('sin resultados propone qué probar; cargando lo dice; vacío no envía', async () => {
-    const w = await at(SearchBox, { label: 'Docente o universidad', groups: [] })
+    const w = await at(SearchBox, { label: 'Docente, asignatura o universidad', groups: [] })
     await w.trigger('submit')
     await w.find('input').setValue('zzz')
     await flushPromises()

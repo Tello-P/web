@@ -43,7 +43,7 @@ En `frontend/src/styles/tokens.css`; la base, en `base.css`, se activa con la cl
 
 ## Reseñas, respuestas y denuncias
 
-- **Reseña (`ReviewRow`):** curso, tres notas, solo lo contestado y etiquetas. Sin nombre, alias ni fecha. Filas con filete, nunca tarjetas. La propia lleva el punto amarillo y «Editar», no «Útil» ni «Denunciar».
+- **Reseña (`ReviewRow`):** curso, tres notas, solo lo contestado y etiquetas. Sin nombre, alias ni fecha. Lo contestado se dice con sustantivos («correcciones rápidas»), que valen tras «Sí» y tras «No». Filas con filete, nunca tarjetas. La propia lleva el punto amarillo y «Editar», no «Útil» ni «Denunciar».
 - **Ningún punto del resumen enlaza, resalta ni filtra una reseña concreta.**
 - **Respuesta del docente (`ReplyNote`):** texto plano con sus saltos de línea, jamás `v-html`. Rótulo «Respuesta de …», «Identidad comprobada» y fecha. Sale también con menos de 5 reseñas. Se pliega solo en móvil y por encima de 700 caracteres.
 - **Contenido denunciado (`ReportedNotice`):** texto literal «Alguien ha denunciado este contenido. Puede contener errores.», con icono y a tres niveles (página, asignatura, reseña). Habla del contenido, nunca del docente. Sin rojo. No dice quién, cuántas veces ni por qué, y no oculta nada.
@@ -78,7 +78,7 @@ Español de España, de tú, frases cortas y verbos concretos. «Docente», no �
 | `ui` | `BaseButton`, `TextField`, `SelectField`, `ScaleField`, `YesNoField`, `ChoiceField`, `TagPicker`, `BaseDialog`, `NoticeBox`, `EmptyState`, `LoadError`, `LoadingNote`, `FieldError`, `HoneypotField` |
 | `ratings` | `ScoreFigure`, `DotPlot`, `DotStrip`, `ScoreTrack`, `ProvenanceLine`, `AnswerSummary`, `ReviewProgress`, `ReplyNote`, `ReportedNotice`, `CalculationDialog`, `ThresholdDemo` |
 | `review` | `ReviewForm`, `ReviewList`, `ReviewRow`, `ReviewBody`, `ReportDialog` |
-| `professor` | `ProfessorReport`, `SubjectReport`, `ProfessorRow`; conectados: `ProfessorReviews`, `UnpublishedProfessor` |
+| `professor` | `ProfessorReport`, `SubjectReport`, `ProfessorRow`; conectados: `ProfessorReviews`, `UnpublishedProfessor`, `PendingProposals` |
 | `search` | `SearchBox`; conectado: `SiteSearch` |
 | `info` | `InfoPage` (texto corrido), `PendingValue`; conectado: `DataRequestForm` |
 
@@ -88,6 +88,7 @@ Tipos en `types/ratings.ts`; textos de preguntas y formatos en `utils/ratings.ts
 
 - Ruta con `meta.title`, y `noindex` si es de una persona o de uso personal. El título, el foco en el `<h1>` y la posición al volver los pone el router.
 - `<div class="page pt-8 pb-24 sm:pt-12">` y un solo `<h1>`. Filtros, pestañas y búsquedas van en la dirección.
+- Añadirla también a la lista de `nginx.conf`: lo que no está ahí responde 404 (lo comprueba `tests/router/nginx.test.ts`).
 - Tres estados además del normal: `LoadingNote`, `LoadError` con reintento y vacío con salida.
 - Un docente que no es público es siempre «Docente no disponible», sin decir por qué.
 - Datos del titular o de un jurista: solo en `src/config/legal.ts`. Lo que falta se enseña con `PendingValue`; no se inventa.

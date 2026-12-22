@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import ProfessorView from '../../../src/views/public/ProfessorView.vue'
 import { collection, networkError, reply } from '../../support/server'
@@ -59,6 +59,19 @@ describe('ficha pública', () => {
     await flushPromises()
     expect(server.callsTo(REVIEWS)[2].params).toMatchObject({ page: 1, sort: 'recent' })
     expect(panel().text()).toContain('Ves 2 de 12')
+  })
+
+  it('en móvil enseña cinco de las diez, y el botón saca primero las que ya tiene', async () => {
+    vi.spyOn(window, 'matchMedia').mockReturnValue({ matches: false } as MediaQueryList)
+    server.on(REVIEWS, reviewPage(Array.from({ length: 10 }, (_, i) => publicReview({ publicId: `r${i}` })), 12))
+    const { panel } = await open()
+    expect(panel().text()).toContain('Ves 5 de 12')
+    await click(panel(), 'Ver 5 más')
+    expect(panel().text()).toContain('Ves 10 de 12')
+    expect(document.activeElement).toBe(panel().findAll('ol > li')[5].element)
+    expect(server.callsTo(REVIEWS)).toHaveLength(1)
+    await click(panel(), 'Ver 2 más')
+    expect(server.callsTo(REVIEWS)).toHaveLength(2)
   })
 
   it('una respuesta atrasada no pisa a la del orden nuevo', async () => {

@@ -56,7 +56,7 @@ function submit() {
           <p v-if="!count" class="px-3 py-3">
             <template v-if="loading">Buscando…</template>
             <template v-else-if="failed">No se ha podido buscar. Vuelve a intentarlo.</template>
-            <template v-else>No hay nada con «{{ text }}». Prueba solo con un apellido.</template>
+            <template v-else>No hay nada con «{{ text }}». Prueba solo con un apellido o con menos palabras.</template>
           </p>
           <template v-for="g in groups" :key="g.title">
             <ComboboxGroup v-if="g.hits.length" class="not-first:mt-2">

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { likeReview, listMyReviews, listPublicReviews } from '../../api/reviews'
+import { likeReview, listMyReviews, listPublicReviews, REVIEWS_PER_PAGE } from '../../api/reviews'
 import { useAuthStore } from '../../stores/auth'
 import type { PublicReview } from '../../types/ratings'
 import { idOf } from '../../utils/iri'
@@ -24,6 +24,11 @@ const loading = ref(false)
 const failed = ref(false)
 const sort = ref<ReviewSort>('useful')
 const subject = ref('')
+// En móvil diez reseñas son cuatro pantallas: se enseñan cinco de las diez pedidas.
+const SHORT = 5
+const short = ref(!window.matchMedia('(min-width: 40rem)').matches)
+const shown = computed(() => (short.value ? items.value.slice(0, SHORT) : items.value))
+const hidden = computed(() => items.value.length - shown.value.length)
 let page = 0
 let run = 0
 
@@ -32,7 +37,12 @@ const filter = computed(() => {
   return pair ? { professorSubject: pair } : { professor: professorId }
 })
 
-async function more() {
+function more() {
+  if (hidden.value) short.value = false
+  else fetchPage()
+}
+
+async function fetchPage() {
   const id = run
   loading.value = true
   failed.value = false
@@ -55,7 +65,7 @@ watch([filter, sort], () => {
   run++
   page = 0
   items.value = []
-  more()
+  fetchPage()
 }, { immediate: true })
 
 const liking = new Set<string>()
@@ -93,7 +103,7 @@ async function edit(r: PublicReview) {
 <template>
   <ReviewList
     v-model:sort="sort" v-model:subject="subject"
-    :reviews="items" :total="total" :subjects="subjects" :loading="loading" :failed="failed"
+    :reviews="shown" :step="hidden || REVIEWS_PER_PAGE" :total="total" :subjects="subjects" :loading="loading" :failed="failed"
     @more="more" @useful="useful" @edit="edit" @report="$emit('report', $event)"
   />
 </template>

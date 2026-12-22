@@ -41,6 +41,7 @@ const suites: Record<string, { module: object; cases: Case[] }> = {
     module: users,
     cases: [
       { name: 'getMe', run: () => users.getMe(), route: 'GET /api/me', returns: 'data' },
+      { name: 'listMyProposals', run: () => users.listMyProposals(), route: 'GET /api/me/proposals', returns: 'member' },
       { name: 'submitReport', run: () => users.submitReport({ review: 'pub1' }, { reason: 'other', reasonOtherText: 'x', honeypot: '' }), route: 'POST /api/reports', body: { review: 'pub1', reason: 'other', reasonOtherText: 'x', honeypot: '' }, returns: 'void' },
       { name: 'submitDataRequest', run: () => users.submitDataRequest(claim), route: 'POST /api/data_requests', body: claim, returns: 'void' },
     ],
@@ -80,6 +81,7 @@ const suites: Record<string, { module: object; cases: Case[] }> = {
     module: professors,
     cases: [
       { name: 'searchProfessors', run: () => professors.searchProfessors('ruiz'), route: 'GET /api/professors/search', params: { name: 'ruiz' }, returns: 'member' },
+      { name: 'searchEverywhere', run: () => professors.searchEverywhere('uma'), route: 'GET /api/professors/search', params: { q: 'uma' }, returns: 'member' },
       { name: 'getProfessor', run: () => professors.getProfessor('p1'), route: 'GET /api/professors/p1', returns: 'data' },
       { name: 'listUniversities', run: () => professors.listUniversities(), route: 'GET /api/universities', returns: 'member' },
       { name: 'listProfessorSubjects', run: () => professors.listProfessorSubjects('p1'), route: 'GET /api/professor_subjects', params: { professor: 'p1' }, returns: 'member' },

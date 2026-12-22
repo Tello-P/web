@@ -29,8 +29,8 @@ export function existingReviewId(e: unknown): string | undefined {
   return (e as ApiFailure)?.response?.data?.reviewId
 }
 
-/** Motivo del login cuando no es «credenciales incorrectas» (sin verificar, suspendida). */
+/** Motivo del login cuando es sobre la cuenta (sin verificar, suspendida) y no sobre lo escrito. */
 export function loginReason(e: unknown): string | undefined {
   const message = (e as ApiFailure)?.response?.data?.message
-  return message === 'Invalid credentials.' ? undefined : message
+  return message && /cuenta/i.test(message) ? message : undefined
 }

@@ -26,9 +26,9 @@ async function type(text: string) {
 const hits = () => page().findAll('[role=option]').map((o) => o.text())
 
 describe('buscador', () => {
-  it('la etiqueta no promete buscar asignaturas', async () => {
+  it('la etiqueta dice lo que se puede buscar', async () => {
     await mountView(HomeView)
-    expect(page().find('form[role=search] label').text()).toBe('Docente o universidad')
+    expect(page().find('form[role=search] label').text()).toBe('Docente, asignatura o universidad')
   })
 
   it('docentes publicados y universidades, sin notas; elegir navega', async () => {
@@ -38,6 +38,14 @@ describe('buscador', () => {
     await page().findAll('[role=option]')[1].trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.fullPath).toBe('/browse?universidad=u2')
+  })
+
+  it('si coincide la asignatura y no el nombre, dice cuál', async () => {
+    server.on(SEARCH, reply(collection([searchResult({ subjectNames: ['Álgebra', 'Cálculo I', 'Cálculo II'] }), searchResult({ id: 'p3', fullName: 'Ana Calculón' }), searchResult({ id: 'p4', fullName: 'Luz Gil', universityAcronyms: [] })])))
+    await mountView(HomeView)
+    await type('calculo')
+    expect(server.callsTo(SEARCH)[0].params).toEqual({ q: 'calculo' })
+    expect(hits()).toEqual(['Marta RuizImparte Cálculo I y Cálculo II (UDP)', 'Ana CalculónUDP: Cálculo', 'Luz GilImparte Cálculo'])
   })
 
   it('por siglas, y sin tildes', async () => {
@@ -99,22 +107,22 @@ describe('portada', () => {
 
 describe('resultados', () => {
   it('lista por la dirección, sin notas', async () => {
-    const full = Array.from({ length: 10 }, (_, i) => searchResult({ id: `p${i}`, subjectNames: ['A', 'B', 'C', 'D'], rating: i ? { average: 7.5, reviewCount: 12 } : null }))
+    const full = Array.from({ length: 20 }, (_, i) => searchResult({ id: `p${i}`, subjectNames: ['A', 'B', 'C', 'D'], rating: i ? { average: 7.5, reviewCount: 12 } : null }))
     server.on(SEARCH, reply(collection(full)))
     await mountView(SearchView, { path: '/buscar?q=ruiz' })
-    expect(page().find('h1').text()).toBe('Docentes con «ruiz»')
+    expect(page().find('h1').text()).toBe('Resultados de «ruiz»')
     expect(document.title).toBe('«ruiz» · DocentRate')
     expect(pageText()).toContain('UDP: A, B, C…')
     expect(pageText()).toContain('Aún sin resumen')
     expect(pageText()).toContain('12\u00a0reseñas'.replace('\u00a0', ' '))
     expect(pageText()).not.toContain('7,5')
-    expect(pageText()).toContain('los diez más parecidos')
+    expect(pageText()).toContain('los veinte más parecidos')
   })
 
   it('sin resultados, qué hacer; con fallo, reintentar; sin texto, solo el buscador', async () => {
     server.on(SEARCH, reply(collection([])))
     const { router } = await mountView(SearchView, { path: '/buscar?q=zz' })
-    expect(pageText()).toContain('No hay ningún docente con ese nombre.')
+    expect(pageText()).toContain('No hay ningún docente que coincida.')
     server.on(SEARCH, networkError())
     await router.push('/buscar?q=yy')
     await flushPromises()
@@ -122,7 +130,7 @@ describe('resultados', () => {
     expect(server.callsTo(SEARCH)).toHaveLength(3)
     await router.push('/buscar')
     await flushPromises()
-    expect(page().find('h1').text()).toBe('Buscar docentes')
+    expect(page().find('h1').text()).toBe('Buscar')
     expect(server.callsTo(SEARCH)).toHaveLength(3)
   })
 })
