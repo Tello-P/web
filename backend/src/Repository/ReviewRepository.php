@@ -6,9 +6,11 @@ use App\Entity\ProfessorSubject;
 use App\Entity\Review;
 use App\Entity\ReviewLike;
 use App\Entity\User;
+use App\Enum\CatalogStatus;
 use App\Enum\ProfessorStatus;
 use App\Enum\ReviewStatus;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Component\Uid\Uuid;
@@ -78,13 +80,13 @@ class ReviewRepository extends ServiceEntityRepository
 
     /**
      * Página de reseñas públicas de un docente, de una de sus asignaturas o de
-     * ambos. Primero las más útiles del último año, luego los cursos más
-     * recientes. El desempate es el publicId, que es aleatorio: ordenar por id o
+     * ambos. Primero las más útiles del último año y luego los cursos más
+     * recientes, o al revés con $recentFirst (?sort=recent). El desempate es el publicId, que es aleatorio: ordenar por id o
      * por fecha diría cuál se escribió antes.
      *
      * @return array{list<Review>, int} [página, total]
      */
-    public function findPublicPage(?Uuid $professorId, ?Uuid $professorSubjectId, int $limit, int $offset): array
+    public function findPublicPage(?Uuid $professorId, ?Uuid $professorSubjectId, int $limit, int $offset, bool $recentFirst = false): array
     {
         $qb = $this->publicQueryBuilder();
         if (null !== $professorId) {
@@ -101,8 +103,8 @@ class ReviewRepository extends ServiceEntityRepository
             ->addSelect('ps', 's')
             ->addSelect(sprintf('(SELECT COUNT(rl.id) FROM %s rl WHERE rl.review = r AND rl.createdAt >= :oneYearAgo) AS HIDDEN recentLikes', ReviewLike::class))
             ->setParameter('oneYearAgo', new \DateTimeImmutable('-1 year'))
-            ->orderBy('recentLikes', 'DESC')
-            ->addOrderBy('r.academicYear', 'DESC')
+            ->orderBy($recentFirst ? 'r.academicYear' : 'recentLikes', 'DESC')
+            ->addOrderBy($recentFirst ? 'recentLikes' : 'r.academicYear', 'DESC')
             ->addOrderBy('r.publicId', 'ASC')
             ->setMaxResults($limit)
             ->setFirstResult($offset)
@@ -122,8 +124,38 @@ class ReviewRepository extends ServiceEntityRepository
     }
 
     /**
-     * Lo que puede ver cualquiera: reseñas que cuentan, de un docente publicado y
-     * de una pareja con bastantes reseñas que cuentan. El mínimo se comprueba
+     * Docentes que han recibido al menos $minimum reseñas desde $since. Cuenta
+     * también las borradas u ocultas después: lo que interesa es la avalancha.
+     *
+     * @return array<string, int> reseñas por id de docente
+     */
+    public function countRecentByProfessor(\DateTimeImmutable $since, int $minimum): array
+    {
+        /** @var array<string, int|string> $counts */
+        $counts = $this->getEntityManager()->getConnection()->fetchAllKeyValue(
+            'SELECT ps.professor_id, COUNT(*) FROM review r
+               JOIN professor_subject ps ON ps.id = r.professor_subject_id
+              WHERE r.created_at >= :since
+              GROUP BY ps.professor_id HAVING COUNT(*) >= :minimum
+              ORDER BY COUNT(*) DESC',
+            ['since' => $since, 'minimum' => $minimum],
+            ['since' => Types::DATETIME_IMMUTABLE],
+        );
+
+        return array_map(intval(...), $counts);
+    }
+
+    /**
+     * Reseña que se puede denunciar: solo si es visible en público.
+     */
+    public function findReportable(Uuid $publicId): ?Review
+    {
+        return $this->findPublicByPublicId($publicId);
+    }
+
+    /**
+     * Lo que puede ver cualquiera: reseñas que cuentan, de un docente, un vínculo,
+     * una asignatura y un grado publicados, y de una pareja con bastantes reseñas que cuentan. El mínimo se comprueba
      * contando de verdad, no con ProfessorSubject::$reviewCount: un agregado
      * descuadrado no puede destapar una reseña suelta.
      */
@@ -133,11 +165,14 @@ class ReviewRepository extends ServiceEntityRepository
             ->join('r.professorSubject', 'ps')
             ->join('ps.professor', 'p')
             ->join('ps.subject', 's')
+            ->join('s.degree', 'd')
             ->andWhere(self::counting('r'))
             ->andWhere('p.status = :professorStatus')
+            ->andWhere('ps.status = :catalogStatus AND s.status = :catalogStatus AND d.status = :catalogStatus')
             ->andWhere(sprintf('(SELECT COUNT(sibling.id) FROM %s sibling WHERE sibling.professorSubject = ps AND %s) >= :minReviews', Review::class, self::counting('sibling')))
             ->setParameter('published', ReviewStatus::Published)
             ->setParameter('professorStatus', ProfessorStatus::Published)
+            ->setParameter('catalogStatus', CatalogStatus::Published)
             ->setParameter('minReviews', ProfessorSubject::MIN_PUBLIC_REVIEWS);
     }
 

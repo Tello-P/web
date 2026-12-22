@@ -85,7 +85,7 @@ final class PasswordController extends AbstractController
             return $errors;
         }
 
-        $user = $this->users->findOneBy(['email' => $input->email]);
+        $user = $this->users->findOneByEmail($input->email);
 
         // Respuesta idéntica exista o no la cuenta, y esté o no dada de baja:
         // distinguirlas convertiría este endpoint en un oráculo para saber

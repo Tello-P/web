@@ -21,7 +21,7 @@ final class SubjectApiTest extends ApiTestCase
     private function persistDegree(EntityManagerInterface $em, string $domain): Degree
     {
         $university = new University();
-        $university->setName('Universidad de Pruebas')->setAcronym('UDP')->setEmailDomain($domain);
+        $university->setName('Universidad de Pruebas')->setAcronym('UDP');
         $em->persist($university);
 
         $degree = new Degree();
@@ -142,7 +142,7 @@ final class SubjectApiTest extends ApiTestCase
             'headers' => ['Content-Type' => 'application/ld+json'],
             'body' => json_encode(['name' => 'Intento Ajeno'], \JSON_THROW_ON_ERROR),
         ]);
-        self::assertResponseStatusCodeSame(403);
+        self::assertResponseStatusCodeSame(404, 'Lo ajeno sin aprobar no existe para los demás.');
 
         $adminToken = $this->jwtFor($client, $em, $hasher, 'admin-subject-own-edit@uni.example', ['ROLE_ADMIN']);
         $client->request('PUT', '/api/subjects/'.$id, [

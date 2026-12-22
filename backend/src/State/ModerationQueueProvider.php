@@ -5,34 +5,40 @@ namespace App\State;
 use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\ProviderInterface;
 use App\ApiResource\ModerationQueueItem;
+use App\Entity\Degree;
 use App\Entity\Professor;
+use App\Entity\ProfessorSubject;
+use App\Entity\Report;
 use App\Entity\Review;
+use App\Entity\Subject;
+use App\Entity\User;
+use App\Enum\CatalogStatus;
+use App\Repository\DegreeRepository;
 use App\Repository\ProfessorRepository;
+use App\Repository\ProfessorSubjectRepository;
 use App\Repository\ReportRepository;
 use App\Repository\ReviewRepository;
+use App\Repository\SubjectRepository;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Symfony\Component\Uid\Uuid;
 
 /**
- * GET /admin/moderation (Sprint 5, I5.1): lo denunciado (Report pending)
- * primero, seguido de la cola normal de Professor pendiente de revisión. No
- * usa el Paginator automático de API Platform (paginationEnabled: false en
- * ModerationQueueItem): es un array PHP plano construido a mano a partir de
- * dos fuentes distintas (Report + Professor).
- *
- * La parte de denuncias había desaparecido del provider —quedaban los
- * métodos del repositorio sin usar y el docblock describiendo un orden que
- * no existía—, así que un admin solo veía la cola de profesores nuevos y
- * tenía que ir a /api/reports para enterarse de lo denunciado. Que lo
- * denunciado vaya primero es justamente el criterio de la cola: es el
- * contenido que ya está publicado y molestando a alguien.
+ * GET /admin/moderation. Primero lo denunciado, que ya es público y lleva el
+ * aviso puesto; después los picos de reseñas, que caducan solos; y al final lo
+ * que propusieron los usuarios, con los padres antes que lo que cuelga de ellos
+ * (un vínculo no se puede aprobar sin docente y asignatura publicados).
  *
  * @implements ProviderInterface<ModerationQueueItem>
  */
 final class ModerationQueueProvider implements ProviderInterface
 {
+    public const SPIKE_REVIEWS = 10;
+
     public function __construct(
         private readonly ProfessorRepository $professors,
+        private readonly DegreeRepository $degrees,
+        private readonly SubjectRepository $subjects,
+        private readonly ProfessorSubjectRepository $professorSubjects,
         private readonly ReviewRepository $reviews,
         private readonly ReportRepository $reports,
     ) {
@@ -46,76 +52,154 @@ final class ModerationQueueProvider implements ProviderInterface
      */
     public function provide(Operation $operation, array $uriVariables = [], array $context = []): array
     {
-        $reportedProfessorIds = $this->reports->findProfessorIdsWithPendingReport();
-        $reportedReviewIds = $this->reports->findReviewIdsWithPendingReport();
+        return $this->items();
+    }
+
+    /**
+     * @return list<ModerationQueueItem>
+     */
+    public function items(): array
+    {
+        $reports = $this->pendingReports();
+        $pending = ['status' => CatalogStatus::Pending];
+
+        return [
+            ...$this->reportedItems($this->professors, $reports['professor'], $this->professorItem(...)),
+            ...$this->reportedItems($this->reviews, $reports['review'], $this->reviewItem(...)),
+            ...$this->reportedItems($this->subjects, $reports['subject'], $this->subjectItem(...)),
+            ...$this->reportedItems($this->degrees, $reports['degree'], $this->degreeItem(...)),
+            ...$this->spikes(),
+            ...array_map($this->degreeItem(...), $this->degrees->findBy($pending, ['id' => 'ASC'])),
+            ...array_map($this->subjectItem(...), $this->subjects->findBy($pending, ['id' => 'ASC'])),
+            // Un docente denunciado ya ha salido arriba.
+            ...array_map($this->professorItem(...), array_values(array_filter(
+                $this->professors->findBy(['needsReview' => true], ['id' => 'ASC']),
+                static fn (Professor $p): bool => !isset($reports['professor'][(string) $p->getId()]),
+            ))),
+            ...array_map($this->linkItem(...), $this->professorSubjects->findBy($pending, ['id' => 'ASC'])),
+        ];
+    }
+
+    /**
+     * @return array{professor: array<string, list<Report>>, review: array<string, list<Report>>, subject: array<string, list<Report>>, degree: array<string, list<Report>>}
+     */
+    private function pendingReports(): array
+    {
+        $grouped = ['professor' => [], 'review' => [], 'subject' => [], 'degree' => []];
+
+        foreach ($this->reports->findPending() as $report) {
+            // Solo el id: la reseña puede estar borrada, y cargarla fallaría.
+            match (true) {
+                null !== $report->getProfessor() => $grouped['professor'][(string) $report->getProfessor()->getId()][] = $report,
+                null !== $report->getReview() => $grouped['review'][(string) $report->getReview()->getId()][] = $report,
+                null !== $report->getSubject() => $grouped['subject'][(string) $report->getSubject()->getId()][] = $report,
+                null !== $report->getDegree() => $grouped['degree'][(string) $report->getDegree()->getId()][] = $report,
+                default => null,
+            };
+        }
+
+        return $grouped;
+    }
+
+    /**
+     * @template T of Professor|Review|Subject|Degree
+     *
+     * @param ServiceEntityRepository<T>       $repository
+     * @param array<string, list<Report>>      $reportsById
+     * @param callable(T): ModerationQueueItem $toItem
+     *
+     * @return list<ModerationQueueItem>
+     */
+    private function reportedItems(ServiceEntityRepository $repository, array $reportsById, callable $toItem): array
+    {
+        if ([] === $reportsById) {
+            return [];
+        }
 
         $items = [];
-
-        foreach ($this->findAll($this->professors, $reportedProfessorIds) as $professor) {
-            $items[] = self::professorItem($professor, true);
-        }
-
-        foreach ($this->findAll($this->reviews, $reportedReviewIds) as $review) {
-            $items[] = self::reviewItem($review);
-        }
-
-        // Cola normal detrás: profesores creados por usuarios y todavía sin
-        // aprobar. Los que ya aparecen arriba por estar denunciados no se
-        // repiten.
-        foreach ($this->professors->findBy(['needsReview' => true]) as $professor) {
-            if (\in_array((string) $professor->getId(), $reportedProfessorIds, true)) {
-                continue;
-            }
-
-            $items[] = self::professorItem($professor, false);
+        $ids = array_map(static fn (string $id): Uuid => Uuid::fromString($id), array_keys($reportsById));
+        foreach ($repository->findBy(['id' => $ids], ['id' => 'ASC']) as $entity) {
+            $item = $toItem($entity);
+            $item->reported = true;
+            $item->reports = array_map(static fn (Report $r): array => [
+                'id' => (string) $r->getId(),
+                'reason' => $r->getReason()->value,
+                'text' => $r->getReasonOtherText(),
+                'createdAt' => $r->getCreatedAt()->format(\DATE_ATOM),
+            ], $reportsById[(string) $entity->getId()]);
+            $items[] = $item;
         }
 
         return $items;
     }
 
     /**
-     * @template T of object
+     * Muchas reseñas de golpe sobre un docente suelen ser una campaña. Es solo un
+     * aviso: no oculta nada y desaparece al cabo de un día.
      *
-     * @param ServiceEntityRepository<T> $repository
-     * @param list<string>               $ids
-     *
-     * @return list<T>
+     * @return list<ModerationQueueItem>
      */
-    private function findAll(ServiceEntityRepository $repository, array $ids): array
+    private function spikes(): array
     {
-        if ([] === $ids) {
-            return [];
+        $items = [];
+        foreach ($this->reviews->countRecentByProfessor(new \DateTimeImmutable('-24 hours'), self::SPIKE_REVIEWS) as $id => $count) {
+            $professor = $this->professors->find($id);
+            if (null === $professor) {
+                continue;
+            }
+
+            $items[] = self::item('spike', $professor->getId(), $professor->getFullName(), sprintf('%d reseñas en las últimas 24 horas', $count), $professor->getStatus()->value, null);
         }
 
-        $uuids = array_map(static fn (string $id): Uuid => Uuid::fromString($id), $ids);
-
-        return $repository->findBy(['id' => $uuids]);
+        return $items;
     }
 
-    private static function professorItem(Professor $professor, bool $reported): ModerationQueueItem
+    private function professorItem(Professor $professor): ModerationQueueItem
     {
-        $item = new ModerationQueueItem();
-        $item->type = 'professor';
-        $item->id = (string) $professor->getId();
-        $item->summary = $professor->getFullName();
-        $item->status = $professor->getStatus()->value;
-        $item->reported = $reported;
+        $places = [];
+        foreach ($this->professorSubjects->findBy(['professor' => $professor], ['id' => 'ASC']) as $link) {
+            $places[] = $link->getSubject()->getName().' · '.self::placeOf($link->getSubject()->getDegree());
+        }
 
-        return $item;
+        return self::item('professor', $professor->getId(), $professor->getFullName(), implode('; ', $places), $professor->getStatus()->value, $professor->getCreatedBy());
     }
 
-    private static function reviewItem(Review $review): ModerationQueueItem
+    private function degreeItem(Degree $degree): ModerationQueueItem
+    {
+        return self::item('degree', $degree->getId(), $degree->getName(), $degree->getUniversity()->getName(), $degree->getStatus()->value, $degree->getCreatedBy());
+    }
+
+    private function subjectItem(Subject $subject): ModerationQueueItem
+    {
+        return self::item('subject', $subject->getId(), $subject->getName(), sprintf('Curso %d · %s', $subject->getYear(), self::placeOf($subject->getDegree())), $subject->getStatus()->value, $subject->getCreatedBy());
+    }
+
+    private function linkItem(ProfessorSubject $link): ModerationQueueItem
+    {
+        return self::item('professor_subject', $link->getId(), $link->getProfessor()->getFullName().' en '.$link->getSubject()->getName(), self::placeOf($link->getSubject()->getDegree()), $link->getStatus()->value, $link->getCreatedBy());
+    }
+
+    private function reviewItem(Review $review): ModerationQueueItem
+    {
+        $link = $review->getProfessorSubject();
+
+        return self::item('review', $review->getId(), sprintf('Reseña sobre %s', $link->getProfessor()->getFullName()), $link->getSubject()->getName().' · '.self::placeOf($link->getSubject()->getDegree()), $review->getStatus()->value, null);
+    }
+
+    private static function placeOf(Degree $degree): string
+    {
+        return $degree->getName().' · '.$degree->getUniversity()->getName();
+    }
+
+    private static function item(string $type, Uuid $id, string $summary, string $context, string $status, ?User $author): ModerationQueueItem
     {
         $item = new ModerationQueueItem();
-        $item->type = 'review';
-        $item->id = (string) $review->getId();
-        $item->summary = sprintf(
-            'Reseña de %s sobre %s',
-            $review->getUser()->getUsername(),
-            $review->getProfessorSubject()->getProfessor()->getFullName(),
-        );
-        $item->status = $review->getStatus()->value;
-        $item->reported = true;
+        $item->type = $type;
+        $item->id = (string) $id;
+        $item->summary = $summary;
+        $item->context = $context;
+        $item->status = $status;
+        $item->proposedBy = null === $author || \in_array('ROLE_ADMIN', $author->getRoles(), true) ? null : ['id' => (string) $author->getId()];
 
         return $item;
     }

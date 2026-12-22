@@ -19,9 +19,10 @@ use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 
 /**
- * Sprint 5 (I5.1): denuncias, cola de moderación combinada y baneo. Cubre
+ * Sprint 5 (I5.1): denuncias con cuenta, cola de moderación y baneo. Cubre
  * exactamente-una-FK, reasonOtherText condicional, anti-duplicado pendiente,
  * idempotencia de resolución y consistencia de agregado al banear/desbanear.
+ * Las denuncias sin cuenta y el aviso público, en PublicReportApiTest.
  */
 final class ReportApiTest extends ApiTestCase
 {
@@ -32,7 +33,7 @@ final class ReportApiTest extends ApiTestCase
     private function persistProfessorSubject(EntityManagerInterface $em, string $domain): ProfessorSubject
     {
         $university = new University();
-        $university->setName('Universidad de Pruebas')->setAcronym('UDP')->setEmailDomain($domain);
+        $university->setName('Universidad de Pruebas')->setAcronym('UDP');
         $em->persist($university);
 
         $degree = new Degree();
@@ -73,7 +74,7 @@ final class ReportApiTest extends ApiTestCase
             'body' => json_encode([
                 'review' => '/api/reviews/00000000-0000-0000-0000-000000000000',
                 'professor' => '/api/professors/'.$ps->getProfessor()->getId(),
-                'reason' => 'spam',
+                'reason' => 'wrong_data',
             ], \JSON_THROW_ON_ERROR),
         ]);
 
@@ -94,13 +95,13 @@ final class ReportApiTest extends ApiTestCase
         $client->request('POST', '/api/reports', [
             'auth_bearer' => $token,
             'headers' => ['Content-Type' => 'application/ld+json'],
-            'body' => json_encode(['reason' => 'spam'], \JSON_THROW_ON_ERROR),
+            'body' => json_encode(['reason' => 'wrong_data'], \JSON_THROW_ON_ERROR),
         ]);
 
         self::assertResponseStatusCodeSame(422);
     }
 
-    public function testReportReasonOtroWithoutTextReturns422(): void
+    public function testReportReasonOtherWithoutTextReturns422(): void
     {
         $client = self::createClient();
         $client->disableReboot();
@@ -118,7 +119,7 @@ final class ReportApiTest extends ApiTestCase
             'headers' => ['Content-Type' => 'application/ld+json'],
             'body' => json_encode([
                 'professor' => '/api/professors/'.$ps->getProfessor()->getId(),
-                'reason' => 'otro',
+                'reason' => 'other',
             ], \JSON_THROW_ON_ERROR),
         ]);
 
@@ -140,7 +141,7 @@ final class ReportApiTest extends ApiTestCase
 
         $body = json_encode([
             'professor' => '/api/professors/'.$ps->getProfessor()->getId(),
-            'reason' => 'spam',
+            'reason' => 'wrong_data',
         ], \JSON_THROW_ON_ERROR);
 
         $client->request('POST', '/api/reports', ['auth_bearer' => $token, 'headers' => ['Content-Type' => 'application/ld+json'], 'body' => $body]);
@@ -172,7 +173,7 @@ final class ReportApiTest extends ApiTestCase
         $reporter = $this->createVerifiedUser($em, $hasher, 'queue-reporter@uni.example');
 
         $report = new Report();
-        $report->setReporter($reporter)->setProfessor($reportedProfessor)->setReason(\App\Enum\ReportReason::Spam);
+        $report->setReporter($reporter)->setProfessor($reportedProfessor)->setReason(\App\Enum\ReportReason::WrongData);
         $em->persist($report);
         $em->flush();
 
@@ -208,7 +209,7 @@ final class ReportApiTest extends ApiTestCase
 
         $reporter = $this->createVerifiedUser($em, $hasher, 'uphold-reporter@uni.example');
         $report = new Report();
-        $report->setReporter($reporter)->setReview($review)->setReason(\App\Enum\ReportReason::LenguajeInapropiado);
+        $report->setReporter($reporter)->setReview($review)->setReason(\App\Enum\ReportReason::Inappropriate);
         $em->persist($report);
         $em->flush();
 
@@ -310,7 +311,7 @@ final class ReportApiTest extends ApiTestCase
             $report = $client->request('POST', '/api/reports', [
                 'auth_bearer' => $userToken,
                 'headers' => ['Content-Type' => 'application/ld+json'],
-                'body' => json_encode(['professor' => '/api/professors/'.$id, 'reason' => 'spam'], \JSON_THROW_ON_ERROR),
+                'body' => json_encode(['professor' => '/api/professors/'.$id, 'reason' => 'wrong_data'], \JSON_THROW_ON_ERROR),
             ])->toArray();
 
             $client->request('POST', '/api/professors/'.$id.'/moderate', [

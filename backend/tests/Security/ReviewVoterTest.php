@@ -10,10 +10,10 @@ use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 
 final class ReviewVoterTest extends TestCase
 {
-    private function makeUser(string $email, string $username, string $role = 'ROLE_USER'): User
+    private function makeUser(string $email, string $role = 'ROLE_USER'): User
     {
         $user = new User();
-        $user->setEmail($email)->setUsername($username)->setRoles([$role]);
+        $user->setEmail($email)->setRoles([$role]);
 
         return $user;
     }
@@ -28,7 +28,7 @@ final class ReviewVoterTest extends TestCase
 
     public function testOwnerCanEditAndDeleteOwnReview(): void
     {
-        $owner = $this->makeUser('owner@uni.example', 'owner');
+        $owner = $this->makeUser('owner@uni.example');
         $review = $this->makeReview($owner);
         $voter = new ReviewVoter();
         $token = new UsernamePasswordToken($owner, 'main', $owner->getRoles());
@@ -39,8 +39,8 @@ final class ReviewVoterTest extends TestCase
 
     public function testNonOwnerCannotEditOrDeleteOthersReview(): void
     {
-        $owner = $this->makeUser('owner@uni.example', 'owner');
-        $other = $this->makeUser('other@uni.example', 'other');
+        $owner = $this->makeUser('owner@uni.example');
+        $other = $this->makeUser('other@uni.example');
         $review = $this->makeReview($owner);
         $voter = new ReviewVoter();
         $token = new UsernamePasswordToken($other, 'main', $other->getRoles());
@@ -51,8 +51,8 @@ final class ReviewVoterTest extends TestCase
 
     public function testAdminCanDeleteButNotRewriteSomeoneElsesReview(): void
     {
-        $owner = $this->makeUser('owner@uni.example', 'owner');
-        $admin = $this->makeUser('admin@uni.example', 'admin', 'ROLE_ADMIN');
+        $owner = $this->makeUser('owner@uni.example');
+        $admin = $this->makeUser('admin@uni.example', 'ROLE_ADMIN');
         $review = $this->makeReview($owner);
         $voter = new ReviewVoter();
         $token = new UsernamePasswordToken($admin, 'main', $admin->getRoles());

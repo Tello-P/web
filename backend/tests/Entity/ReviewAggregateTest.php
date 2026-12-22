@@ -58,7 +58,7 @@ final class ReviewAggregateTest extends KernelTestCase
         $em = self::getContainer()->get(EntityManagerInterface::class);
 
         $university = new University();
-        $university->setName('Universidad de Pruebas')->setAcronym('UDP')->setEmailDomain('uni-aggregate.example');
+        $university->setName('Universidad de Pruebas')->setAcronym('UDP');
         $em->persist($university);
 
         $degree = new Degree();
@@ -82,15 +82,15 @@ final class ReviewAggregateTest extends KernelTestCase
         // misma pareja profesor+asignatura, así que tres altas reales
         // necesitan tres autores distintos.
         $author1 = new User();
-        $author1->setEmail('aggregate-author-1@uni.example')->setUsername('aggregate-author-1')->setPassword('irrelevant-hash');
+        $author1->setEmail('aggregate-author-1@uni.example')->setPassword('irrelevant-hash');
         $em->persist($author1);
 
         $author2 = new User();
-        $author2->setEmail('aggregate-author-2@uni.example')->setUsername('aggregate-author-2')->setPassword('irrelevant-hash');
+        $author2->setEmail('aggregate-author-2@uni.example')->setPassword('irrelevant-hash');
         $em->persist($author2);
 
         $author3 = new User();
-        $author3->setEmail('aggregate-author-3@uni.example')->setUsername('aggregate-author-3')->setPassword('irrelevant-hash');
+        $author3->setEmail('aggregate-author-3@uni.example')->setPassword('irrelevant-hash');
         $em->persist($author3);
 
         // Tres altas, como haría ReviewProcessor::createOrCooldown en el

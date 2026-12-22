@@ -15,9 +15,4 @@ class UniversityRepository extends ServiceEntityRepository
     {
         parent::__construct($registry, University::class);
     }
-
-    public function findOneByEmailDomain(string $domain): ?University
-    {
-        return $this->findOneBy(['emailDomain' => $domain]);
-    }
 }

@@ -6,6 +6,7 @@ use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\ProviderInterface;
 use App\ApiResource\ProfessorSearchResult;
 use App\Entity\ProfessorSubject;
+use App\Entity\User;
 use App\Enum\ProfessorStatus;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\ParameterType;
@@ -20,11 +21,10 @@ use Symfony\Component\HttpFoundation\Request;
  * esto es SQL nativo vía Connection::executeQuery(), no un repositorio
  * Doctrine.
  *
- * Con sesión NO filtra por status: el objetivo es avisar de duplicados
- * aunque el candidato esté Pending/Hidden/Rejected — un Rejected es justo la
- * señal más fuerte de "esto ya se intentó crear y se rechazó". Un anónimo no
- * puede crear profesores, así que solo ve los publicados: el nombre de una
- * persona no es público hasta que lo aprueba un administrador.
+ * Mismas reglas que CatalogVisibility, también para los nombres de asignatura y
+ * grado que acompañan a cada resultado: un admin ve todo; el resto, lo publicado
+ * y sus propias propuestas pendientes. Avisar de un duplicado que propuso otra
+ * persona contaría su nombre antes de que nadie lo haya aprobado.
  *
  * @implements ProviderInterface<ProfessorSearchResult>
  */
@@ -32,6 +32,8 @@ final class ProfessorSearchProvider implements ProviderInterface
 {
     private const WORD_SIM_THRESHOLD = 0.2;
     private const MAX_RESULTS = 10;
+    /** La nota es pública: no cuenta los vínculos propios aún sin aprobar. */
+    private const PUBLIC_PAIR = 'ps.status = :published AND s.status = :published AND d.status = :published';
 
     public function __construct(
         private readonly Connection $connection,
@@ -64,6 +66,8 @@ final class ProfessorSearchProvider implements ProviderInterface
             return [];
         }
 
+        $user = $this->security->getUser();
+
         $rows = $this->connection->executeQuery(
             'SELECT
                p.id,
@@ -72,19 +76,20 @@ final class ProfessorSearchProvider implements ProviderInterface
                word_similarity(unaccent(:name), unaccent(p.full_name)) AS sim,
                -- Mismo criterio que Professor::getRating(). Ninguna unión multiplica
                -- las filas de ps, así que se puede sumar directamente.
-               SUM(ps.review_count) FILTER (WHERE ps.review_count >= :min_reviews)     AS review_count,
-               SUM(ps.sum_score_global) FILTER (WHERE ps.review_count >= :min_reviews) AS sum_score,
-               array_remove(array_agg(DISTINCT u.acronym), NULL) AS university_acronyms,
-               array_remove(array_agg(DISTINCT d.name), NULL)    AS degree_names,
-               array_remove(array_agg(DISTINCT s.name), NULL)    AS subject_names
+               SUM(ps.review_count) FILTER (WHERE ps.review_count >= :min_reviews AND '.self::PUBLIC_PAIR.')     AS review_count,
+               SUM(ps.sum_score_global) FILTER (WHERE ps.review_count >= :min_reviews AND '.self::PUBLIC_PAIR.') AS sum_score,
+               json_agg(DISTINCT u.acronym) FILTER (WHERE u.acronym IS NOT NULL) AS university_acronyms,
+               json_agg(DISTINCT d.name) FILTER (WHERE d.name IS NOT NULL) AS degree_names,
+               json_agg(DISTINCT s.name) FILTER (WHERE s.name IS NOT NULL) AS subject_names
              FROM professor p
-             LEFT JOIN professor_subject ps ON ps.professor_id = p.id
-             LEFT JOIN subject s            ON s.id = ps.subject_id
-             LEFT JOIN degree d             ON d.id = s.degree_id
-             LEFT JOIN university u         ON u.id = d.university_id
+             LEFT JOIN (professor_subject ps
+                        JOIN subject s    ON s.id = ps.subject_id  AND '.self::visible('s').'
+                        JOIN degree d     ON d.id = s.degree_id    AND '.self::visible('d').'
+                        JOIN university u ON u.id = d.university_id)
+                    ON ps.professor_id = p.id AND '.self::visible('ps').'
              WHERE (word_similarity(unaccent(:name), unaccent(p.full_name)) > :threshold
                 OR unaccent(p.full_name) ILIKE unaccent(:pattern))
-               AND (:all_statuses OR p.status = :published)
+               AND '.self::visible('p').'
              GROUP BY p.id, p.full_name, p.status
              ORDER BY
                (unaccent(p.full_name) ILIKE unaccent(:pattern)) DESC,
@@ -96,7 +101,9 @@ final class ProfessorSearchProvider implements ProviderInterface
                 'pattern' => '%'.$name.'%',
                 'limit' => self::MAX_RESULTS,
                 'min_reviews' => ProfessorSubject::MIN_PUBLIC_REVIEWS,
-                'all_statuses' => $this->security->isGranted('ROLE_USER'),
+                'sees_all' => $this->security->isGranted('ROLE_ADMIN'),
+                'user_id' => $user instanceof User ? (string) $user->getId() : null,
+                'pending' => ProfessorStatus::Pending->value,
                 'published' => ProfessorStatus::Published->value,
             ],
             [
@@ -105,12 +112,19 @@ final class ProfessorSearchProvider implements ProviderInterface
                 'pattern' => ParameterType::STRING,
                 'limit' => ParameterType::INTEGER,
                 'min_reviews' => ParameterType::INTEGER,
-                'all_statuses' => ParameterType::BOOLEAN,
+                'sees_all' => ParameterType::BOOLEAN,
+                'user_id' => ParameterType::STRING,
+                'pending' => ParameterType::STRING,
                 'published' => ParameterType::STRING,
             ],
         )->fetchAllAssociative();
 
         return array_map(self::map(...), $rows);
+    }
+
+    private static function visible(string $alias): string
+    {
+        return sprintf('(:sees_all OR %1$s.status = :published OR (%1$s.status = :pending AND %1$s.created_by_id = :user_id))', $alias);
     }
 
     /**
@@ -129,28 +143,21 @@ final class ProfessorSearchProvider implements ProviderInterface
             $result->rating = ['average' => round((int) $row['sum_score'] / $reviewCount, 1), 'reviewCount' => $reviewCount];
         }
 
-        // PostgreSQL devuelve los arrays como "{val1,val2}" — los parseamos
-        // en PHP para no añadir una dependencia de extensión DBAL.
-        $result->universityAcronyms = self::parsePgArray((string) ($row['university_acronyms'] ?? '{}'));
-        $result->degreeNames = self::parsePgArray((string) ($row['degree_names'] ?? '{}'));
-        $result->subjectNames = self::parsePgArray((string) ($row['subject_names'] ?? '{}'));
+        $result->universityAcronyms = self::names($row['university_acronyms']);
+        $result->degreeNames = self::names($row['degree_names']);
+        $result->subjectNames = self::names($row['subject_names']);
 
         return $result;
     }
 
     /**
-     * Convierte la representación textual de un array PostgreSQL ("{a,b,c}")
-     * en un array PHP. Solo maneja el caso simple (sin comas dentro de valores).
-     *
      * @return list<string>
      */
-    private static function parsePgArray(string $raw): array
+    private static function names(?string $json): array
     {
-        $raw = trim($raw, '{}');
-        if ('' === $raw) {
-            return [];
-        }
+        /** @var list<string> $names */
+        $names = json_decode($json ?? '[]', true, flags: \JSON_THROW_ON_ERROR);
 
-        return array_values(array_filter(array_map('trim', explode(',', $raw))));
+        return $names;
     }
 }

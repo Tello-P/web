@@ -13,15 +13,13 @@ use App\Repository\UniversityRepository;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
+use Symfony\Component\Serializer\Attribute\Groups;
 use Symfony\Component\Uid\Uuid;
 use Symfony\Component\Validator\Constraints as Assert;
 
-// COMPLETA en Sprint 2 (I2.1): acronym, ApiResource (lectura abierta,
-// escritura solo ROLE_ADMIN) y la relación 1-N con Degree.
-// emailDomain solo lo ve un admin (ApiProperty security): es el dato que
-// usa UniversityEmailValidator para decidir quién puede registrarse, y
-// exponerlo permitiría enumerar qué dominios son válidos para atacar el
-// registro. Mismo principio de "anonimato por ausencia" que User::$email.
+// Lectura abierta, escritura solo ROLE_ADMIN. Los dominios de correo que dan
+// acceso viven en UniversityDomain y solo los ve un admin: publicarlos diría a
+// cualquiera con qué correos se puede entrar.
 #[ORM\Entity(repositoryClass: UniversityRepository::class)]
 #[ORM\Table(name: 'university')]
 #[ApiResource(
@@ -37,24 +35,23 @@ class University
 {
     #[ORM\Id, ORM\Column(type: 'uuid', unique: true)]
     #[ORM\GeneratedValue(strategy: 'NONE')]
+    #[Groups(['user:read'])]
     private Uuid $id;
 
     #[ORM\Column(length: 255)]
     #[Assert\NotBlank]
+    #[Groups(['user:read'])]
     private string $name = '';
 
     #[ORM\Column(length: 20)]
     #[Assert\NotBlank]
+    #[Groups(['user:read'])]
     private string $acronym = '';
 
-    #[ORM\Column(name: 'email_domain', length: 255, unique: true)]
-    #[Assert\NotBlank]
-    // Solo admin: sin leerlo, editar una universidad obligaba a reescribirlo.
-    #[ApiProperty(security: "is_granted('ROLE_ADMIN')")]
-    private string $emailDomain = '';
-
+    // Fuera de la API: incluiría los grados todavía sin aprobar.
     /** @var Collection<int, Degree> */
     #[ORM\OneToMany(targetEntity: Degree::class, mappedBy: 'university')]
+    #[ApiProperty(readable: false, writable: false)]
     private Collection $degrees;
 
     public function __construct()
@@ -88,18 +85,6 @@ class University
     public function setAcronym(string $acronym): static
     {
         $this->acronym = $acronym;
-
-        return $this;
-    }
-
-    public function getEmailDomain(): string
-    {
-        return $this->emailDomain;
-    }
-
-    public function setEmailDomain(string $emailDomain): static
-    {
-        $this->emailDomain = $emailDomain;
 
         return $this;
     }

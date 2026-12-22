@@ -2,55 +2,48 @@
 
 namespace App\Entity;
 
+use ApiPlatform\Doctrine\Orm\Filter\BooleanFilter;
+use ApiPlatform\Metadata\ApiFilter;
 use ApiPlatform\Metadata\ApiProperty;
 use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Delete;
 use ApiPlatform\Metadata\Get;
 use ApiPlatform\Metadata\GetCollection;
-use ApiPlatform\Metadata\Patch;
 use ApiPlatform\Metadata\Post;
 use App\ApiResource\UserBanInput;
-use App\ApiResource\UserUpdateInput;
 use App\Repository\UserRepository;
 use App\State\UserBanProcessor;
 use App\State\UserDeletionProcessor;
-use App\State\UserUpdateProcessor;
+use App\State\UserListProvider;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Bridge\Doctrine\Validator\Constraints\UniqueEntity;
 use Symfony\Component\Security\Core\User\PasswordAuthenticatedUserInterface;
 use Symfony\Component\Security\Core\User\UserInterface;
 use Symfony\Component\Serializer\Attribute\Groups;
+use Symfony\Component\Serializer\Attribute\SerializedName;
 use Symfony\Component\Uid\Uuid;
 use Symfony\Component\Validator\Constraints as Assert;
 
 /**
- * Único recurso de salida pública del usuario es `username` (anonimato por ausencia:
- * email y password nunca llevan #[Groups], y el recurso fija normalizationContext
- * explícito para que API Platform no pueda exponer nada fuera de ese grupo).
+ * Un usuario no tiene ninguna salida pública: no hay alias, y el recurso solo lo
+ * lee un admin (o el propio interesado). email y password nunca llevan
+ * #[Groups], y el normalizationContext explícito impide que API Platform
+ * exponga nada fuera de ese grupo.
  */
 #[ORM\Entity(repositoryClass: UserRepository::class)]
 #[ORM\Table(name: 'app_user')]
 #[UniqueEntity('email')]
-#[UniqueEntity('username')]
+#[ApiFilter(BooleanFilter::class, properties: ['isBanned', 'isVerified'])]
 #[ApiResource(
     operations: [
-        // El censo completo de usuarios es material de admin: sin security
-        // cualquiera podía paginar /api/users y quedarse con la lista de
-        // todos los alias y sus UUID. Como ReviewOutput expone userId, eso
-        // permitía además reconstruir el historial de reseñas de cada uno.
-        // El item queda en ROLE_USER porque el front lo usa como IRI (por
-        // ejemplo al denunciar a alguien), no para navegación pública.
-        new Get(security: "is_granted('ROLE_USER')"),
-        new GetCollection(security: "is_granted('ROLE_ADMIN')"),
+        // El censo de usuarios es material de admin: lo justo para poder
+        // suspender una cuenta (id, universidad, estado y número de reseñas).
+        new Get(security: "is_granted('ROLE_ADMIN') or object === user", provider: UserListProvider::class),
+        new GetCollection(security: "is_granted('ROLE_ADMIN')", order: ['id' => 'DESC'], provider: UserListProvider::class),
         // Sprint 5, I5.1: ban/unban restringido a ROLE_ADMIN. No es un PUT
         // de User a propósito (mismo motivo que ReviewModerationInput): un
         // input mínimo con solo `action`, sin abrir el resto de campos del
         // usuario a edición admin.
-        new Patch(
-            input: UserUpdateInput::class,
-            security: "is_granted('ROLE_USER') and object === user",
-            processor: UserUpdateProcessor::class,
-        ),
         // Baja de la propia cuenta. Solo el interesado: un admin que quiera
         // apartar a alguien tiene el baneo, que es reversible y auditado.
         new Delete(
@@ -71,6 +64,7 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
 {
     #[ORM\Id, ORM\Column(type: 'uuid', unique: true)]
     #[ORM\GeneratedValue(strategy: 'NONE')]
+    #[Groups(['user:read'])]
     private Uuid $id;
 
     // Email: SOLO uso interno de auth. Nunca en un grupo de salida.
@@ -79,11 +73,12 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     #[Assert\Email]
     private string $email = '';
 
-    // Username: alias público para el anonimato.
-    #[ORM\Column(length: 50, unique: true)]
+    // Se fija en el alta a partir del dominio del correo (UniversityDomain).
+    #[ORM\ManyToOne(targetEntity: University::class)]
+    #[ORM\JoinColumn(name: 'university_id', nullable: true, onDelete: 'NO ACTION')]
     #[Groups(['user:read'])]
-    #[Assert\NotBlank]
-    private string $username;
+    #[ApiProperty(writable: false)]
+    private ?University $university = null;
 
     #[ORM\Column]
     private string $password = '';
@@ -98,6 +93,11 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\Column]
     private bool $isBanned = false;
 
+    // Sin columna: lo rellena UserListProvider para la vista de administración.
+    #[Groups(['user:read'])]
+    #[ApiProperty(writable: false)]
+    private ?int $reviewCount = null;
+
     // Auditoría del baneo (Sprint 5, I5.1): igual semántica que resolvedBy en
     // Report/DataRequest — SET NULL si se borra la cuenta del admin, el
     // registro histórico no debe romperse.
@@ -109,13 +109,6 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\Column(name: 'banned_at', nullable: true)]
     #[ApiProperty(writable: false)]
     private ?\DateTimeImmutable $bannedAt = null;
-
-    // La del dominio de su correo. Solo se puede reseñar en ella; null (cuentas
-    // anteriores a este campo) = no puede reseñar.
-    #[ORM\ManyToOne(targetEntity: University::class)]
-    #[ORM\JoinColumn(name: 'university_id', nullable: true, onDelete: 'NO ACTION')]
-    #[ApiProperty(writable: false)]
-    private ?University $university = null;
 
     // Token de verificación de email de un solo uso (I1.2). Se limpia tras el
     // primer uso correcto o al expirar; null significa "no hay verificación pendiente".
@@ -158,19 +151,40 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
 
     public function setEmail(string $email): static
     {
-        $this->email = $email;
+        $this->email = self::normalizeEmail($email);
 
         return $this;
     }
 
-    public function getUsername(): string
+    /**
+     * Un buzón es una sola cuenta: sin esto, Ana@uni.es y ana@uni.es serían dos,
+     * con dos reseñas de la misma asignatura.
+     */
+    public static function normalizeEmail(string $email): string
     {
-        return $this->username;
+        return mb_strtolower(trim($email));
     }
 
-    public function setUsername(string $username): static
+    public function getUniversity(): ?University
     {
-        $this->username = $username;
+        return $this->university;
+    }
+
+    public function setUniversity(?University $university): static
+    {
+        $this->university = $university;
+
+        return $this;
+    }
+
+    public function getReviewCount(): ?int
+    {
+        return $this->reviewCount;
+    }
+
+    public function setReviewCount(int $reviewCount): static
+    {
+        $this->reviewCount = $reviewCount;
 
         return $this;
     }
@@ -219,6 +233,8 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
         return $this;
     }
 
+    #[Groups(['user:read'])]
+    #[SerializedName('isVerified')]
     public function isVerified(): bool
     {
         return $this->isVerified;
@@ -231,6 +247,8 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
         return $this;
     }
 
+    #[Groups(['user:read'])]
+    #[SerializedName('isBanned')]
     public function isBanned(): bool
     {
         return $this->isBanned;
@@ -267,18 +285,6 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
         $this->isBanned = false;
         $this->bannedBy = null;
         $this->bannedAt = null;
-
-        return $this;
-    }
-
-    public function getUniversity(): ?University
-    {
-        return $this->university;
-    }
-
-    public function setUniversity(?University $university): static
-    {
-        $this->university = $university;
 
         return $this;
     }
@@ -377,17 +383,14 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
      *
      * El email se reemplaza en vez de vaciarse porque es la columna de
      * identificación del provider de seguridad y tiene UNIQUE: dejarlo vacío
-     * chocaría a la segunda baja. El username también se sustituye —es el
-     * alias público que aparece en las reseñas— por uno derivado del id, que
-     * no dice nada de la persona pero mantiene distinguibles a dos autores
-     * distintos en un mismo hilo.
+     * chocaría a la segunda baja. Lleva el id entero: los primeros caracteres
+     * de un UUID v7 son la hora, y dos cuentas creadas en el mismo minuto
+     * chocaban al darse de baja.
      */
     public function anonymize(): static
     {
-        $suffix = substr(str_replace('-', '', (string) $this->id), 0, 8);
-
-        $this->email = sprintf('cuenta-eliminada+%s@invalid', $suffix);
-        $this->username = sprintf('cuenta-eliminada-%s', $suffix);
+        $this->email = sprintf('cuenta-eliminada+%s@invalid', $this->id);
+        $this->university = null;
         $this->password = '';
         $this->roles = ['ROLE_USER'];
         $this->deletedAt = new \DateTimeImmutable();

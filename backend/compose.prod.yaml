@@ -5,6 +5,10 @@
 # Requiere un fichero .env.prod.local (no versionado) con al menos:
 #   APP_SECRET, JWT_PASSPHRASE, DB_PASS, MAILER_DSN, FRONTEND_BASE_URL,
 #   CORS_ALLOW_ORIGIN y DEFAULT_URI apuntando al dominio real.
+# Recomendado: ADMIN_EMAIL, para enterarse de las solicitudes de derechos (tienen
+#   plazo legal). Sin definir, solo aparecen en la web.
+# APP_SECRET no se rota sin más: también firma los bloqueos de docentes
+#   suprimidos, que dejarían de tener efecto.
 #
 # Y los certificados TLS montados en ./docker/nginx/certs (fullchain.pem y
 # privkey.pem). Sin TLS este despliegue NO es válido: la cookie del refresh

@@ -59,7 +59,7 @@ final class PublicReviewProvider implements ProviderInterface
         }
 
         [$page, $offset, $limit] = $this->pagination->getPagination($operation, $context);
-        [$reviews, $total] = $this->reviews->findPublicPage($professor, $professorSubject, $limit, $offset);
+        [$reviews, $total] = $this->reviews->findPublicPage($professor, $professorSubject, $limit, $offset, 'recent' === ($query['sort'] ?? null));
 
         return new TraversablePaginator(new \ArrayIterator($this->mapper->mapManyPublic($reviews, $reader)), $page, $limit, $total);
     }

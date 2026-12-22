@@ -32,7 +32,7 @@ final class ReviewWriteApiTest extends ApiTestCase
     private function persistProfessorSubject(EntityManagerInterface $em, string $domain): ProfessorSubject
     {
         $university = new University();
-        $university->setName('Universidad de Pruebas')->setAcronym('UDP')->setEmailDomain($domain);
+        $university->setName('Universidad de Pruebas')->setAcronym('UDP');
         $em->persist($university);
 
         $degree = new Degree();

@@ -68,7 +68,7 @@ final class PublicReviewApiTest extends ApiTestCase
             fn (string $id) => $this->call('GET', '/api/reviews/'.$id),
             fn (string $id) => $this->call('GET', '/api/reviews/'.$id, $token),
             fn (string $id) => $this->call('POST', '/api/reviews/'.$id.'/like', $token),
-            fn (string $id) => $this->call('POST', '/api/reports', $token, ['review' => '/api/reviews/'.$id, 'reason' => 'spam']),
+            fn (string $id) => $this->call('POST', '/api/reports', $token, ['review' => '/api/reviews/'.$id, 'reason' => 'wrong_data']),
         ] as $request) {
             $real = $request($id);
             $fake = $request($invented);
@@ -206,7 +206,6 @@ final class PublicReviewApiTest extends ApiTestCase
                 foreach ($reviews as $review) {
                     self::assertStringNotContainsString((string) $review->getId(), $all);
                     self::assertStringNotContainsString((string) $review->getUser()->getId(), $all);
-                    self::assertStringNotContainsString($review->getUser()->getUsername(), $all);
                 }
                 self::assertStringNotContainsString('@resenas', $all);
                 self::assertStringNotContainsString('2024-02', $all);
@@ -245,13 +244,16 @@ final class PublicReviewApiTest extends ApiTestCase
         $rows = $this->list($pair);
         self::assertSame([(string) $reviews[2]->getPublicId(), ...$tieIds, (string) $reviews[3]->getPublicId()], array_column($rows, 'publicId'));
         self::assertSame([2, 0, 0, 0, 0, 0, 1], array_column($rows, 'likeCount'));
+
+        $recent = array_column($this->list($pair, extra: '&sort=recent'), 'publicId');
+        self::assertSame([...$tieIds, (string) $reviews[3]->getPublicId(), (string) $reviews[2]->getPublicId()], $recent);
     }
 
     private function like(Review $review, int $times, string $when = 'now'): void
     {
         for ($i = 0; $i < $times; ++$i) {
             $n = ++$this->sequence;
-            $user = (new User())->setEmail("fan-$n@resenas.example")->setUsername("fan-$n")->setPassword('x');
+            $user = (new User())->setEmail("fan-$n@resenas.example")->setPassword('x');
             $like = (new ReviewLike())->setReview($review)->setUser($user);
             (new \ReflectionProperty(ReviewLike::class, 'createdAt'))->setValue($like, new \DateTimeImmutable($when));
             $this->em->persist($user);
@@ -281,10 +283,9 @@ final class PublicReviewApiTest extends ApiTestCase
         $pair = $this->pair($this->professor(), [5, 5, 5, 5, 5]);
         $review = $this->reviewsOf($pair)[0];
 
-        $response = $this->call('POST', '/api/reports', $this->login('curioso'), ['review' => '/api/reviews/'.$review->getPublicId(), 'reason' => 'spam']);
+        $response = $this->call('POST', '/api/reports', $this->login('curioso'), ['review' => '/api/reviews/'.$review->getPublicId(), 'reason' => 'wrong_data']);
 
         self::assertSame(201, $response->getStatusCode());
-        self::assertSame('/api/reviews/'.$review->getPublicId(), $response->toArray()['review']);
         self::assertStringNotContainsString((string) $review->getId(), $response->getContent());
     }
 

@@ -3,6 +3,7 @@
 namespace App\Tests\Api;
 
 use ApiPlatform\Symfony\Bundle\Test\ApiTestCase;
+use App\Entity\User;
 
 /**
  * "Útil": un interruptor por publicId. ReviewLike no tiene ApiResource propio
@@ -44,5 +45,16 @@ final class ReviewLikeApiTest extends ApiTestCase
     public function testNoEndpointListsLikes(): void
     {
         self::assertSame(404, $this->call('GET', '/api/review_likes', $this->login('lector'))->getStatusCode());
+    }
+
+    public function testOwnReviewCannotBeMarkedAsUseful(): void
+    {
+        $token = $this->login('autora');
+        $pair = $this->pair($this->professor('Otra Docente'), [5, 5, 5, 5, 5]);
+        $own = $this->reviewsOf($pair)[0];
+        $own->setUser($this->em->getRepository(User::class)->findOneBy(['email' => 'autora@resenas.example']) ?? self::fail());
+        $this->em->flush();
+
+        self::assertSame(403, $this->call('POST', '/api/reviews/'.$own->getPublicId().'/like', $token)->getStatusCode());
     }
 }

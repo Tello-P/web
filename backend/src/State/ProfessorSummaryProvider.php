@@ -70,10 +70,12 @@ final class ProfessorSummaryProvider implements ProviderInterface
         }
 
         $professorId = (string) $professor->getId();
-        $counts = $this->countsByPair($professorId);
-        $figures = $this->figuresByPair($professorId);
-        $tags = $this->tagsByPair(array_keys($figures));
         $pairs = $this->professorSubjects->findWithCatalogue($professor);
+        $counts = $this->countsByPair($professorId);
+        // Solo las parejas publicadas: la suma general no puede incluir otras.
+        $public = array_flip(array_map(static fn (ProfessorSubject $pair): string => (string) $pair->getId(), $pairs));
+        $figures = array_intersect_key($this->figuresByPair($professorId), $public);
+        $tags = $this->tagsByPair(array_keys($figures));
         [$reportedSubjects, $reportedDegrees] = $this->reportedCatalogue($pairs);
 
         $summary = new ProfessorSummary();

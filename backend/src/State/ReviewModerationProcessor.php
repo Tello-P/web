@@ -7,11 +7,16 @@ use ApiPlatform\State\ProcessorInterface;
 use App\ApiResource\ReviewModerationInput;
 use App\ApiResource\ReviewOutput;
 use App\Entity\Review;
+use App\Entity\User;
+use App\Enum\ReportStatus;
 use App\Enum\ReviewStatus;
 use App\Repository\ReviewRepository;
+use App\Service\Notifier;
+use App\Service\ReportCloser;
 use App\Service\ReviewAggregate;
 use App\Service\ReviewOutputMapper;
 use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Uid\Uuid;
@@ -34,6 +39,9 @@ final class ReviewModerationProcessor implements ProcessorInterface
         private readonly ReviewRepository $reviews,
         private readonly ReviewOutputMapper $reviewOutput,
         private readonly ReviewAggregate $aggregate,
+        private readonly ReportCloser $reportCloser,
+        private readonly Notifier $notifier,
+        private readonly Security $security,
     ) {
     }
 
@@ -59,6 +67,7 @@ final class ReviewModerationProcessor implements ProcessorInterface
         };
 
         $this->entityManager->flush();
+        $this->notifier->send();
 
         return $this->reviewOutput->mapWithAuthor($review);
     }
@@ -71,6 +80,12 @@ final class ReviewModerationProcessor implements ProcessorInterface
 
         $this->aggregate->removeIfCounted($review);
         $review->setStatus(ReviewStatus::Hidden);
+
+        // Ocultarla es dar la razón a quien la denunció. Se restaura desde las
+        // reseñas del docente, no desde la cola.
+        $admin = $this->security->getUser();
+        \assert($admin instanceof User);
+        $this->reportCloser->closePendingOf($review, ReportStatus::Resolved, $admin);
     }
 
     private function restore(Review $review): void

@@ -9,6 +9,7 @@ use App\Entity\Professor;
 use App\Entity\ProfessorSubject;
 use App\Entity\Subject;
 use App\Entity\University;
+use App\Entity\User;
 use App\Enum\ProfessorStatus;
 use App\Service\AcademicYear;
 use Doctrine\ORM\EntityManagerInterface;
@@ -194,11 +195,14 @@ final class ProfessorModerationApiTest extends ApiTestCase
         /** @var UserPasswordHasherInterface $hasher */
         $hasher = self::getContainer()->get(UserPasswordHasherInterface::class);
 
-        $professor = $this->persistProfessor($em);
-
         $university = new University();
-        $university->setName('Universidad de Pruebas')->setAcronym('UDP')->setEmailDomain('uni-cooldown-pending-prof.example');
+        $university->setName('Universidad de Pruebas')->setAcronym('UDP');
         $em->persist($university);
+        $em->flush();
+
+        $token = $this->jwtFor($client, $em, $hasher, 'cooldown-pending-prof@uni.example', university: $university);
+        $professor = $this->persistProfessor($em);
+        $professor->setCreatedBy($em->getRepository(User::class)->findOneBy(['email' => 'cooldown-pending-prof@uni.example']));
 
         $degree = new Degree();
         $degree->setName('Grado de Pruebas')->setUniversity($university);
@@ -212,8 +216,6 @@ final class ProfessorModerationApiTest extends ApiTestCase
         $ps->setProfessor($professor)->setSubject($subject);
         $em->persist($ps);
         $em->flush();
-
-        $token = $this->jwtFor($client, $em, $hasher, 'cooldown-pending-prof@uni.example', university: $university);
 
         $body = json_encode([
             'professorSubject' => '/api/professor_subjects/'.$ps->getId(),
@@ -252,7 +254,7 @@ final class ProfessorModerationApiTest extends ApiTestCase
         $professor = $this->persistProfessor($em, ProfessorStatus::Published);
 
         $university = new University();
-        $university->setName('Universidad de Pruebas')->setAcronym('UDP')->setEmailDomain('uni-double-decrement.example');
+        $university->setName('Universidad de Pruebas')->setAcronym('UDP');
         $em->persist($university);
 
         $degree = new Degree();

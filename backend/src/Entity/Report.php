@@ -17,30 +17,24 @@ use App\State\ReportResolutionProcessor;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Uid\Uuid;
 
-// Sprint 5, I5.1: denuncia sobre una Review O un Professor (nunca ambos, ni
-// ninguno — ver ExactlyOneReportTarget). Cuatro capas anti-abuso/auditoría:
+// Denuncia sobre exactamente un Professor, Subject, Degree o Review. Se puede
+// presentar sin cuenta. Capas anti-abuso y de auditoría:
 //
-// 1) CHECK a nivel BD (en la migración) además del validador Symfony: el
-//    validador da un 422 con mensaje claro en el camino normal, el CHECK es
-//    la garantía dura si algo (una migración de datos, un bug futuro)
-//    saltara la validación de aplicación.
-// 2) Índices únicos parciales (reporter_id, review_id)/(reporter_id,
-//    professor_id) WHERE status='pending' AND <fk> IS NOT NULL: evitan que
-//    el mismo reporter denuncie el mismo contenido dos veces mientras la
-//    primera denuncia sigue pendiente. El IS NOT NULL es necesario porque
-//    Postgres no colisiona NULLs entre sí — sin él el índice indexaría
-//    también filas del otro tipo de FK sin aportar unicidad real.
-// 3) Race condition: el ÚNICO índice parcial es la barrera real (ver
-//    ReportProcessor, que captura UniqueConstraintViolationException -> 409
-//    exactamente como ReviewProcessor::createOrCooldown, I3.2).
-// 4) reasonOtherText: condicional a reason=otro (ver ConditionalReasonText).
+// 1) CHECK a nivel BD además del validador (ReportInput): uno solo de los cuatro.
+// 2) Índices únicos parciales uniq_report_pending_* (reporter_id, <objetivo>)
+//    WHERE status='pending': con cuenta, no se denuncia dos veces lo mismo
+//    mientras siga pendiente. ReportProcessor captura la violación -> 409. Los
+//    anónimos no tienen reporter, así que ahí frenan el límite por IP y el
+//    honeypot.
+// 3) El texto y el contacto son privados: fuera de administración, la API solo
+//    devuelve id, motivo, estado y fecha (es la respuesta a quien denuncia).
 #[ORM\Entity(repositoryClass: ReportRepository::class)]
 #[ORM\Table(name: 'report')]
 #[ApiResource(
     operations: [
         new GetCollection(security: "is_granted('ROLE_ADMIN')", order: ['createdAt' => 'ASC', 'id' => 'ASC']),
         new Get(security: "is_granted('ROLE_ADMIN')"),
-        new Post(security: "is_granted('ROLE_USER')", input: ReportInput::class, processor: ReportProcessor::class),
+        new Post(input: ReportInput::class, processor: ReportProcessor::class),
         new Post(
             uriTemplate: '/reports/{id}/resolve',
             status: 200,
@@ -58,35 +52,42 @@ class Report
 
     #[ORM\ManyToOne(targetEntity: Review::class)]
     #[ORM\JoinColumn(nullable: true, onDelete: 'NO ACTION')]
+    #[ApiProperty(writable: false, security: "is_granted('ROLE_ADMIN')")]
     private ?Review $review = null;
 
     #[ORM\ManyToOne(targetEntity: Professor::class)]
     #[ORM\JoinColumn(nullable: true, onDelete: 'NO ACTION')]
+    #[ApiProperty(writable: false, security: "is_granted('ROLE_ADMIN')")]
     private ?Professor $professor = null;
 
     #[ORM\ManyToOne(targetEntity: Subject::class)]
     #[ORM\JoinColumn(name: 'subject_id', nullable: true, onDelete: 'NO ACTION')]
+    #[ApiProperty(writable: false, security: "is_granted('ROLE_ADMIN')")]
     private ?Subject $subject = null;
 
     #[ORM\ManyToOne(targetEntity: Degree::class)]
     #[ORM\JoinColumn(name: 'degree_id', nullable: true, onDelete: 'NO ACTION')]
+    #[ApiProperty(writable: false, security: "is_granted('ROLE_ADMIN')")]
     private ?Degree $degree = null;
 
+    // null si se denunció sin cuenta.
     #[ORM\ManyToOne(targetEntity: User::class)]
-    #[ORM\JoinColumn(name: 'target_user_id', nullable: true, onDelete: 'NO ACTION')]
-    private ?User $targetUser = null;
+    #[ORM\JoinColumn(nullable: true, onDelete: 'NO ACTION')]
+    #[ApiProperty(writable: false, security: "is_granted('ROLE_ADMIN')")]
+    private ?User $reporter = null;
 
-    #[ORM\ManyToOne(targetEntity: User::class)]
-    #[ORM\JoinColumn(nullable: false, onDelete: 'NO ACTION')]
-    #[ApiProperty(writable: false)]
-    private User $reporter;
+    // Solo para el acuse y el aviso de la decisión. No sale por la API ni para
+    // un admin: junto a reporter, uniría una cuenta con un correo.
+    #[ORM\Column(name: 'contact_email', length: 180, nullable: true)]
+    #[ApiProperty(readable: false, writable: false)]
+    private ?string $contactEmail = null;
 
     #[ORM\Column(length: 30, enumType: ReportReason::class)]
     #[ApiProperty(writable: false)]
     private ReportReason $reason;
 
     #[ORM\Column(name: 'reason_other_text', type: 'text', nullable: true)]
-    #[ApiProperty(writable: false)]
+    #[ApiProperty(writable: false, security: "is_granted('ROLE_ADMIN')")]
     private ?string $reasonOtherText = null;
 
     #[ORM\Column(length: 20, enumType: ReportStatus::class)]
@@ -94,7 +95,7 @@ class Report
     private ReportStatus $status = ReportStatus::Pending;
 
     #[ORM\Column(name: 'resolution_note', type: 'text', nullable: true)]
-    #[ApiProperty(writable: false)]
+    #[ApiProperty(writable: false, security: "is_granted('ROLE_ADMIN')")]
     private ?string $resolutionNote = null;
 
     // SET NULL (no NO ACTION): a diferencia de reporter (nunca debería poder
@@ -103,7 +104,7 @@ class Report
     // ya resuelto solo pierde el nombre de quién lo resolvió.
     #[ORM\ManyToOne(targetEntity: User::class)]
     #[ORM\JoinColumn(name: 'resolved_by_id', nullable: true, onDelete: 'SET NULL')]
-    #[ApiProperty(writable: false)]
+    #[ApiProperty(writable: false, security: "is_granted('ROLE_ADMIN')")]
     private ?User $resolvedBy = null;
 
     #[ORM\Column]
@@ -173,26 +174,26 @@ class Report
         return $this;
     }
 
-    public function getTargetUser(): ?User
-    {
-        return $this->targetUser;
-    }
-
-    public function setTargetUser(?User $targetUser): static
-    {
-        $this->targetUser = $targetUser;
-
-        return $this;
-    }
-
-    public function getReporter(): User
+    public function getReporter(): ?User
     {
         return $this->reporter;
     }
 
-    public function setReporter(User $reporter): static
+    public function setReporter(?User $reporter): static
     {
         $this->reporter = $reporter;
+
+        return $this;
+    }
+
+    public function getContactEmail(): ?string
+    {
+        return $this->contactEmail;
+    }
+
+    public function setContactEmail(?string $contactEmail): static
+    {
+        $this->contactEmail = $contactEmail;
 
         return $this;
     }

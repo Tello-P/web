@@ -23,9 +23,12 @@ services:
             # RateLimiterFactory con un limiter distinto cada uno, el
             # autowire por tipo no basta — se ata por nombre de argumento.
             $loginLimiter: '@limiter.login'
+            $loginAccountLimiter: '@limiter.login_account'
+            $contactAckLimiter: '@limiter.contact_ack'
             $registerLimiter: '@limiter.register'
             $passwordResetLimiter: '@limiter.password_reset'
             $reviewCreateLimiter: '@limiter.review_create'
+            $reviewLikeLimiter: '@limiter.review_like'
             $reportCreateLimiter: '@limiter.report_create'
             $dataRequestCreateLimiter: '@limiter.data_request_create'
 

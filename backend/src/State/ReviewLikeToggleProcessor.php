@@ -12,7 +12,10 @@ use App\Repository\ReviewRepository;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\SecurityBundle\Security;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
+use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
+use Symfony\Component\RateLimiter\RateLimiterFactory;
 use Symfony\Component\Uid\Uuid;
 
 /**
@@ -32,6 +35,7 @@ final class ReviewLikeToggleProcessor implements ProcessorInterface
         private readonly ReviewRepository $reviews,
         private readonly ReviewLikeRepository $likes,
         private readonly Security $security,
+        private readonly RateLimiterFactory $reviewLikeLimiter,
     ) {
     }
 
@@ -39,6 +43,10 @@ final class ReviewLikeToggleProcessor implements ProcessorInterface
     {
         $user = $this->security->getUser();
         \assert($user instanceof User);
+
+        if (!$this->reviewLikeLimiter->create((string) $user->getId())->consume(1)->isAccepted()) {
+            throw new TooManyRequestsHttpException(null, 'Has marcado muchas reseñas en poco tiempo. Inténtalo más tarde.');
+        }
 
         // Solo sobre reseñas que el público puede ver: responder otra cosa que 404
         // a las demás confirmaría que existen.
@@ -48,6 +56,10 @@ final class ReviewLikeToggleProcessor implements ProcessorInterface
 
         if (null === $review) {
             throw new NotFoundHttpException();
+        }
+
+        if ($review->getUser() === $user) {
+            throw new AccessDeniedHttpException('No puedes marcar como útil tu propia reseña.');
         }
 
         $existing = $this->likes->findOneForPair($review, $user);

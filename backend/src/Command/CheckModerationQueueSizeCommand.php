@@ -2,9 +2,8 @@
 
 namespace App\Command;
 
-use App\Enum\ProfessorStatus;
-use App\Repository\ProfessorRepository;
-use App\Repository\ReportRepository;
+use App\ApiResource\ModerationQueueItem;
+use App\State\ModerationQueueProvider;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
@@ -19,9 +18,7 @@ use Symfony\Component\Console\Style\SymfonyStyle;
  *   php bin/console app:moderation:check-queue-size
  *   php bin/console app:moderation:check-queue-size --threshold=100
  *
- * The queue size is the union of:
- * - Professors in Pending status (awaiting publish/reject decision)
- * - Distinct reviews or professors that have at least one pending Report
+ * It counts the same items an admin sees in GET /api/admin/moderation.
  *
  * In a production environment, wire this into a cron job and pipe the output
  * to an alerting channel of your choice (email, webhook, etc.).
@@ -35,8 +32,7 @@ final class CheckModerationQueueSizeCommand extends Command
     private const DEFAULT_THRESHOLD = 50;
 
     public function __construct(
-        private readonly ProfessorRepository $professors,
-        private readonly ReportRepository $reports,
+        private readonly ModerationQueueProvider $queue,
     ) {
         parent::__construct();
     }
@@ -57,16 +53,12 @@ final class CheckModerationQueueSizeCommand extends Command
         $io = new SymfonyStyle($input, $output);
         $threshold = (int) $input->getOption('threshold');
 
-        $pendingProfessors = \count($this->professors->findBy(['status' => ProfessorStatus::Pending]));
-        $reportedReviews = \count($this->reports->findReviewIdsWithPendingReport());
-        $reportedProfessors = \count($this->reports->findProfessorIdsWithPendingReport());
-        $total = $pendingProfessors + $reportedReviews + $reportedProfessors;
+        $byType = array_count_values(array_map(static fn (ModerationQueueItem $item): string => $item->type, $this->queue->items()));
+        $total = array_sum($byType);
 
         $io->writeln(sprintf(
-            'Pending moderation: %d professors, %d reported reviews, %d reported professors → total %d (threshold: %d)',
-            $pendingProfessors,
-            $reportedReviews,
-            $reportedProfessors,
+            'Pending moderation: %s → total %d (threshold: %d)',
+            [] === $byType ? 'nothing' : implode(', ', array_map(static fn (string $type, int $n): string => $n.' '.$type, array_keys($byType), $byType)),
             $total,
             $threshold,
         ));

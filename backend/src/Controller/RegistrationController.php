@@ -4,6 +4,7 @@ namespace App\Controller;
 
 use App\Dto\RegisterInput;
 use App\Entity\User;
+use App\Repository\UniversityDomainRepository;
 use App\Repository\UserRepository;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
@@ -23,12 +24,16 @@ use Symfony\Component\Validator\Validator\ValidatorInterface;
 
 final class RegistrationController
 {
+    // La misma respuesta tenga o no cuenta ese correo.
+    private const ACCEPTED = ['verificationSent' => true];
+
     public function __construct(
         private readonly SerializerInterface $serializer,
         private readonly ValidatorInterface $validator,
         private readonly UserPasswordHasherInterface $passwordHasher,
         private readonly EntityManagerInterface $em,
         private readonly UserRepository $userRepository,
+        private readonly UniversityDomainRepository $universityDomains,
         private readonly MailerInterface $mailer,
         private readonly RateLimiterFactory $registerLimiter,
         #[Autowire(env: 'FRONTEND_BASE_URL')]
@@ -66,13 +71,7 @@ final class RegistrationController
         // buzón y, con #[UniversityEmail] en RegisterInput, de que pertenece a
         // una universidad registrada — el supuesto sobre el que se sostienen
         // el LIA de reseñas nominales y la política de privacidad.
-        $user = $this->userRepository->findOneBy(['email' => $input->email]) ?? new User();
-
-        // El alias es público, así que decir que está cogido no revela nada.
-        $aliasOwner = $this->userRepository->findOneBy(['username' => $input->username]);
-        if (null !== $aliasOwner && $aliasOwner !== $user) {
-            return new JsonResponse(['errors' => ['username' => 'Ese nombre de usuario ya está en uso.']], Response::HTTP_UNPROCESSABLE_ENTITY);
-        }
+        $user = $this->userRepository->findOneByEmail($input->email) ?? new User();
 
         // Se calcula siempre: saltárselo haría más rápida la respuesta cuando
         // el correo ya tiene cuenta.
@@ -84,13 +83,13 @@ final class RegistrationController
         if ($user->isVerified()) {
             $this->sendAlreadyRegisteredEmail($user->getEmail());
 
-            return new JsonResponse(['username' => $input->username], Response::HTTP_CREATED);
+            return new JsonResponse(self::ACCEPTED, Response::HTTP_CREATED);
         }
 
         // Una cuenta sin verificar se rehace con los datos nuevos: es la salida
         // de quien dejó caducar el enlace, y sigue exigiendo abrir el correo.
         $user->setEmail($input->email)
-            ->setUsername($input->username)
+            ->setUniversity($this->universityDomains->findOneByEmail($input->email)?->getUniversity())
             ->setPassword($passwordHash)
             ->setVerified(false);
 
@@ -100,13 +99,13 @@ final class RegistrationController
         try {
             $this->em->flush();
         } catch (UniqueConstraintViolationException) {
-            // Otra alta simultánea con el mismo correo o alias.
+            // Otra alta simultánea con el mismo correo.
             throw new ConflictHttpException('No se pudo completar el registro. Inténtalo de nuevo.');
         }
 
         $this->sendVerificationEmail($user->getEmail(), $token);
 
-        return new JsonResponse(['username' => $user->getUsername()], Response::HTTP_CREATED);
+        return new JsonResponse(self::ACCEPTED, Response::HTTP_CREATED);
     }
 
     #[Route('/verify-email', name: 'app_verify_email', methods: ['POST'])]

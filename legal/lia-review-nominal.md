@@ -47,14 +47,16 @@ reseña no se expone; el profesor reseñado sí queda identificado).
     asignatura con ese profesor.
   - Derecho de réplica: el profesor, una vez acreditada su identidad, puede hacer publicar un texto junto a
     cada asignatura.
-  - Un profesor propuesto por un usuario no aparece en el listado público hasta que la moderación lo
-    aprueba, y lo que la moderación retira deja de ser accesible también por enlace directo.
-  - Circuito de denuncias sobre reseñas, profesores, asignaturas, grados y usuarios;
+  - Nada de lo que propone un usuario (docente, grado, asignatura o vínculo) es visible para otros hasta
+    que la moderación lo aprueba, y lo que la moderación retira deja de ser accesible también por
+    enlace directo.
+  - Circuito de denuncias sobre docentes, asignaturas, grados y reseñas, abierto a cualquiera sin
+    necesidad de cuenta, con respuesta por correo y con un aviso público mientras se revisan;
     suspensión de cuentas abusivas, que además retira sus valoraciones de las medias.
   - Derechos de oposición, rectificación y supresión operativos, con verificación de identidad
-    obligatoria antes de resolver (ver [SLA](rights-exercise-sla.md)).
-  - El autor de la reseña nunca se expone (ni correo, ni alias, ni identificador, con tests que lo
-    verifican). Tampoco se publica la fecha de la reseña, solo el curso académico, y su identificador público
+    obligatoria antes de resolver y con un bloqueo que impide volver a proponer a quien se suprimió (ver [SLA](rights-exercise-sla.md)).
+  - El autor de la reseña nunca se expone (ni correo ni identificador, con tests que lo verifican; las cuentas no
+    tienen alias). Tampoco se publica la fecha de la reseña, solo el curso académico, y su identificador público
     es aleatorio. Queda un riesgo residual: comparando la ficha en dos momentos puede deducirse qué reseña es
     nueva.
 

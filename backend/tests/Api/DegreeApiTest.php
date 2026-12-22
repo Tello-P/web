@@ -24,7 +24,7 @@ final class DegreeApiTest extends ApiTestCase
     private function persistUniversity(EntityManagerInterface $em, string $domain): University
     {
         $university = new University();
-        $university->setName('Universidad de Pruebas')->setAcronym('UDP')->setEmailDomain($domain);
+        $university->setName('Universidad de Pruebas')->setAcronym('UDP');
         $em->persist($university);
         $em->flush();
 
@@ -143,7 +143,7 @@ final class DegreeApiTest extends ApiTestCase
             'headers' => ['Content-Type' => 'application/ld+json'],
             'body' => json_encode(['name' => 'Intento Ajeno'], \JSON_THROW_ON_ERROR),
         ]);
-        self::assertResponseStatusCodeSame(403);
+        self::assertResponseStatusCodeSame(404, 'Lo ajeno sin aprobar no existe para los demás.');
 
         // ROLE_ADMIN puede editar cualquiera, incluido el de otro usuario.
         $adminToken = $this->jwtFor($client, $em, $hasher, 'admin-degree-own-edit@uni.example', ['ROLE_ADMIN']);

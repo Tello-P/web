@@ -13,7 +13,7 @@ final class AuthenticationTest extends WebTestCase
     private function createUser(EntityManagerInterface $em, UserPasswordHasherInterface $hasher, string $email, bool $verified, bool $banned = false): User
     {
         $user = new User();
-        $user->setEmail($email)->setUsername(str_replace(['@', '.'], '-', $email));
+        $user->setEmail($email);
         $user->setPassword($hasher->hashPassword($user, 'a-strong-password'));
         $user->setVerified($verified)->setBanned($banned);
 

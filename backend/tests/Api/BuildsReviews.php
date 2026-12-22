@@ -40,7 +40,7 @@ trait BuildsReviews
         $em = self::getContainer()->get(EntityManagerInterface::class);
         $this->em = $em;
 
-        $this->university = (new University())->setName('Universidad de Reseñas')->setAcronym('UDR')->setEmailDomain('resenas.example');
+        $this->university = (new University())->setName('Universidad de Reseñas')->setAcronym('UDR');
         $this->degree = (new Degree())->setName('Grado de Reseñas')->setUniversity($this->university);
         $this->em->persist($this->university);
         $this->em->persist($this->degree);
@@ -97,7 +97,7 @@ trait BuildsReviews
     private function review(ProfessorSubject $pair, int $score = 7): Review
     {
         $n = ++$this->sequence;
-        $author = (new User())->setEmail("autor-$n@resenas.example")->setUsername("alias-$n")->setPassword('x')->setVerified(true);
+        $author = (new User())->setEmail("autor-$n@resenas.example")->setPassword('x')->setVerified(true);
         $this->em->persist($author);
 
         $review = (new Review())->setUser($author)->setProfessorSubject($pair)

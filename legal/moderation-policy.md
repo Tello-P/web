@@ -24,25 +24,32 @@ comentarios. El único contenido redactado es la réplica del profesor, que publ
 
 Implementado y en funcionamiento:
 
-- **Qué se puede denunciar:** reseñas, profesores, asignaturas, grados y usuarios. Un
-  mismo usuario no puede denunciar dos veces el mismo contenido mientras su denuncia siga pendiente.
-- **Cola de moderación** (`/admin/moderation`, solo administración): lo denunciado aparece primero,
-  seguido de los profesores propuestos por usuarios y todavía sin aprobar.
-- **Alta de profesores:** un profesor creado por un usuario queda pendiente y no aparece en el
-  listado público hasta que la administración lo aprueba. Publicar primero y revisar después
-  convertía la moderación en un trámite retroactivo sobre el nombre de una persona real.
+- **Qué se puede denunciar y quién:** docentes, asignaturas, grados y reseñas, con o sin cuenta. Motivos:
+  dato incorrecto, contenido inapropiado, contenido ilegal u otro. El aviso de contenido ilegal exige
+  una explicación y un correo de contacto.
+- **Comunicación:** quien deja un correo recibe un acuse y, después, la decisión. Toda decisión la toma
+  una persona; ninguna denuncia retira contenido por sí sola.
+- **Aviso público:** mientras un contenido tiene una denuncia pendiente se muestra que alguien lo ha
+  denunciado y que puede contener errores. No se dice quién, cuándo, cuántas veces ni por qué, y no lo
+  oculta ni cambia su nota. Tras desestimar una denuncia, las nuevas no reactivan el aviso durante 30
+  días.
+- **Cola de moderación** (`/admin/moderation`, solo administración): lo denunciado primero, después los
+  docentes que reciben 10 o más reseñas en un día y, al final, lo propuesto por usuarios.
+- **Altas en el catálogo:** los docentes, grados, asignaturas y vínculos que propone un usuario quedan
+  pendientes y solo los ven él y la administración hasta que se aprueban. Su autor recibe la decisión
+  por correo.
 - **Acciones disponibles:** ocultar y restaurar reseñas; aprobar, ocultar o rechazar
-  profesores; suspender (banear) cuentas, lo que además retira sus reseñas de las notas medias.
-  Todas son reversibles y quedan registradas con quién las hizo y cuándo.
+  docentes; aprobar o rechazar grados, asignaturas y vínculos; suspender (banear) cuentas, lo que además
+  retira sus reseñas de las notas medias. Todas son reversibles, salvo rechazar a un docente.
 - **Retirada de contenido por solicitud de derechos:** ver el
   [SLA de ejercicio de derechos](rights-exercise-sla.md).
 
 ## 4. Derecho de respuesta del profesor
-El profesor puede solicitar supresión u oposición, y también una réplica pública. La réplica no la publica
+El profesor puede solicitar desde el formulario público, con un mensaje privado, supresión u oposición, y también una réplica pública. La réplica no la publica
 él: la administración acredita su identidad, acuerda con él el texto (hasta 1000 caracteres) y lo publica
 junto a la asignatura correspondiente. Queda registrado quién la publicó y cuándo.
 
-[A completar con asesoría legal: plazos y criterios para rechazar una réplica.]
+[A completar con asesoría legal: plazos, límites y criterios para rechazar una réplica.]
 
 ---
 

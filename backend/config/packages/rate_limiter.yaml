@@ -6,17 +6,24 @@ framework:
         # generosos y los de producción estaban escritos justo debajo, en
         # comentarios, "para activarlos cuando haya despliegue real". Un
         # despliegue apresurado —que es como suelen ocurrir— habría salido con
-        # 20 intentos de login por minuto y por IP. El modo de fallo correcto
+        # límites de desarrollo. El modo de fallo correcto
         # es que a alguien le moleste un límite estricto mientras desarrolla,
         # no que producción salga abierta; lo generoso vive ahora en
         # config/packages/dev/rate_limiter.yaml, que nunca se carga en prod.
+        # login y register van por IP, y un campus entero comparte la suya: por
+        # eso son holgados.
         login:
+            policy: 'sliding_window'
+            limit: 30
+            interval: '1 minute'
+        # Además del anterior, por IP + correo.
+        login_account:
             policy: 'sliding_window'
             limit: 5
             interval: '1 minute'
         register:
             policy: 'sliding_window'
-            limit: 3
+            limit: 30
             interval: '10 minutes'
         password_reset:
             policy: 'sliding_window'
@@ -26,11 +33,20 @@ framework:
             policy: 'sliding_window'
             limit: 10
             interval: '1 hour'
+        review_like:
+            policy: 'sliding_window'
+            limit: 60
+            interval: '1 hour'
         report_create:
             policy: 'sliding_window'
             limit: 5
             interval: '10 minutes'
         data_request_create:
+            policy: 'sliding_window'
+            limit: 5
+            interval: '1 day'
+        # Acuses a direcciones escritas en formularios públicos, por destinatario.
+        contact_ack:
             policy: 'sliding_window'
             limit: 5
             interval: '1 day'

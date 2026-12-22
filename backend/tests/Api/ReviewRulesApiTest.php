@@ -103,7 +103,7 @@ final class ReviewRulesApiTest extends ApiTestCase
     public function testOnlyOwnUniversityCanBeReviewed(): void
     {
         $pair = $this->pair($this->professor());
-        $elsewhere = (new University())->setName('Otra')->setAcronym('OTRA')->setEmailDomain('otra.example');
+        $elsewhere = (new University())->setName('Otra')->setAcronym('OTRA');
         $this->em->persist($elsewhere);
         $this->em->flush();
 
@@ -126,10 +126,15 @@ final class ReviewRulesApiTest extends ApiTestCase
         foreach ([ProfessorStatus::Hidden, ProfessorStatus::Rejected] as $status) {
             $pair = $this->pair($this->professor(status: $status));
             $response = $this->call('POST', '/api/reviews', $token, $this->reviewBody($pair));
-            self::assertSame(404, $response->getStatusCode());
+            // El vínculo no se resuelve: como si no existiera.
+            self::assertSame(400, $response->getStatusCode());
         }
 
+        // Pendiente: solo quien lo propuso.
         $pending = $this->pair($this->professor(status: ProfessorStatus::Pending));
+        self::assertSame(400, $this->call('POST', '/api/reviews', $token, $this->reviewBody($pending))->getStatusCode());
+        $this->attached($pending->getProfessor())->setCreatedBy($this->em->getRepository(User::class)->findOneBy(['email' => 'autora@resenas.example']));
+        $this->em->flush();
         self::assertSame(201, $this->call('POST', '/api/reviews', $token, $this->reviewBody($pending))->getStatusCode());
     }
 

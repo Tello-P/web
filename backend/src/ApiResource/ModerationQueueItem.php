@@ -7,11 +7,8 @@ use ApiPlatform\Metadata\GetCollection;
 use App\State\ModerationQueueProvider;
 
 /**
- * GET /admin/moderation (Sprint 5, I5.1): cola combinada que prioriza
- * contenido denunciado (Report pending) por encima de la cola normal de
- * Professor::Pending de sprint 4. No es un wrapper de Professor/Review:
- * mezcla dos entidades distintas bajo un contrato común (type+id), así que
- * necesita su propio DTO, igual que ProfessorSearchResult (I4.3).
+ * GET /admin/moderation: todo lo que espera la decisión de un admin, de tipos
+ * distintos bajo un contrato común. El orden lo fija ModerationQueueProvider.
  */
 #[ApiResource(
     operations: [
@@ -25,16 +22,32 @@ use App\State\ModerationQueueProvider;
 )]
 final class ModerationQueueItem
 {
-    /** 'review' o 'professor'. */
+    /** professor, degree, subject, professor_subject, review o spike. */
     public string $type = '';
 
+    /** Id interno, el que admite su operación de moderar. En spike, el del docente. */
     public string $id = '';
 
-    /** Resumen legible (full_name del Professor, o id+autor de la Review). */
     public string $summary = '';
+
+    /** Dónde encaja: universidad, grado, asignatura… */
+    public string $context = '';
 
     public string $status = '';
 
-    /** true si hay al menos un Report pending sobre este contenido. */
     public bool $reported = false;
+
+    /**
+     * Denuncias pendientes, con el texto privado de quien denunció.
+     *
+     * @var list<array{id: string, reason: string, text: string|null, createdAt: string}>
+     */
+    public array $reports = [];
+
+    /**
+     * Quién lo propuso, si no fue un admin.
+     *
+     * @var array{id: string}|null
+     */
+    public ?array $proposedBy = null;
 }

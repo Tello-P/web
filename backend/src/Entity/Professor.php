@@ -17,6 +17,7 @@ use App\Enum\ProfessorStatus;
 use App\Repository\ProfessorRepository;
 use App\State\ProfessorModerationProcessor;
 use App\State\ProfessorProcessor;
+use App\State\ProfessorProvider;
 use App\State\ProfessorSearchProvider;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
@@ -32,11 +33,9 @@ use Symfony\Component\Validator\Constraints as Assert;
 // (/professors/{id}/moderate) y restringe el LISTADO público (GetCollection,
 // ver ProfessorVisibilityExtension) a status=Published para anónimo/
 // ROLE_USER — ROLE_ADMIN sigue viendo todos los estados (cola de
-// moderación). El Get de item (por id) NO se filtra a propósito: Review/
-// ProfessorSubject necesitan resolver la IRI de un Professor recién creado
-// por su propio autor (todavía Pending) para poder enlazarle subjects/
-// reviews antes de que un admin lo apruebe — filtrar también el item
-// rompería esa resolución de IRI. Sin publicar, eso sí, no enseña nota.
+// moderación). El item se filtra igual: quien lo propuso sí lo resuelve
+// mientras está Pending, para poder enlazarle asignaturas y reseñas; oculto,
+// rechazado o suprimido es el mismo 404 para todos salvo los admins.
 //
 // Post abierto a ROLE_USER (es contenido generado por usuarios, nace en
 // 'pending'); Put/Delete solo ROLE_ADMIN (decisión confirmada: la edición
@@ -60,10 +59,13 @@ use Symfony\Component\Validator\Constraints as Assert;
             provider: ProfessorSearchProvider::class,
             output: ProfessorSearchResult::class,
         ),
-        new GetCollection(order: ['fullName' => 'ASC', 'id' => 'ASC']),
-        new Get(),
+        new GetCollection(order: ['fullName' => 'ASC', 'id' => 'ASC'], provider: ProfessorProvider::class),
+        new Get(provider: ProfessorProvider::class),
         new Post(security: "is_granted('ROLE_USER')", processor: ProfessorProcessor::class),
-        new Put(security: "is_granted('ROLE_ADMIN')"),
+        // Processor propio: el de por defecto rellena lo que no llega con los
+        // valores iniciales, y corregir el nombre de un docente pendiente lo
+        // publicaba.
+        new Put(security: "is_granted('ROLE_ADMIN')", processor: ProfessorProcessor::class),
         new Delete(security: "is_granted('ROLE_ADMIN')"),
         new Post(
             uriTemplate: '/professors/{id}/moderate',
@@ -86,6 +88,7 @@ class Professor
     // Pérez-García", "O'Connor", "J. Smith").
     #[ORM\Column(name: 'full_name', length: 100)]
     #[Assert\NotBlank]
+    #[Assert\Length(max: 100)]
     #[Assert\Regex(pattern: "/^[\p{L}\p{M}.'\-\s]+$/u")]
     private string $fullName = '';
 
@@ -104,6 +107,17 @@ class Professor
     #[ORM\Column(name: 'is_claimed')]
     #[ApiProperty(writable: false)]
     private bool $isClaimed = false;
+
+    // Quien lo propuso: hasta que se apruebe, solo lo ven él y los admins.
+    #[ORM\ManyToOne(targetEntity: User::class)]
+    #[ORM\JoinColumn(name: 'created_by_id', nullable: true, onDelete: 'NO ACTION')]
+    #[ApiProperty(writable: false, security: "is_granted('ROLE_ADMIN') or (user and object?.getCreatedBy() === user)")]
+    private ?User $createdBy = null;
+
+    // Sin columna: aviso público de denuncia pendiente (ReportFlag), que rellena
+    // ProfessorProvider. null (y por tanto ausente) en las respuestas de escritura.
+    #[ApiProperty(writable: false)]
+    private ?bool $reported = null;
 
     /**
      * Relación inversa: la usan el ApiFilter de universidad y getRating(). No se
@@ -176,7 +190,7 @@ class Professor
         $sum = 0;
         $count = 0;
         foreach ($this->professorSubjects as $professorSubject) {
-            if ($professorSubject->hasPublicFigures()) {
+            if ($professorSubject->isPublic() && $professorSubject->hasPublicFigures()) {
                 $sum += $professorSubject->getSumScoreGlobal();
                 $count += $professorSubject->getReviewCount();
             }
@@ -211,6 +225,30 @@ class Professor
     public function setNeedsReview(bool $needsReview): static
     {
         $this->needsReview = $needsReview;
+
+        return $this;
+    }
+
+    public function getCreatedBy(): ?User
+    {
+        return $this->createdBy;
+    }
+
+    public function setCreatedBy(?User $createdBy): static
+    {
+        $this->createdBy = $createdBy;
+
+        return $this;
+    }
+
+    public function getReported(): ?bool
+    {
+        return $this->reported;
+    }
+
+    public function setReported(bool $reported): static
+    {
+        $this->reported = $reported;
 
         return $this;
     }

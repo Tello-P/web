@@ -72,6 +72,10 @@ Requisitos, no opcionales:
   HTTP plano la sesión se rompe en el primer refresco.
 - `DB_PASS`, `APP_SECRET`, `JWT_PASSPHRASE`, `MAILER_DSN`, `FRONTEND_BASE_URL`, `CORS_ALLOW_ORIGIN` y
   `DEFAULT_URI` definidos en el entorno o en `.env.prod.local`.
+- `ADMIN_EMAIL` (opcional, recomendado): recibe un aviso con cada solicitud de derechos o de réplica,
+  que tienen plazo. Vacío no avisa a nadie: solo aparecen en la web.
+- No cambiar `APP_SECRET` sin motivo: firma los bloqueos que impiden volver a proponer a un docente
+  suprimido, y con otro valor dejan de funcionar.
 - Frontend compilado (`npm run build`) servido con `frontend/nginx.conf`, que lleva su CSP y sus
   cabeceras; hay que sustituir `API_ORIGIN` por el origen real de la API.
 - Copias de seguridad con `bin/backup.sh` y `BACKUP_PASSPHRASE` definida, llevándose el fichero

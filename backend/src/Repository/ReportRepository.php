@@ -2,7 +2,6 @@
 
 namespace App\Repository;
 
-use App\Entity\Professor;
 use App\Entity\Report;
 use App\Entity\User;
 use App\Enum\ReportStatus;
@@ -20,52 +19,23 @@ class ReportRepository extends ServiceEntityRepository
     }
 
     /**
-     * Reviews con al menos un Report pendiente (Sprint 5, I5.1), para el
-     * State Provider de /admin/moderation. Devuelve IDs, no entidades: el
-     * provider del queue solo necesita identificar qué contenido está
-     * denunciado, la prioridad se calcula ahí mismo.
+     * Denuncias pendientes, de más antigua a más reciente, para la cola.
      *
-     * @return list<string>
+     * @return list<Report>
      */
-    public function findReviewIdsWithPendingReport(): array
+    public function findPending(): array
     {
-        $rows = $this->createQueryBuilder('rep')
-            ->select('r.id')
-            ->join('rep.review', 'r')
-            ->andWhere('rep.status = :status')
-            ->setParameter('status', ReportStatus::Pending)
-            ->getQuery()
-            ->getScalarResult();
-
-        return array_values(array_map(static fn (array $row): string => (string) $row['id'], $rows));
+        return $this->findBy(['status' => ReportStatus::Pending], ['createdAt' => 'ASC', 'id' => 'ASC']);
     }
 
     /**
-     * Cierra las denuncias pendientes de un profesor tras decidir sobre él. No
-     * hace flush: viaja en la misma transacción que la decisión.
+     * Baja de cuenta: el contacto que dejó en sus denuncias también es un dato
+     * suyo.
      */
-    public function closePendingOf(Professor $professor, ReportStatus $status, User $admin): void
+    public function forgetContactOf(User $reporter): void
     {
-        foreach ($this->findBy(['professor' => $professor, 'status' => ReportStatus::Pending]) as $report) {
-            $report->setStatus($status)
-                ->setResolvedBy($admin)
-                ->setResolvedAt(new \DateTimeImmutable());
+        foreach ($this->findBy(['reporter' => $reporter]) as $report) {
+            $report->setContactEmail(null);
         }
-    }
-
-    /**
-     * @return list<string>
-     */
-    public function findProfessorIdsWithPendingReport(): array
-    {
-        $rows = $this->createQueryBuilder('rep')
-            ->select('p.id')
-            ->join('rep.professor', 'p')
-            ->andWhere('rep.status = :status')
-            ->setParameter('status', ReportStatus::Pending)
-            ->getQuery()
-            ->getScalarResult();
-
-        return array_values(array_map(static fn (array $row): string => (string) $row['id'], $rows));
     }
 }

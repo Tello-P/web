@@ -6,6 +6,7 @@ use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\ProcessorInterface;
 use App\Entity\Degree;
 use App\Entity\User;
+use App\Enum\CatalogStatus;
 use App\Repository\DegreeRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\SecurityBundle\Security;
@@ -48,7 +49,8 @@ final class DegreeProcessor implements ProcessorInterface
         $user = $this->security->getUser();
         \assert($user instanceof User);
 
-        $data->setCreatedBy($user);
+        $data->setCreatedBy($user)
+            ->setStatus($this->security->isGranted('ROLE_ADMIN') ? CatalogStatus::Published : CatalogStatus::Pending);
 
         $this->entityManager->persist($data);
         $this->entityManager->flush();

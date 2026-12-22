@@ -3,9 +3,12 @@
 namespace App\Tests\Api;
 
 use ApiPlatform\Symfony\Bundle\Test\ApiTestCase;
+use App\Entity\Degree;
 use App\Entity\ProfessorSubject;
 use App\Entity\ReviewTag;
+use App\Entity\Subject;
 use App\Enum\Attendance;
+use App\Enum\CatalogStatus;
 use App\Enum\ProfessorStatus;
 use App\Enum\ReviewStatus;
 use App\Service\AcademicYear;
@@ -272,5 +275,35 @@ final class ProfessorSummaryApiTest extends ApiTestCase
         $data = $this->summary($pair);
         self::assertTrue($data['reported']);
         self::assertTrue($data['subjects'][0]['reported'], 'Por la denuncia del grado.');
+    }
+
+    public function testNothingOfAnUnapprovedPairSubjectOrDegreeIsPublic(): void
+    {
+        $professor = $this->professor('Ada Pendiente');
+        $pair = $this->pair($professor, [9, 9, 9, 9, 9], 'Nombre Sin Aprobar');
+        $url = '/api/professors/'.$professor->getId();
+        $reviewUrl = '/api/reviews/'.$this->reviewsOf($pair)[0]->getPublicId();
+        self::assertCount(1, $this->json($url.'/summary')['subjects']);
+
+        foreach ([ProfessorSubject::class => $pair->getId(), Subject::class => $pair->getSubject()->getId(), Degree::class => $this->degree->getId()] as $class => $id) {
+            foreach ([CatalogStatus::Pending, CatalogStatus::Rejected] as $status) {
+                $this->em->find($class, $id)?->setStatus($status);
+                $this->em->flush();
+                $this->em->clear();
+
+                $summary = $this->json($url.'/summary');
+                self::assertSame([], $summary['subjects']);
+                self::assertNull($summary['overall'] ?? null);
+                self::assertNull($this->json($url)['rating'] ?? null);
+                self::assertSame([], $this->json('/api/reviews?professor='.$professor->getId())['member']);
+                self::assertSame(404, $this->call('GET', $reviewUrl)->getStatusCode());
+                $search = $this->json('/api/professors/search?name=Ada Pendiente')['member'][0];
+                self::assertNull($search['rating'] ?? null);
+                self::assertStringNotContainsString('Nombre Sin Aprobar', json_encode([$summary, $search], \JSON_THROW_ON_ERROR | \JSON_UNESCAPED_UNICODE));
+            }
+            $this->em->find($class, $id)?->setStatus(CatalogStatus::Published);
+            $this->em->flush();
+            $this->em->clear();
+        }
     }
 }

@@ -4,6 +4,7 @@ namespace App\Security\Voter;
 
 use App\Entity\Subject;
 use App\Entity\User;
+use App\Enum\CatalogStatus;
 use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
 use Symfony\Component\Security\Core\Authorization\Voter\Voter;
 
@@ -33,6 +34,6 @@ final class SubjectVoter extends Voter
             return true;
         }
 
-        return $subject->getCreatedBy() === $user;
+        return $subject->getCreatedBy() === $user && CatalogStatus::Pending === $subject->getStatus();
     }
 }

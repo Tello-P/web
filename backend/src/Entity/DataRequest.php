@@ -26,6 +26,9 @@ use Symfony\Component\Uid\Uuid;
 //   pending   -> in_review, rejected
 //   in_review -> resolved, rejected, pending (reversión manual auditada)
 //   resolved / rejected -> terminales, cualquier transición -> 409.
+//
+// Quien envía el formulario recibe solo id, tipo, estado y fechas: devolver el
+// professor resuelto diría si existe una ficha que no es pública.
 #[ORM\Entity(repositoryClass: DataRequestRepository::class)]
 #[ORM\Table(name: 'data_request')]
 #[ApiResource(
@@ -58,11 +61,11 @@ class DataRequest
     private DataRequestType $type;
 
     #[ORM\Column(name: 'requester_name', length: 200)]
-    #[ApiProperty(writable: false)]
+    #[ApiProperty(writable: false, security: "is_granted('ROLE_ADMIN')")]
     private string $requesterName = '';
 
     #[ORM\Column(name: 'requester_email', length: 180)]
-    #[ApiProperty(writable: false)]
+    #[ApiProperty(writable: false, security: "is_granted('ROLE_ADMIN')")]
     private string $requesterEmail = '';
 
     // SET NULL, no NO ACTION: a diferencia de Report (donde el contenido
@@ -72,7 +75,7 @@ class DataRequest
     // el borrado administrativo de la ficha del profesor en otro flujo.
     #[ORM\ManyToOne(targetEntity: Professor::class)]
     #[ORM\JoinColumn(nullable: true, onDelete: 'SET NULL')]
-    #[ApiProperty(writable: false)]
+    #[ApiProperty(writable: false, security: "is_granted('ROLE_ADMIN')")]
     private ?Professor $professor = null;
 
     #[ORM\Column(length: 20, enumType: DataRequestStatus::class)]
@@ -84,25 +87,25 @@ class DataRequest
     private \DateTimeImmutable $slaDeadline;
 
     #[ORM\Column(name: 'requester_message', type: 'text', nullable: true)]
-    #[ApiProperty(writable: false)]
+    #[ApiProperty(writable: false, security: "is_granted('ROLE_ADMIN')")]
     private ?string $requesterMessage = null;
 
     #[ORM\Column(name: 'resolution_note', type: 'text', nullable: true)]
-    #[ApiProperty(writable: false)]
+    #[ApiProperty(writable: false, security: "is_granted('ROLE_ADMIN')")]
     private ?string $resolutionNote = null;
 
     #[ORM\ManyToOne(targetEntity: User::class)]
     #[ORM\JoinColumn(name: 'resolved_by_id', nullable: true, onDelete: 'SET NULL')]
-    #[ApiProperty(writable: false)]
+    #[ApiProperty(writable: false, security: "is_granted('ROLE_ADMIN')")]
     private ?User $resolvedBy = null;
 
     #[ORM\Column(name: 'identity_verified_at', nullable: true)]
-    #[ApiProperty(writable: false)]
+    #[ApiProperty(writable: false, security: "is_granted('ROLE_ADMIN')")]
     private ?\DateTimeImmutable $identityVerifiedAt = null;
 
     #[ORM\ManyToOne(targetEntity: User::class)]
     #[ORM\JoinColumn(name: 'identity_verified_by_id', nullable: true, onDelete: 'SET NULL')]
-    #[ApiProperty(writable: false)]
+    #[ApiProperty(writable: false, security: "is_granted('ROLE_ADMIN')")]
     private ?User $identityVerifiedBy = null;
 
     #[ORM\Column]
