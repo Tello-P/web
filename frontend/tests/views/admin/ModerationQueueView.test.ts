@@ -188,7 +188,7 @@ it('la reseña denunciada enseña lo que dice y quién la escribió, sin salir d
   await setup()
   const text = row('Reseña: Reseña sobre Marta Ruiz').text()
   expect(text).toContain('Curso 2025‑26')
-  expect(text).toContain('explica bien')
+  expect(text).toContain('explicaciones claras')
   expect(link(page(), 'Reseña sobre Marta Ruiz').attributes('href')).toBe('/admin/professors/p1')
   expect(link(page(), 'cuenta con 4 reseñas').attributes('href')).toBe('/admin/people?cuenta=a1')
   expect(server.calls).toHaveLength(1)
