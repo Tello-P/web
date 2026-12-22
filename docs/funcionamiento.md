@@ -124,6 +124,12 @@ liberan, si reutiliza exámenes antiguos…
 **El formulario no admite texto libre.** No es un descuido: convertir la opinión en casillas reduce
 drásticamente lo que se puede difamar, y a la vez hace las reseñas comparables y agregables.
 
+**Etiquetas (opcional).** Hasta **5** por reseña, elegidas del catálogo que mantienen los
+administradores (`GET /api/review_tags`); nunca texto escrito por el usuario. Una etiqueta inexistente,
+repetida o de más devuelve 422 y no guarda nada. Se envían como IRI en `tags`, y la respuesta pública
+da solo `id` y `name`. Al editar, la lista enviada **sustituye** a la anterior; si no se envía, la
+reseña se queda sin etiquetas, igual que cualquier otra respuesta opcional omitida.
+
 Qué implica publicar:
 
 - La nota global entra **inmediatamente** en la media pública del profesor. No hay revisión previa de
@@ -293,6 +299,8 @@ Queda registrado qué administrador la verificó y cuándo.
 **Al resolver una supresión**, el sistema, en una sola transacción:
 
 - Borra lógicamente todas las reseñas del profesor y las retira de su media.
+- Las etiquetas de esas reseñas dejan de ser públicas con ellas; al ser respuestas cerradas, no se
+  borran, igual que las puntuaciones.
 - Elimina los comentarios asociados, **incluidos los de reseñas ya borradas antes** — esos
   comentarios seguían siendo públicos, porque el listado de comentarios no mira el estado de su
   reseña.
@@ -303,6 +311,18 @@ Queda registrado qué administrador la verificó y cuándo.
 Crear y editar universidades, editar y borrar cualquier profesor, grado o asignatura. Borrar un
 elemento del que cuelga otro (una universidad con grados, un grado con asignaturas) devuelve 409 en
 vez de arrastrar el contenido en cascada.
+
+**Etiquetas de reseña.** Se gestionan en la pestaña «Etiquetas» del catálogo. Deben describir la
+docencia, no a la persona. Una etiqueta en uso no se puede borrar (409): se **retira**
+(`active: false`). Una retirada:
+
+- deja de ofrecerse y ninguna reseña puede añadirla (422);
+- **se sigue mostrando en las reseñas que ya la llevaban**, porque es lo que su autor respondió, y
+  editarlas conservándola no falla;
+- si el autor la quita, no puede volver a ponerla hasta que se reactive.
+
+Cuentan como uso también las reseñas borradas lógicamente. Renombrar una etiqueta cambia el texto en
+todas las reseñas que la llevan: solo debe hacerse para corregir la redacción, no el sentido.
 
 ### No puede
 
@@ -368,10 +388,8 @@ Honestidad sobre los límites actuales, para que nadie los descubra en producci�
   publicar una respuesta junto a las valoraciones.
 - **No hay circuito de reclamación de ficha**: el campo `isClaimed` existe en la base de datos y
   ningún flujo lo usa.
-- **El catálogo de etiquetas (`/api/review_tags`) está huérfano.** Los administradores pueden
-  mantenerlo y el público leerlo, pero el rediseño del formulario de reseña eliminó la relación entre
-  reseñas y etiquetas: hoy no hay forma de ponerle una etiqueta a nada. O se reengancha al modelo
-  nuevo, o debería retirarse.
+- **No se puede retirar de golpe una etiqueta de las reseñas que ya la llevan.** Si una resultara
+  inapropiada, hoy solo cabe retirarla para reseñas nuevas y renombrarla.
 - **La verificación de identidad en las solicitudes de derechos es manual** y no está definido qué
   documentación se admite ni cómo se destruye después.
 - **El envío real de correo no se ha probado contra un SMTP de producción.** Alta, recuperación y
@@ -403,7 +421,7 @@ decían.
 | Commit | Qué cambió | Qué se quedó atrás |
 |---|---|---|
 | `4141b53` *sprint 6* | Quitó la verificación por correo y la restricción de dominio universitario | El token de verificación en `User`, la vista `VerifyEmailView` del frontend llamando a una ruta borrada, los tests que exigían 422 y, sobre todo, la política de privacidad y el LIA, que seguían describiendo una verificación inexistente |
-| `2e27509` *cambios en frontend* | Rediseñó el modelo de reseña (fuera texto libre, dentro 33 campos estructurados) | 13 ficheros de test usando métodos eliminados, una llamada a `setDescription()` en el circuito de supresión RGPD —que reventaba con error fatal la única obligación legal con plazo— y el catálogo de etiquetas huérfano |
+| `2e27509` *cambios en frontend* | Rediseñó el modelo de reseña (fuera texto libre, dentro 33 campos estructurados) | 13 ficheros de test usando métodos eliminados, una llamada a `setDescription()` en el circuito de supresión RGPD —que reventaba con error fatal la única obligación legal con plazo— y el catálogo de etiquetas, que ninguna reseña podía usar hasta que se volvió a enganchar |
 | `2e27509` *cambios en frontend* | Aceptó tal cual un diff autogenerado por Doctrine (`Version20260625191333`, con su `// this up() migration is auto-generated, please modify it to your needs` intacto) | **Cuatro índices borrados sin querer**, entre ellos los dos únicos parciales que impedían denunciar dos veces el mismo contenido. Doctrine propone eliminar todo índice que no encuentre declarado en las entidades, y los índices parciales y GIN no se declaran ahí |
 | `316e0ed` *likes* | Reescribió `ReviewOutputProvider` y eliminó su método estático `map()` | Tres llamadas a ese método en los processors de escritura: **crear, editar y moderar una reseña devolvían error 500**, o sea el camino principal del producto |
 
@@ -442,6 +460,7 @@ Esos valores concretos **ya están rotados y no abren nada**. Aun así:
 | Quiero saber… | Fichero |
 |---|---|
 | Qué campos tiene una reseña | `backend/src/Entity/Review.php` |
+| Cómo se validan sus etiquetas | `backend/src/ApiResource/ReviewInput.php` y `backend/src/State/ReviewProcessor.php` (`resolveTags`) |
 | Cuándo una reseña es visible | `backend/src/Repository/ReviewRepository.php` (`visibleQueryBuilder`) |
 | Cuándo una reseña cuenta en la media | `backend/src/Service/ReviewAggregate.php` |
 | Quién puede editar qué | `backend/src/Security/Voter/` |

@@ -7,10 +7,11 @@ import {
   createProfessorSubject,
 } from '../../api/professors'
 import { listReviewsByProfessor, createReview, likeReview } from '../../api/reviews'
+import { listReviewTags } from '../../api/reviewTags'
 import { submitProfessorClaim } from '../../api/moderation'
 import { submitReport } from '../../api/users'
 import { useAuthStore } from '../../stores/auth'
-import type { Professor, ProfessorSubject, ReviewOutput, ReviewInputPayload, University, Degree, Subject } from '../../types/api'
+import type { Professor, ProfessorSubject, ReviewOutput, ReviewInputPayload, ReviewTag, University, Degree, Subject } from '../../types/api'
 
 const props = defineProps<{ id: string }>()
 const auth = useAuthStore()
@@ -102,10 +103,26 @@ function emptyForm(): ReviewInputPayload {
     allowsLateSubmissions: null,
     requiresTutoringSessions: null,
     hasRecordedClassesOrOnlineMaterial: null,
+    tags: [],
   }
 }
 
 const form = ref<ReviewInputPayload>(emptyForm())
+
+const MAX_TAGS = 5
+const availableTags = ref<ReviewTag[]>([])
+
+// Las etiquetas son opcionales: si no cargan, el formulario sigue sirviendo.
+async function loadTags() {
+  try {
+    availableTags.value = (await listReviewTags()).filter(t => t.active)
+  } catch {
+    availableTags.value = []
+  }
+  form.value.tags = form.value.tags.filter(iri => availableTags.value.some(t => t['@id'] === iri))
+}
+
+onMounted(loadTags)
 
 async function submitReview() {
   formError.value = null
@@ -117,8 +134,13 @@ async function submitReview() {
     await loadAll()
   } catch (e: unknown) {
     const status = (e as { response?: { status?: number } })?.response?.status
-    const detail = (e as { response?: { data?: { detail?: string } } })?.response?.data?.detail
-    if (status === 409) {
+    const data = (e as { response?: { data?: { detail?: string; violations?: { message: string }[] } } })?.response?.data
+    const detail = data?.detail
+    if (status === 422) {
+      formError.value = data?.violations?.map(v => v.message).join(' ') || detail || 'No se pudo enviar la reseña.'
+      // Puede deberse a una etiqueta retirada con el formulario ya abierto.
+      await loadTags()
+    } else if (status === 409) {
       formError.value = detail
         ? `${detail} (el plazo se cuenta desde tu última edición de esta reseña)`
         : 'Ya reseñaste esto recientemente.'
@@ -558,6 +580,15 @@ function answeredBoolFields(review: ReviewOutput, fields: BoolSection[]) {
             </span>
           </div>
 
+          <!-- Etiquetas -->
+          <ul v-if="r.tags.length > 0" class="flex flex-wrap gap-1.5" aria-label="Etiquetas">
+            <li
+              v-for="t in r.tags"
+              :key="t.id"
+              class="rounded-full bg-purple-100 px-2.5 py-0.5 text-xs font-medium text-purple-700"
+            >{{ t.name }}</li>
+          </ul>
+
           <!-- General -->
           <div v-if="answeredBoolFields(r, generalFields).length > 0">
             <p class="text-xs font-semibold uppercase tracking-wide text-gray-400 mb-1.5">General</p>
@@ -797,6 +828,32 @@ function answeredBoolFields(review: ReviewOutput, fields: BoolSection[]) {
             </div>
           </div>
         </div>
+
+        <!-- Etiquetas -->
+        <fieldset v-if="availableTags.length > 0" class="space-y-2" aria-describedby="tags-help">
+          <legend class="text-sm font-medium text-gray-700">
+            Etiquetas <span class="text-xs font-normal text-gray-500">(opcional)</span>
+          </legend>
+          <p id="tags-help" class="text-xs text-gray-500" aria-live="polite">
+            Elige hasta {{ MAX_TAGS }}. Seleccionadas: {{ form.tags.length }} de {{ MAX_TAGS }}.
+          </p>
+          <div class="flex flex-wrap gap-2">
+            <label
+              v-for="t in availableTags"
+              :key="t.id"
+              class="relative cursor-pointer rounded-full border border-gray-300 bg-white px-3 py-1.5 text-xs text-gray-700 transition hover:border-purple-400 has-checked:border-purple-700 has-checked:bg-purple-700 has-checked:font-medium has-checked:text-white has-disabled:cursor-not-allowed has-disabled:opacity-50 has-focus-visible:ring-2 has-focus-visible:ring-purple-500 has-focus-visible:ring-offset-2"
+            >
+              <input
+                v-model="form.tags"
+                type="checkbox"
+                class="sr-only"
+                :value="t['@id']"
+                :disabled="form.tags.length >= MAX_TAGS && !form.tags.includes(t['@id'])"
+              />
+              {{ t.name }}
+            </label>
+          </div>
+        </fieldset>
 
         <!-- Secciones opcionales (ocultas por defecto) -->
         <div class="border-t border-gray-100 pt-3">

@@ -8,6 +8,7 @@ use App\Entity\Professor;
 use App\Entity\ProfessorSubject;
 use App\Entity\Review;
 use App\Entity\ReviewComment;
+use App\Entity\ReviewTag;
 use App\Entity\Subject;
 use App\Entity\University;
 use App\Enum\DataRequestStatus;
@@ -201,8 +202,12 @@ final class DataRequestApiTest extends ApiTestCase
         $ps = $this->persistProfessorSubject($em, 'uni-supresion.example');
         $author = $this->createVerifiedUser($em, $hasher, 'supresion-author@uni.example');
 
+        $tag = new ReviewTag();
+        $tag->setName('supresion-'.uniqid());
+        $em->persist($tag);
+
         $review = new Review();
-        $review->setUser($author)->setProfessorSubject($ps)
+        $review->setUser($author)->setProfessorSubject($ps)->setTags([$tag])
             ->setScoreGlobal(7)->setScoreDifficulty(7)->setScoreWorkload(7)->setScoreExamDifficulty(7);
         $ps->getProfessor()->addReviewScore(7);
         $em->persist($review);

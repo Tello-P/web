@@ -8,14 +8,9 @@ use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 
 /**
- * Catálogo de tags (Sprint 5, I5.3). El rediseño del modelo de reseña
- * (Version20260625000001) eliminó la relación Review–ReviewTag y su tabla
- * pivot: las reseñas ya no llevan tags, así que los tests que comprobaban el
- * enganche de un tag y el 409 al borrar uno en uso se fueron con ella.
- *
- * Lo que sigue vivo —y por tanto lo que se prueba aquí— es el catálogo en sí:
- * CRUD restringido a ROLE_ADMIN y ocultación de los desactivados al público
- * (ReviewTagVisibilityExtension).
+ * Catálogo de tags (Sprint 5, I5.3): CRUD restringido a ROLE_ADMIN y
+ * ocultación de los desactivados al público (ReviewTagVisibilityExtension).
+ * Su uso en las reseñas se prueba en ReviewWithTagsApiTest.
  */
 final class ReviewTagApiTest extends ApiTestCase
 {
@@ -94,5 +89,20 @@ final class ReviewTagApiTest extends ApiTestCase
         $names = array_column($response->toArray()['member'], 'name');
         self::assertContains($active->getName(), $names);
         self::assertNotContains($retired->getName(), $names, 'Un tag retirado no debe ofrecerse al público.');
+    }
+
+    public function testCollectionReturnsTheWholeCatalogueInOnePage(): void
+    {
+        $client = self::createClient();
+        /** @var EntityManagerInterface $em */
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+
+        for ($i = 0; $i < 35; ++$i) {
+            $em->persist((new ReviewTag())->setName('catalogo-'.$i));
+        }
+        $em->flush();
+
+        $names = array_column($client->request('GET', '/api/review_tags')->toArray()['member'], 'name');
+        self::assertCount(35, array_filter($names, static fn (string $name): bool => str_starts_with($name, 'catalogo-')));
     }
 }

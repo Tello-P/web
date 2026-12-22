@@ -19,8 +19,9 @@ _Última revisión técnica: 12 de agosto de 2026._
 - **Username:** alias público, único dato identitario que aparece en reseñas y comentarios.
 - **Contraseña:** almacenada como hash. Se exige un mínimo de 12 caracteres y se rechazan las que
   aparecen en filtraciones públicas conocidas.
-- **Reseñas:** puntuaciones y respuestas de opción cerrada sobre la asignatura, más la fecha truncada
-  a día (nunca la hora exacta). Desde el rediseño del formulario, una reseña no contiene texto libre.
+- **Reseñas:** puntuaciones, respuestas de opción cerrada sobre la asignatura y etiquetas elegidas de
+  un catálogo cerrado, más la fecha truncada a día (nunca la hora exacta). Desde el rediseño del
+  formulario, una reseña no contiene texto libre.
 - **Comentarios:** texto libre escrito por usuarios sobre una reseña, con un máximo de 1000
   caracteres. Son públicos y quedan asociados al alias de su autor.
 - **Denuncias y solicitudes de derechos:** motivo, contenido señalado y, en las solicitudes de

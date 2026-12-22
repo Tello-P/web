@@ -10,6 +10,7 @@ use App\Entity\Review;
 use App\Entity\User;
 use App\Repository\ReviewLikeRepository;
 use App\Repository\ReviewRepository;
+use App\Repository\ReviewTagRepository;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\Uid\Uuid;
@@ -25,6 +26,7 @@ final class ReviewOutputProvider implements ProviderInterface
     public function __construct(
         private readonly ReviewRepository $reviews,
         private readonly ReviewLikeRepository $likes,
+        private readonly ReviewTagRepository $tags,
         private readonly Security $security,
     ) {
     }
@@ -112,22 +114,25 @@ final class ReviewOutputProvider implements ProviderInterface
 
         $counts = $this->likes->countsByReviewIds($ids);
 
+        $tags = $this->tags->findByReviewIds(array_map(static fn (Review $r) => $r->getId(), $reviewEntities));
+
         $currentUser = $this->security->getUser();
         $likedByMe = $currentUser instanceof User
             ? $this->likes->likedByUserForReviews($ids, $currentUser)
             : [];
 
         return array_map(
-            fn (Review $r) => $this->mapOne($r, $counts, $likedByMe),
+            fn (Review $r) => $this->mapOne($r, $counts, $likedByMe, $tags),
             $reviewEntities,
         );
     }
 
     /**
-     * @param array<string, int>  $counts
-     * @param array<string, bool> $likedByMe
+     * @param array<string, int>                                   $counts
+     * @param array<string, bool>                                  $likedByMe
+     * @param array<string, list<array{id: string, name: string}>> $tags
      */
-    private function mapOne(Review $review, array $counts, array $likedByMe): ReviewOutput
+    private function mapOne(Review $review, array $counts, array $likedByMe, array $tags): ReviewOutput
     {
         $o = new ReviewOutput();
         $rid = (string) $review->getId();
@@ -190,6 +195,8 @@ final class ReviewOutputProvider implements ProviderInterface
         $o->allowsLateSubmissions = $review->getAllowsLateSubmissions();
         $o->requiresTutoringSessions = $review->getRequiresTutoringSessions();
         $o->hasRecordedClassesOrOnlineMaterial = $review->getHasRecordedClassesOrOnlineMaterial();
+
+        $o->tags = $tags[$rid] ?? [];
 
         return $o;
     }

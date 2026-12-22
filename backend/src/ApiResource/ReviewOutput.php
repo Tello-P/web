@@ -163,4 +163,14 @@ final class ReviewOutput
 
     #[Groups(['review:read'])]
     public ?bool $hasRecordedClassesOrOnlineMaterial = null;
+
+    // ── Etiquetas ─────────────────────────────────────────────────────────────
+
+    /**
+     * Incluye las retiradas que la reseña ya llevaba.
+     *
+     * @var list<array{id: string, name: string}>
+     */
+    #[Groups(['review:read'])]
+    public array $tags = [];
 }

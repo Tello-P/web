@@ -7,9 +7,10 @@ import {
   createSubject, updateSubject, deleteSubject,
   listProfessors, createProfessor, updateProfessor, deleteProfessor,
 } from '../../api/professors'
+import ReviewTagsPanel from '../../components/admin/ReviewTagsPanel.vue'
 import type { University, Degree, Subject, Professor } from '../../types/api'
 
-type Tab = 'universities' | 'degrees' | 'subjects' | 'professors'
+type Tab = 'universities' | 'degrees' | 'subjects' | 'professors' | 'tags'
 const tab = ref<Tab>('universities')
 
 function apiError(e: unknown): string {
@@ -230,7 +231,7 @@ onMounted(loadUniversities)
 
     <div class="flex gap-1 rounded-xl bg-gray-100 p-1">
       <button
-        v-for="(label, key) in { universities: 'Universidades', degrees: 'Grados', subjects: 'Asignaturas', professors: 'Profesores' }"
+        v-for="(label, key) in { universities: 'Universidades', degrees: 'Grados', subjects: 'Asignaturas', professors: 'Profesores', tags: 'Etiquetas' }"
         :key="key"
         :class="['flex-1 rounded-lg py-2 text-sm font-medium transition', tab === key ? 'bg-white shadow text-purple-700' : 'text-gray-600 hover:text-gray-800']"
         @click="tab = key as Tab"
@@ -557,5 +558,8 @@ onMounted(loadUniversities)
         </table>
       </div>
     </div>
+
+    <!-- ── Etiquetas ────────────────────────────────────────────────────── -->
+    <ReviewTagsPanel v-if="tab === 'tags'" />
   </div>
 </template>

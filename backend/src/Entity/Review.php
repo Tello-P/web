@@ -20,6 +20,8 @@ use App\State\ReviewLikeToggleProcessor;
 use App\State\ReviewModerationProcessor;
 use App\State\ReviewOutputProvider;
 use App\State\ReviewProcessor;
+use Doctrine\Common\Collections\ArrayCollection;
+use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Uid\Uuid;
 use Symfony\Component\Validator\Constraints as Assert;
@@ -225,11 +227,26 @@ class Review
     #[ApiProperty(writable: false)]
     private bool $excludedFromAggregate = false;
 
+    /**
+     * NO ACTION hacia review_tag: borrar una etiqueta en uso debe dar 409, no
+     * quitarla en silencio de las reseñas. Sin API directa: solo se escribe a
+     * través de ReviewProcessor.
+     *
+     * @var Collection<int, ReviewTag>
+     */
+    #[ORM\ManyToMany(targetEntity: ReviewTag::class)]
+    #[ORM\JoinTable(name: 'review_tag_pivot')]
+    #[ORM\JoinColumn(name: 'review_id', onDelete: 'CASCADE')]
+    #[ORM\InverseJoinColumn(name: 'review_tag_id', onDelete: 'NO ACTION')]
+    #[ApiProperty(writable: false)]
+    private Collection $tags;
+
     public function __construct()
     {
         $this->id = Uuid::v7();
         $this->createdAt = new \DateTimeImmutable();
         $this->updatedAt = new \DateTime();
+        $this->tags = new ArrayCollection();
     }
 
     public function getId(): Uuid
@@ -778,6 +795,37 @@ class Review
     public function setExcludedFromAggregate(bool $v): static
     {
         $this->excludedFromAggregate = $v;
+
+        return $this;
+    }
+
+    /**
+     * @return Collection<int, ReviewTag>
+     */
+    public function getTags(): Collection
+    {
+        return $this->tags;
+    }
+
+    /**
+     * Sustituye el conjunto entero. Modifica la colección en vez de asignar
+     * otra para que Doctrine solo escriba la diferencia.
+     *
+     * @param list<ReviewTag> $tags
+     */
+    public function setTags(array $tags): static
+    {
+        foreach ($this->tags as $tag) {
+            if (!\in_array($tag, $tags, true)) {
+                $this->tags->removeElement($tag);
+            }
+        }
+
+        foreach ($tags as $tag) {
+            if (!$this->tags->contains($tag)) {
+                $this->tags->add($tag);
+            }
+        }
 
         return $this;
     }

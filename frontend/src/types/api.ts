@@ -69,6 +69,7 @@ export interface ReviewTag {
   '@id': string
   id: string
   name: string
+  active: boolean
 }
 
 export interface ReviewOutput {
@@ -126,6 +127,8 @@ export interface ReviewOutput {
   allowsLateSubmissions: boolean | null
   requiresTutoringSessions: boolean | null
   hasRecordedClassesOrOnlineMaterial: boolean | null
+  // Etiquetas: incluye las retiradas que la reseña ya llevaba
+  tags: { id: string; name: string }[]
 }
 
 export interface ReviewInputPayload {
@@ -169,6 +172,8 @@ export interface ReviewInputPayload {
   allowsLateSubmissions: boolean | null
   requiresTutoringSessions: boolean | null
   hasRecordedClassesOrOnlineMaterial: boolean | null
+  /** IRI de ReviewTag; en un PUT sustituyen a las anteriores */
+  tags: string[]
 }
 
 // Contrato real de RegisterInput (backend/src/Dto/RegisterInput.php).

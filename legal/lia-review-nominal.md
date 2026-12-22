@@ -37,7 +37,8 @@ reseña no se expone; el profesor reseñado sí queda identificado).
     gratuitas, y la regla de "una reseña por usuario" no significa nada.
   - Una reseña por usuario, profesor y asignatura, con 30 días antes de poder reemplazarla, y
     límites de frecuencia tanto al crear como al editar.
-  - Las reseñas no admiten texto libre: son puntuaciones y respuestas cerradas, lo que reduce
+  - Las reseñas no admiten texto libre: son puntuaciones, respuestas cerradas y etiquetas de
+    un catálogo que solo mantiene la administración, lo que reduce
     drásticamente la superficie de difamación. El texto libre se limita a los comentarios, que son
     denunciables, moderables y de longitud acotada.
   - Un profesor propuesto por un usuario no aparece en el listado público hasta que la moderación lo
