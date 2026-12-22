@@ -45,7 +45,7 @@ final class PublicSurfaceApiTest extends ApiTestCase
             'headers' => ['Accept' => 'application/ld+json'],
         ]);
 
-        self::assertResponseStatusCodeSame(403, 'El censo completo de alias es material de administración.');
+        self::assertResponseStatusCodeSame(403, 'El censo de cuentas es material de administración.');
     }
 
     public function testAnonymousCannotReadAUserItem(): void
@@ -56,7 +56,7 @@ final class PublicSurfaceApiTest extends ApiTestCase
         $em = self::getContainer()->get(EntityManagerInterface::class);
 
         $user = new User();
-        $user->setEmail('anon-probe@uni.example')->setUsername('anon-probe')->setPassword('irrelevant-hash');
+        $user->setEmail('anon-probe@uni.example')->setPassword('irrelevant-hash');
         $em->persist($user);
         $em->flush();
 
@@ -88,7 +88,7 @@ final class PublicSurfaceApiTest extends ApiTestCase
         self::assertResponseIsSuccessful();
     }
 
-    public function testRoleUserStillResolvesAPendingProfessorToContribute(): void
+    public function testOnlyTheProposerResolvesAPendingProfessor(): void
     {
         $client = self::createClient();
         $client->disableReboot();
@@ -97,19 +97,20 @@ final class PublicSurfaceApiTest extends ApiTestCase
         /** @var UserPasswordHasherInterface $hasher */
         $hasher = self::getContainer()->get(UserPasswordHasherInterface::class);
 
+        $ownToken = $this->jwtFor($client, $em, $hasher, 'contributor@uni.example');
+        $otherToken = $this->jwtFor($client, $em, $hasher, 'bystander@uni.example');
+
         $pending = new Professor();
-        $pending->setFullName('Profesor Propuesto')->setStatus(ProfessorStatus::Pending);
+        $pending->setFullName('Profesor Propuesto')->setStatus(ProfessorStatus::Pending)
+            ->setCreatedBy($em->getRepository(User::class)->findOneBy(['email' => 'contributor@uni.example']));
         $em->persist($pending);
         $em->flush();
 
-        $token = $this->jwtFor($client, $em, $hasher, 'contributor@uni.example');
+        $client->request('GET', '/api/professors/'.$pending->getId(), ['auth_bearer' => $ownToken]);
+        self::assertResponseIsSuccessful('Quien lo propone debe poder enlazarle asignaturas y reseñas.');
 
-        $client->request('GET', '/api/professors/'.$pending->getId(), [
-            'auth_bearer' => $token,
-            'headers' => ['Accept' => 'application/ld+json'],
-        ]);
-
-        self::assertResponseIsSuccessful('Un usuario debe poder enlazar asignaturas y reseñas a su propia propuesta.');
+        $client->request('GET', '/api/professors/'.$pending->getId(), ['auth_bearer' => $otherToken]);
+        self::assertResponseStatusCodeSame(404);
     }
 
     public function testReviewCollectionIsCappedEvenIfTheClientAsksForMore(): void

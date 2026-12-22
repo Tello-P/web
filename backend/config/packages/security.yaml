@@ -7,8 +7,8 @@ security:
     providers:
         app_user_provider:
             entity:
+                # Sin `property`: carga por UserRepository, que normaliza el correo.
                 class: App\Entity\User
-                property: email
 
     firewalls:
         dev:

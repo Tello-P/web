@@ -2,7 +2,7 @@
 
 namespace App\Validator;
 
-use App\Repository\UniversityRepository;
+use App\Repository\UniversityDomainRepository;
 use Symfony\Component\Validator\Constraint;
 use Symfony\Component\Validator\ConstraintValidator;
 use Symfony\Component\Validator\Exception\UnexpectedTypeException;
@@ -10,7 +10,7 @@ use Symfony\Component\Validator\Exception\UnexpectedValueException;
 
 class UniversityEmailValidator extends ConstraintValidator
 {
-    public function __construct(private readonly UniversityRepository $universityRepo)
+    public function __construct(private readonly UniversityDomainRepository $domains)
     {
     }
 
@@ -28,13 +28,14 @@ class UniversityEmailValidator extends ConstraintValidator
             throw new UnexpectedValueException($value, 'string');
         }
 
-        // El dominio debe pertenecer a una universidad registrada
-        $domain = substr((string) strrchr($value, '@'), 1);
-        $exists = '' !== $domain && null !== $this->universityRepo->findOneByEmailDomain($domain);
+        // Depende solo del dominio, nunca de si ese correo tiene cuenta: si no,
+        // el registro diría quién está dado de alta.
+        $domain = $this->domains->findOneByEmail($value);
 
-        if (!$exists) {
-            $this->context->buildViolation($constraint->message)
-                ->addViolation();
+        if (null === $domain) {
+            $this->context->buildViolation($constraint->message)->addViolation();
+        } elseif (!$domain->getKind()->canRegister()) {
+            $this->context->buildViolation($constraint->staffMessage)->addViolation();
         }
     }
 }

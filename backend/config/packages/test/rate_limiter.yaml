@@ -4,9 +4,11 @@ framework:
         # no normal test suite run can hit it. This avoids false 429 failures
         # when many tests share the same loopback IP or the same user ID.
         login:             { policy: 'sliding_window', limit: 10000, interval: '1 minute' }
+        login_account:       { policy: 'sliding_window', limit: 10000, interval: '1 minute' }
         register:          { policy: 'sliding_window', limit: 10000, interval: '10 minutes' }
         password_reset:    { policy: 'sliding_window', limit: 10000, interval: '1 hour' }
         review_create:     { policy: 'sliding_window', limit: 10000, interval: '1 hour' }
         comment_create:    { policy: 'sliding_window', limit: 10000, interval: '1 hour' }
         report_create:     { policy: 'sliding_window', limit: 10000, interval: '10 minutes' }
         data_request_create: { policy: 'sliding_window', limit: 10000, interval: '1 day' }
+        contact_ack:         { policy: 'sliding_window', limit: 10000, interval: '1 day' }

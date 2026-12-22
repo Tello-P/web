@@ -9,9 +9,6 @@ final class ReviewOutput
     #[Groups(['review:read'])]
     public string $id = '';
 
-    #[Groups(['review:read'])]
-    public string $username = '';
-
     /** Fecha a día, formato Y-m-d — nunca hora exacta. */
     #[Groups(['review:read'])]
     public string $date = '';

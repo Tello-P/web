@@ -9,8 +9,11 @@ use App\Entity\Professor;
 use App\Entity\User;
 use App\Enum\ProfessorStatus;
 use App\Enum\ReportStatus;
+use App\Repository\DataRequestRepository;
 use App\Repository\ProfessorRepository;
-use App\Repository\ReportRepository;
+use App\Service\CatalogModerator;
+use App\Service\Notifier;
+use App\Service\ReportCloser;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
@@ -36,8 +39,11 @@ final class ProfessorModerationProcessor implements ProcessorInterface
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
         private readonly ProfessorRepository $professors,
-        private readonly ReportRepository $reports,
+        private readonly ReportCloser $reportCloser,
         private readonly Security $security,
+        private readonly CatalogModerator $catalogModerator,
+        private readonly DataRequestRepository $dataRequests,
+        private readonly Notifier $notifier,
     ) {
     }
 
@@ -51,7 +57,15 @@ final class ProfessorModerationProcessor implements ProcessorInterface
             throw new NotFoundHttpException();
         }
 
+        $wasPending = ProfessorStatus::Pending === $professor->getStatus();
         $this->transition($professor, $data->action);
+
+        if ('reject' === $data->action) {
+            $this->catalogModerator->rejectPendingOf($professor);
+        }
+        if ($wasPending) {
+            $this->catalogModerator->notifyAuthor($professor, 'approve' === $data->action);
+        }
 
         // Confirmar o rechazar decide también sobre las denuncias: sin cerrarlas,
         // el profesor volvía a la cola una y otra vez. Ocultar no: es reversible
@@ -64,10 +78,11 @@ final class ProfessorModerationProcessor implements ProcessorInterface
         if (null !== $reportStatus) {
             $admin = $this->security->getUser();
             \assert($admin instanceof User);
-            $this->reports->closePendingOf($professor, $reportStatus, $admin);
+            $this->reportCloser->closePendingOf($professor, $reportStatus, $admin);
         }
 
         $this->entityManager->flush();
+        $this->notifier->send();
 
         return $professor;
     }
@@ -104,6 +119,9 @@ final class ProfessorModerationProcessor implements ProcessorInterface
                 $professor->setStatus(ProfessorStatus::Hidden);
             })(),
             'restore' === $action && ProfessorStatus::Hidden === $current => (function () use ($professor): void {
+                if ($this->dataRequests->hasResolvedOpposition($professor)) {
+                    throw new ConflictHttpException('Este docente ejerció su derecho de oposición: su ficha no se puede volver a publicar.');
+                }
                 $professor->setStatus(ProfessorStatus::Published);
             })(),
 

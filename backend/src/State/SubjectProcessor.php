@@ -6,6 +6,7 @@ use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\ProcessorInterface;
 use App\Entity\Subject;
 use App\Entity\User;
+use App\Enum\CatalogStatus;
 use App\Repository\SubjectRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\SecurityBundle\Security;
@@ -44,7 +45,8 @@ final class SubjectProcessor implements ProcessorInterface
         $user = $this->security->getUser();
         \assert($user instanceof User);
 
-        $data->setCreatedBy($user);
+        $data->setCreatedBy($user)
+            ->setStatus($this->security->isGranted('ROLE_ADMIN') ? CatalogStatus::Published : CatalogStatus::Pending);
 
         $this->entityManager->persist($data);
         $this->entityManager->flush();

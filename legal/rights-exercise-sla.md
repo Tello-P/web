@@ -10,9 +10,10 @@ complejos, con notificación al interesado del motivo de la prórroga dentro del
 
 - **Profesores reseñados y terceros:** formulario público (`POST /api/data_requests`), sin necesidad
   de cuenta. Registra tipo de derecho ejercido, nombre y email de contacto, mensaje y —si se conoce—
-  el profesor afectado. La respuesta es idéntica se identifique o no a un profesor existente, para no
+  el profesor afectado. Admite también peticiones de réplica. Se envía un acuse de recibo por correo y un
+  aviso a la administración, sin datos personales. La respuesta del formulario es idéntica se identifique o no a un profesor existente, para no
   convertir el formulario en una forma de comprobar quién está en la base.
-- **Usuarios registrados:** rectificación del alias, cambio de contraseña y supresión de la cuenta
+- **Usuarios registrados:** cambio de contraseña y supresión de la cuenta
   directamente desde los ajustes, sin pasar por este circuito ni esperar plazo alguno.
 
 Cada solicitud registra su fecha límite de SLA en el momento de crearse, y la cola de administración
@@ -53,8 +54,18 @@ solicitud nueva).
 
 Al resolver una **supresión**, el sistema borra lógicamente las reseñas del profesor, las retira de
 su nota media, elimina los comentarios asociados —que son el único texto libre— y sustituye el
-nombre del profesor. La supresión alcanza también a las reseñas ya borradas con anterioridad, cuyos
+nombre del profesor. También borra su nombre de denuncias y solicitudes, incluidos los datos de contacto
+de la propia solicitud, y guarda una huella irreversible que impide volver a proponerlo. La supresión
+alcanza también a las reseñas ya borradas con anterioridad, cuyos
 comentarios seguirían siendo públicos de otro modo.
+
+Al resolver una **oposición**, la ficha, sus vínculos y sus reseñas dejan de ser públicos y no se admiten
+reseñas nuevas. Una **réplica** exige la misma acreditación de identidad, y resolverla no publica nada
+por sí sola.
+
+El solicitante recibe un correo al resolver o al rechazar. El de rechazo informa de que puede reclamar ante
+la AEPD, pero solo da un motivo genérico: la administración debe comunicar aparte el concreto (art. 12.4
+RGPD).
 
 ---
 

@@ -11,7 +11,10 @@ use ApiPlatform\Metadata\Get;
 use ApiPlatform\Metadata\GetCollection;
 use ApiPlatform\Metadata\Post;
 use ApiPlatform\Metadata\Put;
+use App\ApiResource\CatalogModerationInput;
+use App\Enum\CatalogStatus;
 use App\Repository\SubjectRepository;
+use App\State\CatalogModerationProcessor;
 use App\State\SubjectProcessor;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Uid\Uuid;
@@ -22,7 +25,7 @@ use Symfony\Component\Validator\Constraints as Assert;
 // Sprint 4.
 //
 // Sprint 4 (extra, flujo de edición propio): mismo esquema que Degree —
-// quien crea un Subject puede editarlo él mismo (SubjectVoter::EDIT),
+// quien crea un Subject puede editarlo mientras siga pending (SubjectVoter::EDIT),
 // DELETE se queda admin-only, createdBy nullable para filas legacy.
 #[ORM\Entity(repositoryClass: SubjectRepository::class)]
 #[ORM\Table(name: 'subject')]
@@ -32,15 +35,22 @@ use Symfony\Component\Validator\Constraints as Assert;
     operations: [
         new GetCollection(order: ['name' => 'ASC', 'id' => 'ASC']),
         new Get(),
-        new Post(security: "is_granted('ROLE_USER')", processor: SubjectProcessor::class),
+        new Post(security: "is_granted('ROLE_USER')", validationContext: ['groups' => ['Default', 'create']], processor: SubjectProcessor::class),
         // processor propio también en Put: mismo problema que en Degree
         // (ver su comentario) con la propiedad no-nullable sin default
         // $degree.
         new Put(security: "is_granted('EDIT', object)", processor: SubjectProcessor::class),
         new Delete(security: "is_granted('ROLE_ADMIN')"),
+        new Post(
+            uriTemplate: '/subjects/{id}/moderate',
+            status: 200,
+            security: "is_granted('ROLE_ADMIN')",
+            input: CatalogModerationInput::class,
+            processor: CatalogModerationProcessor::class,
+        ),
     ],
 )]
-class Subject
+class Subject implements CatalogItem
 {
     #[ORM\Id, ORM\Column(type: 'uuid', unique: true)]
     #[ORM\GeneratedValue(strategy: 'NONE')]
@@ -48,11 +58,16 @@ class Subject
 
     #[ORM\Column(length: 255)]
     #[Assert\NotBlank]
+    #[Assert\Length(max: 255)]
     private string $name = '';
+
+    #[ORM\Column(length: 20, enumType: CatalogStatus::class, options: ['default' => 'published'])]
+    #[ApiProperty(writable: false)]
+    private CatalogStatus $status = CatalogStatus::Published;
 
     #[ORM\ManyToOne(targetEntity: User::class)]
     #[ORM\JoinColumn(name: 'created_by_id', nullable: true, onDelete: 'NO ACTION')]
-    #[ApiProperty(writable: false)]
+    #[ApiProperty(writable: false, security: "is_granted('ROLE_ADMIN') or (user and object?.getCreatedBy() === user)")]
     private ?User $createdBy = null;
 
     #[ORM\Column]
@@ -62,6 +77,7 @@ class Subject
     #[ORM\ManyToOne(targetEntity: Degree::class, inversedBy: 'subjects')]
     // NO ACTION en vez de RESTRICT: ver comentario equivalente en Degree::$university.
     #[ORM\JoinColumn(nullable: false, onDelete: 'NO ACTION')]
+    #[Assert\NotNull(groups: ['create'])]
     private Degree $degree;
 
     public function __construct()
@@ -106,6 +122,18 @@ class Subject
     public function setDegree(Degree $degree): static
     {
         $this->degree = $degree;
+
+        return $this;
+    }
+
+    public function getStatus(): CatalogStatus
+    {
+        return $this->status;
+    }
+
+    public function setStatus(CatalogStatus $status): static
+    {
+        $this->status = $status;
 
         return $this;
     }

@@ -5,6 +5,7 @@ namespace App\State;
 use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\ProcessorInterface;
 use App\Entity\User;
+use App\Repository\ReportRepository;
 use App\Repository\ReviewCommentRepository;
 use App\Repository\ReviewRepository;
 use App\Service\ReviewAggregate;
@@ -29,7 +30,7 @@ use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
  *   reviews, comentarios y denuncias la referencian con FK NO ACTION: un
  *   DELETE físico se llevaría por delante el histórico de moderación, que es
  *   precisamente lo que permite defenderse de un abuso posterior.
- * - Las denuncias que hizo se mantienen: ya no apuntan a una persona
+ * - Las denuncias que hizo se mantienen sin su correo de contacto: ya no apuntan a una persona
  *   identificable, y borrarlas dejaría a los denunciados sin el rastro de
  *   por qué se moderó su contenido.
  *
@@ -42,6 +43,7 @@ final class UserDeletionProcessor implements ProcessorInterface
         private readonly ReviewRepository $reviews,
         private readonly ReviewCommentRepository $comments,
         private readonly ReviewAggregate $aggregate,
+        private readonly ReportRepository $reports,
     ) {
     }
 
@@ -83,6 +85,7 @@ final class UserDeletionProcessor implements ProcessorInterface
             }
         }
 
+        $this->reports->forgetContactOf($data);
         $data->anonymize();
 
         $this->entityManager->flush();

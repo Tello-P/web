@@ -16,11 +16,16 @@ final class MeController extends AbstractController
     {
         /** @var User $user */
         $user = $this->getUser();
+        $university = $user->getUniversity();
 
         return $this->json([
-            '@id' => '/api/users/'.$user->getId(),
             'id' => (string) $user->getId(),
-            'username' => $user->getUsername(),
+            'university' => null === $university ? null : [
+                'id' => (string) $university->getId(),
+                'name' => $university->getName(),
+                'acronym' => $university->getAcronym(),
+            ],
+            'roles' => $user->getRoles(),
         ]);
     }
 }

@@ -2,7 +2,7 @@
 
 # Política de moderación de DocentRate
 
-_Última revisión técnica: 12 de agosto de 2026._
+_Última revisión técnica: 22 de diciembre de 2026._
 
 ## 1. Principios
 - Las reseñas deben referirse a la labor docente, no a características personales ajenas a la
@@ -24,23 +24,32 @@ contenido redactado que puede infringir esta sección son los comentarios.
 
 Implementado y en funcionamiento:
 
-- **Qué se puede denunciar:** reseñas, comentarios, profesores, asignaturas, grados y usuarios. Un
-  mismo usuario no puede denunciar dos veces el mismo contenido mientras su denuncia siga pendiente.
-- **Cola de moderación** (`/admin/moderation`, solo administración): lo denunciado aparece primero,
-  seguido de los profesores propuestos por usuarios y todavía sin aprobar.
-- **Alta de profesores:** un profesor creado por un usuario queda pendiente y no aparece en el
-  listado público hasta que la administración lo aprueba. Publicar primero y revisar después
-  convertía la moderación en un trámite retroactivo sobre el nombre de una persona real.
+- **Qué se puede denunciar y quién:** docentes, asignaturas, grados y reseñas, con o sin cuenta. Motivos:
+  dato incorrecto, contenido inapropiado, contenido ilegal u otro. El aviso de contenido ilegal exige
+  una explicación y un correo de contacto.
+- **Comunicación:** quien deja un correo recibe un acuse y, después, la decisión. Toda decisión la toma
+  una persona; ninguna denuncia retira contenido por sí sola.
+- **Aviso público:** mientras un contenido tiene una denuncia pendiente se muestra que alguien lo ha
+  denunciado y que puede contener errores. No se dice quién, cuándo, cuántas veces ni por qué, y no lo
+  oculta ni cambia su nota. Tras desestimar una denuncia, las nuevas no reactivan el aviso durante 30
+  días.
+- **Cola de moderación** (`/admin/moderation`, solo administración): lo denunciado primero, después los
+  docentes que reciben 10 o más reseñas en un día y, al final, lo propuesto por usuarios.
+- **Altas en el catálogo:** los docentes, grados, asignaturas y vínculos que propone un usuario quedan
+  pendientes y solo los ven él y la administración hasta que se aprueban. Su autor recibe la decisión
+  por correo.
 - **Acciones disponibles:** ocultar y restaurar reseñas y comentarios; aprobar, ocultar o rechazar
-  profesores; suspender (banear) cuentas, lo que además retira sus reseñas de las notas medias.
-  Todas son reversibles y quedan registradas con quién las hizo y cuándo.
+  docentes; aprobar o rechazar grados, asignaturas y vínculos; suspender (banear) cuentas, lo que además
+  retira sus reseñas de las notas medias. Todas son reversibles, salvo rechazar a un docente.
 - **Retirada de contenido por solicitud de derechos:** ver el
   [SLA de ejercicio de derechos](rights-exercise-sla.md).
 
 ## 4. Derecho de respuesta del profesor
-[A completar: ¿puede el profesor reclamar la retirada o respuesta a una reseña? Pendiente de
-definición legal y de producto. Hoy existe la vía de solicitud de supresión y oposición, pero no un
-mecanismo de réplica publicada.]
+El docente puede pedir una réplica desde el formulario público, con un mensaje privado. La administración
+habla con él y acredita su identidad antes de publicar nada. También puede ejercer sus derechos de
+oposición y supresión: ver el [SLA](rights-exercise-sla.md).
+
+[A completar con asesoría legal: plazos y límites de la réplica.]
 
 ---
 

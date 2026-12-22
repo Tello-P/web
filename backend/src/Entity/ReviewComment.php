@@ -21,9 +21,7 @@ use Symfony\Component\Uid\Uuid;
 use Symfony\Component\Validator\Constraints as Assert;
 
 // Sprint 3 (I3.4). user NUNCA lleva #[Groups] (mismo principio de anonimato
-// por ausencia que User::$email/University::$emailDomain): la única
-// identidad pública es authorUsername, una propiedad virtual que delega en
-// $user->getUsername() sin serializar nunca la relación completa. review y
+// por ausencia que User::$email): el autor no aparece en ninguna salida. review y
 // user son ApiProperty(writable: false) para que ni Put pueda mover un
 // comentario a otra reseña ni cambiar su autor; el Post usa ReviewCommentInput
 // + ReviewCommentProcessor, que toma el autor del token, no del body.
@@ -157,11 +155,5 @@ class ReviewComment
     public function getCreatedAt(): \DateTimeImmutable
     {
         return $this->createdAt;
-    }
-
-    #[Groups(['comment:read'])]
-    public function getAuthorUsername(): string
-    {
-        return $this->user->getUsername();
     }
 }

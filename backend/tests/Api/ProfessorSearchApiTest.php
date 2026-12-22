@@ -111,7 +111,7 @@ final class ProfessorSearchApiTest extends ApiTestCase
         self::assertContains((string) $professor->getId(), $ids);
     }
 
-    public function testAnonymousOnlyFindsPublishedProfessorsButUsersAreWarnedOfDuplicates(): void
+    public function testOnlyAdminsFindProfessorsThatAreNotPublished(): void
     {
         $client = self::createClient();
         $client->disableReboot();
@@ -127,6 +127,7 @@ final class ProfessorSearchApiTest extends ApiTestCase
         }
         $em->flush();
         $token = $this->jwtFor($client, $em, $hasher, 'search-user@uni.example');
+        $adminToken = $this->jwtFor($client, $em, $hasher, 'search-admin@uni.example', ['ROLE_ADMIN']);
 
         $search = static fn (array $options): array => array_column(
             $client->request('GET', '/api/professors/search?name=Ximena Quiroga', $options)->toArray()['member'],
@@ -134,6 +135,7 @@ final class ProfessorSearchApiTest extends ApiTestCase
         );
 
         self::assertSame(['published'], $search([]));
-        self::assertEqualsCanonicalizing(['pending', 'published', 'hidden', 'rejected'], $search(['auth_bearer' => $token]));
+        self::assertEqualsCanonicalizing(['pending', 'published', 'hidden', 'rejected'], $search(['auth_bearer' => $adminToken]));
+        self::assertSame(['published'], $search(['auth_bearer' => $token]));
     }
 }

@@ -13,7 +13,7 @@ _Actualizado a 22 de diciembre de 2026._
 
 Estudiantes universitarios verificados publican valoraciones de profesores en asignaturas concretas.
 Las valoraciones son **públicas y nominales**: identifican al profesor con nombre y apellidos. El
-autor, en cambio, aparece siempre bajo un alias.
+autor, en cambio, no aparece de ninguna forma: las cuentas no tienen ni alias.
 
 Esa asimetría —profesor identificado, autor anónimo— es la que define casi todas las reglas del
 sistema. La persona reseñada no eligió estar aquí, así que el diseño intenta compensar: quien publica
@@ -57,12 +57,13 @@ crear administradores sería el objetivo más valioso de todo el sistema.
 
 | Acción | Endpoint | Qué ve exactamente |
 |---|---|---|
-| Buscar profesores por nombre | `GET /api/professors/search?name=` | Búsqueda tolerante a erratas y acentos (índice trigram). Solo aprobados; con sesión salen también los demás, para avisar de duplicados |
+| Buscar profesores por nombre | `GET /api/professors/search?name=` | Búsqueda tolerante a erratas y acentos (índice trigram). Solo aprobados; con sesión, también las propias propuestas pendientes. Los nombres de grado y asignatura siguen la misma regla |
 | Listar y filtrar profesores | `GET /api/professors` | **Solo los aprobados** (`published`) |
 | Ver la ficha de un profesor | `GET /api/professors/{id}` | Solo si está aprobado |
 | Leer reseñas | `GET /api/reviews` | Máximo 100 por página; solo las visibles |
 | Leer comentarios | `GET /api/review_comments` | Solo los no ocultados por moderación |
-| Consultar el catálogo | `GET /api/universities`, `/degrees`, `/subjects`, `/professor_subjects` | Completo |
+| Consultar el catálogo | `GET /api/universities`, `/degrees`, `/subjects`, `/professor_subjects` | Solo lo publicado, y solo si también lo está aquello de lo que cuelga |
+| Denunciar | `POST /api/reports` | Formulario público, sin cuenta (ver 5.5) |
 | Ejercer derechos sobre sus datos | `POST /api/data_requests` | Formulario público, sin cuenta |
 | Registrarse, entrar, recuperar contraseña | `/register`, `/login`, `/password/reset-request` | — |
 
@@ -72,12 +73,14 @@ cuatro y desaparece del listado público, sin dejar hueco ni pista de que exist�
 
 ### No puede
 
-- **Ver la lista de usuarios.** `GET /api/users` exige administrador y la ficha individual exige
-  cuenta. Antes era público, y como cada reseña expone el `userId` de su autor, permitía reconstruir
-  el historial completo de cada alias: quién reseñó a quién, en qué orden y con qué notas.
-- **Abrir un profesor pendiente, oculto o rechazado**, ni siquiera con el enlace directo. Lo que la
-  moderación retira, se retira también para quien ya tenía la URL.
-- Escribir nada: ni reseñas, ni comentarios, ni denuncias, ni likes.
+- **Ver usuarios.** `GET /api/users` y la ficha de cada uno son solo para administradores (y la
+  propia, para el interesado).
+- **Abrir un docente que no esté publicado**, ni siquiera con el enlace directo. Oculto, rechazado,
+  suprimido, pendiente o inexistente: siempre el mismo 404.
+- **Saber que algo está pendiente de aprobar.** Ni en listados, ni por enlace, ni en la búsqueda, ni
+  en un mensaje de error.
+- **Ver qué dominios de correo dan acceso** (`/api/university_domains`, solo administración).
+- Escribir en público. Lo único que puede enviar son denuncias y solicitudes, que son privadas.
 
 ---
 
@@ -86,7 +89,9 @@ cuatro y desaparece del listado público, sin dejar hueco ni pista de que exist�
 ### `POST /register` → `POST /verify-email`
 
 1. Se comprueba que **el dominio del correo pertenece a una universidad registrada**. Un `@gmail.com`
-   se rechaza con 422. Este es el filtro del que dependen todos los demás: sin él, las cuentas son
+   se rechaza con 422. Cada universidad puede tener varios dominios (`UniversityDomain`), de tres
+   tipos: `student` y `alumni` se registran; `staff` no, y el 422 remite a la página «Para docentes».
+   La respuesta depende **solo del dominio**, nunca de si ese correo tiene cuenta. Este es el filtro del que dependen todos los demás: sin él, las cuentas son
    ilimitadas y gratuitas, y "una reseña por usuario" deja de significar nada.
 2. La contraseña debe tener **12 caracteres como mínimo** y se rechaza si aparece en filtraciones
    públicas conocidas.
@@ -99,14 +104,14 @@ cuatro y desaparece del listado público, sin dejar hueco ni pista de que exist�
 - Sin servidor de correo configurado, **nadie puede activar su cuenta**. Es un fallo ruidoso a
   propósito: la alternativa —dar por buenas las cuentas sin verificar— es exactamente lo que hacía
   antes el sistema, y convertía el requisito de "estudiante verificado" en decorativo.
-- El alias público se elige en el alta y no tiene por qué parecerse al correo. Es lo único que verá
-  el resto del mundo.
-- El alias tiene de 3 a 30 caracteres: letras, números, puntos y guiones. Si está cogido, 422.
+- Solo se piden correo y contraseña: **no hay alias**. La universidad de la cuenta sale del dominio y
+  no se puede cambiar.
+- El correo se guarda en minúsculas: `Ana@uni.es` y `ana@uni.es` son la misma cuenta.
 - **Registrarse con un correo que ya tiene cuenta** responde lo mismo que un alta normal y avisa solo a
   ese buzón: la web no revela quién está registrado.
 - **Si la cuenta seguía sin verificar**, se rehace con los datos nuevos y se envía otro enlace; el
   anterior deja de valer.
-- Límite: 3 registros por IP cada 10 minutos.
+- Límite: 30 registros por IP cada 10 minutos. Es holgado porque un campus entero comparte la IP.
 
 ### Recuperación de contraseña
 
@@ -180,39 +185,61 @@ encabezar la lista para siempre por likes acumulados en su momento.
 
 | Acción | Quién puede editarlo después |
 |---|---|
-| Crear un grado (`POST /api/degrees`) | Su creador y los administradores |
-| Crear una asignatura (`POST /api/subjects`) | Su creador y los administradores |
+| Crear un grado (`POST /api/degrees`) | Su creador, mientras siga pendiente, y los administradores |
+| Crear una asignatura (`POST /api/subjects`) | Su creador, mientras siga pendiente, y los administradores |
 | Crear un profesor (`POST /api/professors`) | Solo administradores |
 | Asociar profesor y asignatura (`POST /api/professor_subjects`) | — |
 | Crear una universidad | **Nadie salvo administradores** |
 
-**Un profesor creado por un estudiante nace en estado pendiente**: no aparece en el listado ni en la
-búsqueda pública hasta que un administrador lo aprueba, y entra en la cola de moderación. Su autor sí
-puede verlo por su URL y enlazarle asignaturas o reseñas mientras espera — de otro modo, contribuir
-sería imposible.
+**Todo lo que crea un estudiante nace pendiente**: docente, grado, asignatura y vínculo. Hasta que un
+administrador lo aprueba **solo lo ven él y los administradores**. Para los demás no existe: no sale en
+listados ni en la búsqueda, su enlace da 404 y usar su IRI en otra petición falla igual que con una
+inventada. Su autor sí puede seguir construyendo encima (asignaturas, vínculos, reseñas) mientras
+espera. Lo que crea un administrador nace publicado.
 
-Publicar primero y revisar después es lo que hacía antes el sistema, y significaba que cualquiera con
-una cuenta podía publicar el nombre de una persona real, ya asociado a puntuaciones, y la revisión
-solo servía para retirarlo cuando el daño estaba hecho.
+Al aprobar o rechazar una propuesta, **su autor recibe un correo**. Rechazada, deja de verla él también.
+
+Una vez aprobado, su autor ya no puede editarlo: sería publicar un texto que nadie ha revisado.
+
+Proponer algo que no se puede añadir da un **409 que no explica por qué**: el mismo si ya existe, si
+está pendiente, si se rechazó o si el docente pidió su supresión.
 
 ### 5.5 Denunciar
 
-`POST /api/reports` sobre una **reseña, un comentario, un profesor, una asignatura, un grado o un
-usuario** — exactamente uno de los seis, garantizado por un `CHECK` en base de datos además de por la
-validación de la aplicación.
+`POST /api/reports`, **con o sin cuenta**, sobre un **docente, una asignatura, un grado o una reseña**
+—exactamente uno, garantizado por un `CHECK` en base de datos además de por la validación—. Solo se
+puede denunciar lo que es público; lo demás da 404. La reseña se indica por su `publicId`.
 
-Motivos: nombre inapropiado, nombre incorrecto, lenguaje inapropiado, spam, u "otro" (que exige
-explicación). Límite de 5 denuncias cada 10 minutos, y **no se puede denunciar dos veces el mismo
-contenido mientras la primera denuncia siga pendiente** (índice único parcial en base de datos).
+| Motivo | `reason` | Exige |
+|---|---|---|
+| Dato incorrecto | `wrong_data` | — |
+| Contenido inapropiado | `inappropriate` | — |
+| Contenido ilegal | `illegal` | Explicación y correo de contacto |
+| Otro | `other` | Explicación |
 
-Denunciar **no retira nada por sí solo**: solo encola el caso. No existe la retirada automática por
-acumulación de denuncias, que sería un mecanismo de censura colectiva contra un profesor incómodo.
+La explicación (máximo 1000 caracteres) y el correo son **privados**. La explicación solo la lee un
+administrador; el correo no sale por la API ni para él, y sirve para dos avisos automáticos: el acuse y
+la decisión.
+
+Contra el abuso: 5 denuncias por IP cada 10 minutos, campo trampa para bots (reciben la misma respuesta
+y no se guarda nada), 5 acuses al día por destinatario y, con cuenta, **no se puede denunciar dos veces
+lo mismo mientras la primera siga pendiente** (índice único parcial en base de datos).
+
+**Aviso público automático.** Mientras un contenido visible tenga una denuncia pendiente, la API lo
+devuelve con `reported: true` y la web avisa de que puede contener errores. Desaparece al resolverla.
+
+- No oculta nada ni cambia la nota, y nunca dice quién denunció, cuándo, cuántas veces ni por qué.
+- Si un administrador **desestimó** una denuncia de ese contenido hace menos de 30 días, las nuevas
+  entran en la cola pero no reactivan el aviso.
+- Lo decide un único servicio, `ReportFlag`.
+
+Denunciar **no retira nada por sí solo**: no existe la retirada automática por acumulación, que sería un
+mecanismo de censura colectiva contra un profesor incómodo.
 
 ### 5.6 Gestionar la cuenta
 
 | Acción | Detalle |
 |---|---|
-| Cambiar el alias | `PATCH /api/users/{id}`, solo el propio. El alias nuevo aparece retroactivamente en todas sus reseñas |
 | Cambiar la contraseña | `POST /password/change`, **exige la contraseña actual** aunque haya sesión abierta |
 | Darse de baja | `DELETE /api/users/{id}`, solo la propia |
 
@@ -220,12 +247,13 @@ acumulación de denuncias, que sería un mecanismo de censura colectiva contra u
 
 - Sus reseñas se borran lógicamente y **salen de las medias** de los profesores.
 - Sus comentarios se **eliminan**.
-- El registro de usuario se **anonimiza**: correo y alias se sustituyen por valores derivados del
-  identificador (`cuenta-eliminada-a1b2c3d4`), la contraseña queda inutilizable.
+- El registro de usuario se **anonimiza**: el correo se sustituye por un valor derivado del
+  identificador, se borran la universidad y el contacto que dejó en sus denuncias, y la contraseña
+  queda inutilizable.
 - Las sesiones abiertas se invalidan de inmediato.
 - La fila **no se borra físicamente**, porque denuncias y decisiones de moderación la referencian:
   eliminarla dejaría sin explicación por qué se retiró un contenido.
-- **Es irreversible** y no libera el correo para volver a registrarse con él.
+- **Es irreversible**. Con el mismo correo se puede crear otra cuenta, que empieza de cero.
 
 ### No puede
 
@@ -247,12 +275,18 @@ Todo lo del estudiante, más:
 
 `GET /api/admin/moderation` devuelve, **en este orden**:
 
-1. Profesores con denuncias pendientes.
-2. Reseñas con denuncias pendientes.
-3. Profesores propuestos por usuarios y todavía sin aprobar.
+1. Lo que tiene denuncias pendientes: docentes, reseñas, asignaturas y grados.
+2. Picos de reseñas (`spike`): docentes con **10 o más reseñas en 24 horas**. Es solo un aviso, no
+   oculta nada y desaparece solo.
+3. Lo propuesto por usuarios y sin aprobar: grados, asignaturas, docentes y vínculos.
 
-Lo denunciado va primero porque ya está publicado y molestando a alguien; lo pendiente de aprobar
-todavía no es visible para nadie.
+Cada elemento lleva dónde encaja (`context`), sus denuncias pendientes con la explicación privada
+(`reports`) y el identificador de quien lo propuso (`proposedBy`), nunca su correo.
+
+Lo denunciado va primero porque ya está publicado y con el aviso puesto. Entre lo propuesto, los
+padres van antes que lo que cuelga de ellos: es el orden en que se pueden aprobar.
+
+`php bin/console app:moderation:check-queue-size` falla si la cola supera un umbral, para un cron.
 
 ### 6.2 Acciones de moderación
 
@@ -261,7 +295,12 @@ todavía no es visible para nadie.
 | **Profesor** (`/professors/{id}/moderate`) | `approve`, `reject`, `hide`, `restore`, `dismiss` | Aprobar lo publica; ocultar o rechazar lo retira de listados, búsqueda y enlaces directos, y sus reseñas dejan de ser visibles |
 | **Reseña** (`/reviews/{id}/moderate`) | `hide`, `restore` | Ocultar la saca de las lecturas públicas y de la media; restaurar la devuelve |
 | **Comentario** (`/review_comments/{id}/moderate`) | `hide`, `restore` | Igual, sobre el texto libre |
+| **Grado, asignatura o vínculo** (`/degrees\|subjects\|professor_subjects/{id}/moderate`) | `approve`, `reject` | Aprobar lo publica; rechazar lo retira, también si ya estaba publicado, y cierra sus denuncias |
 | **Usuario** (`/users/{id}/ban`) | `ban`, `unban` | Ver abajo |
+
+Aprobar una asignatura exige que su grado esté publicado, y aprobar un vínculo, que lo estén el docente y
+la asignatura. Rechazar un elemento **rechaza también lo pendiente que cuelga de él**; lo ya publicado
+deja de verse mientras su padre esté retirado, y vuelve si se aprueba de nuevo.
 
 Confirmar (`dismiss`) o rechazar a un profesor **cierra también sus denuncias pendientes**. Ocultarlo no:
 sigue en la cola para poder restaurarlo.
@@ -271,6 +310,9 @@ de moderación que borre contenido de forma definitiva: la única eliminación r
 que ordena una supresión por derechos.
 
 ### 6.3 Suspender una cuenta
+
+`GET /api/users` da lo necesario para decidir: identificador, universidad, si está verificada o suspendida
+y cuántas reseñas tiene. Se puede filtrar con `?isBanned=true`. Nunca el correo.
 
 Banear a un usuario, en un solo movimiento:
 
@@ -290,12 +332,18 @@ cada media con la realidad y `--fix` la corrige.
 
 `POST /api/reports/{id}/resolve` con `uphold` (dar la razón) o `dismiss` (desestimar).
 
-Dar la razón **aplica la retirada automáticamente** según el objetivo: oculta la reseña o el
-comentario, y degrada al profesor (publicado → oculto, pendiente → rechazado). Sobre asignaturas,
-grados y usuarios no hay acción automática: el administrador decide a mano. Una denuncia resuelta o
+Dar la razón **aplica la retirada automáticamente** según el objetivo: oculta la reseña (y sale de la
+media) o el docente. Sobre asignaturas y grados no hay acción automática: el administrador decide si
+corrige los datos o los retira. Desestimar deja el contenido como está y silencia el aviso público
+durante 30 días. Si quien denunció dejó un correo, recibe la decisión. Una denuncia resuelta o
 desestimada es un estado final; reabrir un caso exige una denuncia nueva.
 
-### 6.5 Resolver solicitudes de derechos (RGPD)
+### 6.5 Resolver solicitudes de derechos (RGPD) y de réplica
+
+Llegan por `POST /api/data_requests`: acceso, rectificación, supresión, oposición y **réplica**, que no es
+un derecho del RGPD pero sigue el mismo circuito. Al recibirla se envía un acuse a quien la presenta y
+un aviso a `ADMIN_EMAIL` (si está definido), que solo dice el tipo y el plazo. La respuesta pública no
+revela si la ficha indicada existe.
 
 `GET /api/data_requests`, ordenadas por **fecha límite de SLA** (30 días desde su recepción): lo que
 antes vence, primero. El circuito es `pending` → `in_review` → `resolved` / `rejected`, y las
@@ -306,6 +354,15 @@ una recomendación del proceso, es un bloqueo del código: sin esa acreditación
 si quien pide borrar una ficha es la persona reseñada o alguien a quien le molestan sus valoraciones.
 Queda registrado qué administrador la verificó y cuándo.
 
+Al resolver o rechazar, el solicitante recibe un correo. **La nota de resolución es interna y no se
+envía**: si el motivo de un rechazo no es la falta de identidad, hay que contárselo aparte.
+
+**Réplica.** El mensaje es privado. El acuse promete que alguien se pondrá en contacto antes de publicar
+nada, y resolverla **no publica nada**: la réplica la publica después un administrador.
+
+**Al resolver una oposición**, el docente queda oculto: su ficha, sus vínculos y sus reseñas dejan de ser
+públicos, no admite reseñas nuevas y ya no se puede restaurar.
+
 **Al resolver una supresión**, el sistema, en una sola transacción:
 
 - Borra lógicamente todas las reseñas del profesor y las retira de su media.
@@ -314,11 +371,18 @@ Queda registrado qué administrador la verificó y cuándo.
 - Elimina los comentarios asociados, **incluidos los de reseñas ya borradas antes** — esos
   comentarios seguían siendo públicos, porque el listado de comentarios no mira el estado de su
   reseña.
-- Sustituye el nombre del profesor por "Datos suprimidos por solicitud RGPD".
+- Sustituye el nombre del profesor por "Datos suprimidos por solicitud RGPD" y rechaza la ficha y sus
+  vínculos: ya no se puede volver a publicar.
+- Borra el nombre de donde haya podido acabar: textos y notas de denuncias, otras solicitudes suyas
+  (que se cierran) y propuestas repetidas sin publicar. De la propia solicitud solo quedan el tipo, las
+  fechas y quién acreditó la identidad.
+- Guarda una **huella** (HMAC con `APP_SECRET`) del nombre y la universidad, sin acentos, mayúsculas ni
+  orden. Quien intente proponerlo otra vez recibe el 409 de siempre. Si la ficha no tenía asignaturas ni
+  se sabe la universidad de quien la propuso, el bloqueo vale para todas.
 
 ### 6.6 Catálogo
 
-Crear y editar universidades, editar y borrar cualquier profesor, grado o asignatura. Borrar un
+Crear y editar universidades y sus dominios de correo, editar y borrar cualquier profesor, grado o asignatura. Borrar un
 elemento del que cuelga otro (una universidad con grados, un grado con asignaturas) devuelve 409 en
 vez de arrastrar el contenido en cascada.
 
@@ -360,15 +424,18 @@ todas las reseñas que la llevan: solo debe hacerse para corregir la redacción,
 
   | Acción | Límite |
   |---|---|
-  | Login | 5 por minuto |
-  | Registro | 3 cada 10 minutos |
+  | Login, por IP | 30 por minuto |
+  | Login, por IP y correo | 5 por minuto |
+  | Registro | 30 cada 10 minutos |
   | Recuperar contraseña | 3 por hora |
   | Crear o editar reseñas | 10 por hora |
   | Comentar | 20 por hora |
-  | Denunciar | 5 cada 10 minutos |
+  | Denunciar, por IP | 5 cada 10 minutos |
   | Solicitudes de derechos | 5 por día |
+  | Acuses a un mismo correo | 5 por día |
 
-  El límite de login va **por IP y no por correo**: por correo permitiría bloquear a propósito el
+  El login lleva dos límites: uno holgado por IP, porque un campus entero sale a internet por la misma, y
+  otro estricto **por IP y correo a la vez**. Nunca solo por correo: permitiría bloquear a propósito el
   acceso de otra persona sin más que fallar cinco veces en su nombre.
 
 ---
@@ -378,7 +445,9 @@ todas las reseñas que la llevan: solo debe hacerse para corregir la redacción,
 - **Leer el correo de otro usuario** por ninguna vía de la API.
 - **Publicar una reseña con texto libre**: el modelo no tiene ese campo.
 - **Borrar del todo una reseña.** El borrado siempre es lógico, salvo en una supresión por derechos.
-- **Denunciar dos veces el mismo contenido** con una denuncia ya pendiente.
+- **Denunciar dos veces el mismo contenido** con la misma cuenta y una denuncia ya pendiente.
+- **Publicar algo en el catálogo sin que lo apruebe un administrador.**
+- **Volver a proponer a un docente que pidió su supresión** en la misma universidad.
 - **Reseñar sin cuenta verificada**, ni con un correo que no sea de una universidad registrada.
 - **Provocar una retirada automática por acumulación de denuncias**: siempre decide una persona.
 - **Ver contenido retirado por moderación**, ni con el enlace directo.
@@ -394,8 +463,11 @@ Honestidad sobre los límites actuales, para que nadie los descubra en producci�
   sistema hace, pero el LIA —la evaluación de interés legítimo que justifica publicar valoraciones
   nominales de personas identificadas— **no está firmado por un jurista**. Es el requisito que falta
   para poder abrir el sitio al público, y no lo cierra ninguna línea de código.
-- **El derecho de réplica del profesor no existe.** Puede pedir supresión u oposición, pero no
-  publicar una respuesta junto a las valoraciones.
+- **Los bloqueos de supresión dependen de `APP_SECRET` y de escribir el nombre completo**: cambiar el
+  secreto los deja sin efecto, y una variante con menos apellidos no se detecta. La red que queda es que
+  ningún docente se publica sin que lo apruebe un administrador.
+- **Una supresión no toca otra ficha publicada con el mismo nombre**: podría ser otra persona. Hay que
+  revisarlo a mano.
 - **No hay circuito de reclamación de ficha**: el campo `isClaimed` existe en la base de datos y
   ningún flujo lo usa.
 - **No se puede retirar de golpe una etiqueta de las reseñas que ya la llevan.** Si una resultara
@@ -466,12 +538,19 @@ Esos valores concretos **ya están rotados y no abren nada**. Aun así:
 
 ## 11. Referencias rápidas
 
+`php bin/console app:pilot:metrics` resume el piloto: parejas publicadas con 5 o más reseñas, altas
+verificadas y altas con primera reseña. Solo cuenta filas: ni cookies ni datos personales.
+
 | Quiero saber… | Fichero |
 |---|---|
 | Qué campos tiene una reseña | `backend/src/Entity/Review.php` |
 | Cómo se validan sus etiquetas | `backend/src/ApiResource/ReviewInput.php` y `backend/src/State/ReviewProcessor.php` (`resolveTags`) |
 | Cuándo una reseña es visible | `backend/src/Repository/ReviewRepository.php` (`visibleQueryBuilder`) |
 | Cuándo una reseña cuenta en la media | `backend/src/Service/ReviewAggregate.php` |
+| Qué parte del catálogo ve cada uno | `backend/src/Doctrine/Extension/CatalogVisibility.php` |
+| Qué se borra en una supresión | `backend/src/Service/ProfessorErasure.php` |
+| Cuándo sale el aviso de denuncia | `backend/src/Service/ReportFlag.php` |
+| Correos de aviso | `backend/src/Service/Notifier.php` |
 | Quién puede editar qué | `backend/src/Security/Voter/` |
 | Qué exige cada endpoint | atributos `security:` en `backend/src/Entity/` |
 | Transiciones de moderación | `backend/src/State/*ModerationProcessor.php` |

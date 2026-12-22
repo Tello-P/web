@@ -23,15 +23,18 @@ final class DataRequestInput
     public ?DataRequestType $type = null;
 
     #[Assert\NotBlank]
+    #[Assert\Length(max: 200)]
     public string $requesterName = '';
 
     #[Assert\NotBlank]
     #[Assert\Email]
+    #[Assert\Length(max: 180)]
     public string $requesterEmail = '';
 
     public ?string $professor = null;
 
-    /** Mensaje libre del reclamante (contexto de la solicitud, opcional). */
+    /** Contexto de la solicitud, o lo que se quiere contestar en una réplica. Privado. */
+    #[Assert\Length(max: 2000)]
     public ?string $message = null;
 
     /** Campo honeypot: debe llegar vacío en una petición legítima. */

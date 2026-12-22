@@ -8,6 +8,7 @@ use App\Entity\User;
 use App\Enum\ProfessorStatus;
 use App\Enum\ReviewStatus;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\QueryBuilder;
 use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Component\Uid\Uuid;
@@ -111,6 +112,36 @@ class ReviewRepository extends ServiceEntityRepository
             ->setParameter('id', $id)
             ->getQuery()
             ->getOneOrNullResult();
+    }
+
+    /**
+     * Docentes que han recibido al menos $minimum reseñas desde $since. Cuenta
+     * también las borradas u ocultas después: lo que interesa es la avalancha.
+     *
+     * @return array<string, int> reseñas por id de docente
+     */
+    public function countRecentByProfessor(\DateTimeImmutable $since, int $minimum): array
+    {
+        /** @var array<string, int|string> $counts */
+        $counts = $this->getEntityManager()->getConnection()->fetchAllKeyValue(
+            'SELECT ps.professor_id, COUNT(*) FROM review r
+               JOIN professor_subject ps ON ps.id = r.professor_subject_id
+              WHERE r.created_at >= :since
+              GROUP BY ps.professor_id HAVING COUNT(*) >= :minimum
+              ORDER BY COUNT(*) DESC',
+            ['since' => $since, 'minimum' => $minimum],
+            ['since' => Types::DATETIME_IMMUTABLE],
+        );
+
+        return array_map(intval(...), $counts);
+    }
+
+    /**
+     * Reseña que se puede denunciar: solo si es visible en público.
+     */
+    public function findReportable(Uuid $publicId): ?Review
+    {
+        return $this->findVisibleById($publicId);
     }
 
     /**

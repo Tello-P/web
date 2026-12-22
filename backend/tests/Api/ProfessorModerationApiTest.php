@@ -41,7 +41,7 @@ final class ProfessorModerationApiTest extends ApiTestCase
     private function persistReviewFor(EntityManagerInterface $em, Professor $professor, string $domain, string $authorEmail): Review
     {
         $university = new University();
-        $university->setName('Universidad de Pruebas')->setAcronym('UDP')->setEmailDomain($domain);
+        $university->setName('Universidad de Pruebas')->setAcronym('UDP');
         $em->persist($university);
 
         $degree = new Degree();
@@ -57,7 +57,7 @@ final class ProfessorModerationApiTest extends ApiTestCase
         $em->persist($ps);
 
         $author = new User();
-        $author->setEmail($authorEmail)->setUsername(str_replace(['@', '.'], '-', $authorEmail))->setPassword('irrelevant-hash');
+        $author->setEmail($authorEmail)->setPassword('irrelevant-hash');
         $em->persist($author);
 
         $review = new Review();
@@ -259,10 +259,12 @@ final class ProfessorModerationApiTest extends ApiTestCase
         /** @var UserPasswordHasherInterface $hasher */
         $hasher = self::getContainer()->get(UserPasswordHasherInterface::class);
 
+        $token = $this->jwtFor($client, $em, $hasher, 'cooldown-pending-prof@uni.example');
         $professor = $this->persistProfessor($em);
+        $professor->setCreatedBy($em->getRepository(User::class)->findOneBy(['email' => 'cooldown-pending-prof@uni.example']));
 
         $university = new University();
-        $university->setName('Universidad de Pruebas')->setAcronym('UDP')->setEmailDomain('uni-cooldown-pending-prof.example');
+        $university->setName('Universidad de Pruebas')->setAcronym('UDP');
         $em->persist($university);
 
         $degree = new Degree();
@@ -277,8 +279,6 @@ final class ProfessorModerationApiTest extends ApiTestCase
         $ps->setProfessor($professor)->setSubject($subject);
         $em->persist($ps);
         $em->flush();
-
-        $token = $this->jwtFor($client, $em, $hasher, 'cooldown-pending-prof@uni.example');
 
         $body = json_encode([
             'professorSubject' => '/api/professor_subjects/'.$ps->getId(),
@@ -317,7 +317,7 @@ final class ProfessorModerationApiTest extends ApiTestCase
         $professor = $this->persistProfessor($em, ProfessorStatus::Published);
 
         $university = new University();
-        $university->setName('Universidad de Pruebas')->setAcronym('UDP')->setEmailDomain('uni-double-decrement.example');
+        $university->setName('Universidad de Pruebas')->setAcronym('UDP');
         $em->persist($university);
 
         $degree = new Degree();

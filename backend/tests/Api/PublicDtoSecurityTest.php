@@ -34,8 +34,7 @@ final class PublicDtoSecurityTest extends ApiTestCase
     {
         $university = new University();
         $university->setName('Test University '.$domainSuffix)
-            ->setAcronym('TU'.strtoupper($domainSuffix))
-            ->setEmailDomain('test-'.$domainSuffix.'.example');
+            ->setAcronym('TU'.strtoupper($domainSuffix));
         $em->persist($university);
 
         $degree = new Degree();
@@ -56,7 +55,6 @@ final class PublicDtoSecurityTest extends ApiTestCase
 
         $author = new User();
         $author->setEmail('author-'.$domainSuffix.'@test.example')
-            ->setUsername('author-'.$domainSuffix)
             ->setPassword('irrelevant-hash');
         $em->persist($author);
 

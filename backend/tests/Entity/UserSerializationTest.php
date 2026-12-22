@@ -19,7 +19,6 @@ final class UserSerializationTest extends KernelTestCase
 
         $user = new User();
         $user->setEmail('student@uni.example')
-            ->setUsername('anon-student')
             ->setPassword('hashed-password-value');
 
         /** @var SerializerInterface $serializer */
@@ -27,7 +26,7 @@ final class UserSerializationTest extends KernelTestCase
 
         $json = $serializer->serialize($user, 'json', ['groups' => ['user:read']]);
 
-        self::assertStringContainsString('anon-student', $json);
+        self::assertStringContainsString((string) $user->getId(), $json);
         self::assertStringNotContainsString('student@uni.example', $json);
         self::assertStringNotContainsString('hashed-password-value', $json);
         self::assertStringNotContainsString('"email"', $json);

@@ -25,7 +25,7 @@ final class ReviewApiTest extends ApiTestCase
     private function persistProfessorSubject(EntityManagerInterface $em, string $domain): ProfessorSubject
     {
         $university = new University();
-        $university->setName('Universidad de Pruebas')->setAcronym('UDP')->setEmailDomain($domain);
+        $university->setName('Universidad de Pruebas')->setAcronym('UDP');
         $em->persist($university);
 
         $degree = new Degree();
@@ -50,7 +50,7 @@ final class ReviewApiTest extends ApiTestCase
         return $professorSubject;
     }
 
-    public function testGetReviewExposesOnlyUsernameAndDayGranularDate(): void
+    public function testGetReviewNeverExposesEmailAndHasDayGranularDate(): void
     {
         $client = self::createClient();
 
@@ -58,7 +58,7 @@ final class ReviewApiTest extends ApiTestCase
         $em = self::getContainer()->get(EntityManagerInterface::class);
 
         $author = new User();
-        $author->setEmail('review-author@uni.example')->setUsername('review-author')->setPassword('irrelevant-hash');
+        $author->setEmail('review-author@uni.example')->setPassword('irrelevant-hash');
         $em->persist($author);
 
         $professorSubject = $this->persistProfessorSubject($em, 'uni-review-get.example');
@@ -80,7 +80,7 @@ final class ReviewApiTest extends ApiTestCase
 
         $data = $response->toArray();
 
-        self::assertSame('review-author', $data['username']);
+        self::assertArrayNotHasKey('username', $data);
         self::assertSame(8, $data['scoreGlobal']);
         self::assertArrayNotHasKey('email', $data);
         self::assertStringNotContainsString('review-author@uni.example', $response->getContent());

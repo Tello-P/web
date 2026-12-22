@@ -29,7 +29,7 @@ final class ReviewCommentModerationApiTest extends ApiTestCase
     private function persistComment(EntityManagerInterface $em, User $author, string $domain, string $content = 'Un comentario cualquiera.'): ReviewComment
     {
         $university = new University();
-        $university->setName('Universidad de Pruebas')->setAcronym('UDP')->setEmailDomain($domain);
+        $university->setName('Universidad de Pruebas')->setAcronym('UDP');
         $em->persist($university);
 
         $degree = new Degree();
@@ -59,42 +59,6 @@ final class ReviewCommentModerationApiTest extends ApiTestCase
         $em->persist($comment);
 
         return $comment;
-    }
-
-    public function testCommentCanBeReported(): void
-    {
-        $client = self::createClient();
-        $client->disableReboot();
-        /** @var EntityManagerInterface $em */
-        $em = self::getContainer()->get(EntityManagerInterface::class);
-        /** @var UserPasswordHasherInterface $hasher */
-        $hasher = self::getContainer()->get(UserPasswordHasherInterface::class);
-
-        $author = $this->createVerifiedUser($em, $hasher, 'comment-author@uni.example');
-        $comment = $this->persistComment($em, $author, 'uni-comment-report.example');
-        $em->flush();
-
-        $token = $this->jwtFor($client, $em, $hasher, 'comment-reporter@uni.example');
-
-        $body = json_encode([
-            'reviewComment' => '/api/review_comments/'.$comment->getId(),
-            'reason' => 'lenguaje_inapropiado',
-        ], \JSON_THROW_ON_ERROR);
-
-        $client->request('POST', '/api/reports', [
-            'auth_bearer' => $token,
-            'headers' => ['Content-Type' => 'application/ld+json'],
-            'body' => $body,
-        ]);
-        self::assertResponseStatusCodeSame(201);
-
-        // La segunda denuncia idéntica choca con el índice único parcial.
-        $client->request('POST', '/api/reports', [
-            'auth_bearer' => $token,
-            'headers' => ['Content-Type' => 'application/ld+json'],
-            'body' => $body,
-        ]);
-        self::assertResponseStatusCodeSame(409);
     }
 
     public function testAdminHidesCommentAndItDisappearsFromPublicListing(): void

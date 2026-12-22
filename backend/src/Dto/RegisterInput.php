@@ -9,14 +9,9 @@ final class RegisterInput
 {
     #[Assert\NotBlank]
     #[Assert\Email]
+    #[Assert\Length(max: 180)]
     #[UniversityEmail]
     public string $email = '';
-
-    #[Assert\NotBlank]
-    // Mismas reglas que al cambiarlo en ajustes (UserUpdateInput).
-    #[Assert\Length(min: 3, max: 30)]
-    #[Assert\Regex(pattern: '/^[a-zA-Z0-9_.-]+$/', message: 'El nombre de usuario solo puede contener letras, números, guiones, puntos y guiones bajos.')]
-    public string $username = '';
 
     // 12 caracteres y comprobación contra filtraciones conocidas: con 8 y
     // sin más criterio, "12345678" era una contraseña válida en un sitio

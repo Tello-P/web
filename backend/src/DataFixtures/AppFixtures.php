@@ -8,8 +8,10 @@ use App\Entity\ProfessorSubject;
 use App\Entity\ReviewTag;
 use App\Entity\Subject;
 use App\Entity\University;
+use App\Entity\UniversityDomain;
 use App\Entity\User;
 use App\Enum\ProfessorStatus;
+use App\Enum\UniversityDomainKind;
 use Doctrine\Bundle\FixturesBundle\Fixture;
 use Doctrine\Persistence\ObjectManager;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
@@ -17,7 +19,7 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 
 /**
  * Datos mínimos para desarrollo local (Sprint 6): sin esto, no había
- * ninguna universidad con email_domain registrado (el registro de
+ * ninguna universidad con un dominio de correo registrado (el registro de
  * cualquier usuario fallaba con 422), ni ningún usuario ROLE_ADMIN para
  * probar el panel de administración. Solo para entornos dev/test, nunca
  * pensado para producción (las contraseñas son deliberadamente triviales).
@@ -44,13 +46,17 @@ final class AppFixtures extends Fixture
 
         // Universidad de pruebas (admin/student usan @udp.test)
         $udp = new University();
-        $udp->setName('Universidad de Pruebas')->setAcronym('UDP')->setEmailDomain('udp.test');
+        $udp->setName('Universidad de Pruebas')->setAcronym('UDP');
         $manager->persist($udp);
+        $this->addDomain($manager, $udp, 'udp.test');
+        $this->addDomain($manager, $udp, 'alumni.udp.test', UniversityDomainKind::Alumni);
+        $this->addDomain($manager, $udp, 'docentes.udp.test', UniversityDomainKind::Staff);
 
         // UEMC — referencia guardada para crear sus grados y asignaturas
         $uemc = new University();
-        $uemc->setName('Universidad Europea Miguel de Cervantes')->setAcronym('UEMC')->setEmailDomain('alumnos.uemc.es');
+        $uemc->setName('Universidad Europea Miguel de Cervantes')->setAcronym('UEMC');
         $manager->persist($uemc);
+        $this->addDomain($manager, $uemc, 'alumnos.uemc.es');
 
         foreach ([
             ['Universidad Complutense de Madrid',   'UCM',    'ucm.es'],
@@ -70,8 +76,9 @@ final class AppFixtures extends Fixture
             ['Universidad Carlos III de Madrid',    'UC3M',   'alumnos.uc3m.es'],
         ] as [$name, $acronym, $domain]) {
             $u = new University();
-            $u->setName($name)->setAcronym($acronym)->setEmailDomain($domain);
+            $u->setName($name)->setAcronym($acronym);
             $manager->persist($u);
+            $this->addDomain($manager, $u, $domain);
         }
 
         // Etiquetas de reseña: describen la docencia, nunca a la persona, y no
@@ -95,7 +102,7 @@ final class AppFixtures extends Fixture
         // Usuarios de prueba
         $admin = new User();
         $admin->setEmail('admin@udp.test')
-            ->setUsername('admin')
+            ->setUniversity($udp)
             ->setPassword($this->passwordHasher->hashPassword($admin, 'admin1234'))
             ->setVerified(true)
             ->setRoles(['ROLE_USER', 'ROLE_ADMIN']);
@@ -103,7 +110,7 @@ final class AppFixtures extends Fixture
 
         $student = new User();
         $student->setEmail('estudiante@udp.test')
-            ->setUsername('estudiante1')
+            ->setUniversity($udp)
             ->setPassword($this->passwordHasher->hashPassword($student, 'estudiante1234'))
             ->setVerified(true);
         $manager->persist($student);
@@ -946,5 +953,10 @@ final class AppFixtures extends Fixture
         }
 
         $manager->flush();
+    }
+
+    private function addDomain(ObjectManager $manager, University $university, string $domain, UniversityDomainKind $kind = UniversityDomainKind::Student): void
+    {
+        $manager->persist((new UniversityDomain())->setUniversity($university)->setDomain($domain)->setKind($kind));
     }
 }

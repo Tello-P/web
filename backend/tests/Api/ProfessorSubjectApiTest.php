@@ -28,7 +28,7 @@ final class ProfessorSubjectApiTest extends ApiTestCase
     private function persistSubject(EntityManagerInterface $em, string $domain): Subject
     {
         $university = new University();
-        $university->setName('Universidad de Pruebas')->setAcronym('UDP')->setEmailDomain($domain);
+        $university->setName('Universidad de Pruebas')->setAcronym('UDP');
         $em->persist($university);
 
         $degree = new Degree();

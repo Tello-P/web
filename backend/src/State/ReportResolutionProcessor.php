@@ -13,6 +13,8 @@ use App\Enum\ProfessorStatus;
 use App\Enum\ReportStatus;
 use App\Enum\ReviewStatus;
 use App\Repository\ReportRepository;
+use App\Service\Notifier;
+use App\Service\ReportCloser;
 use App\Service\ReviewAggregate;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\SecurityBundle\Security;
@@ -41,6 +43,8 @@ final class ReportResolutionProcessor implements ProcessorInterface
         private readonly ReportRepository $reports,
         private readonly Security $security,
         private readonly ReviewAggregate $aggregate,
+        private readonly ReportCloser $reportCloser,
+        private readonly Notifier $notifier,
     ) {
     }
 
@@ -63,16 +67,13 @@ final class ReportResolutionProcessor implements ProcessorInterface
 
         if ('uphold' === $data->action) {
             $this->applyContentAction($report);
-            $report->setStatus(ReportStatus::Resolved);
-        } else {
-            $report->setStatus(ReportStatus::Dismissed);
         }
 
-        $report->setResolutionNote($data->resolutionNote)
-            ->setResolvedBy($admin)
-            ->setResolvedAt(new \DateTimeImmutable());
+        $report->setResolutionNote($data->resolutionNote);
+        $this->reportCloser->close($report, 'uphold' === $data->action ? ReportStatus::Resolved : ReportStatus::Dismissed, $admin);
 
         $this->entityManager->flush();
+        $this->notifier->send();
 
         return $report;
     }
@@ -85,20 +86,14 @@ final class ReportResolutionProcessor implements ProcessorInterface
             return;
         }
 
-        if (null !== $report->getReviewComment()) {
-            $report->getReviewComment()->hide();
-
-            return;
-        }
-
         if (null !== $report->getProfessor()) {
             $this->demoteProfessor($report->getProfessor());
 
             return;
         }
 
-        // Subject, Degree y User no tienen estado automático gestionable aquí:
-        // el admin edita o elimina manualmente desde CatalogView / gestión de usuarios.
+        // Subject y Degree: el admin decide a mano entre corregir los datos y
+        // retirarlos (/subjects/{id}/moderate). Una errata no justifica quitarlos.
     }
 
     /**

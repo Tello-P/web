@@ -21,7 +21,7 @@ trait AuthenticatesUser
     private function createVerifiedUser(EntityManagerInterface $em, UserPasswordHasherInterface $hasher, string $email, array $roles = ['ROLE_USER']): User
     {
         $user = new User();
-        $user->setEmail($email)->setUsername(str_replace(['@', '.'], '-', $email));
+        $user->setEmail($email);
         $user->setPassword($hasher->hashPassword($user, 'a-strong-password'));
         $user->setVerified(true);
         $user->setRoles($roles);

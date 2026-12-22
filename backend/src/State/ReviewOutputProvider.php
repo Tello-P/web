@@ -141,7 +141,6 @@ final class ReviewOutputProvider implements ProviderInterface
         $degree = $subject->getDegree();
 
         $o->id = $rid;
-        $o->username = $review->getUser()->getUsername();
         $o->userId = (string) $review->getUser()->getId();
         $o->date = $review->getCreatedAt()->format('Y-m-d');
         $o->subjectName = $subject->getName();

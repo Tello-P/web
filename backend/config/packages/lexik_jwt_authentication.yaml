@@ -2,17 +2,8 @@ lexik_jwt_authentication:
     secret_key: '%env(resolve:JWT_SECRET_KEY)%'
     public_key: '%env(resolve:JWT_PUBLIC_KEY)%'
     pass_phrase: '%env(JWT_PASSPHRASE)%'
-    # FIX (detectado en Sprint 2, I2.1): por defecto Lexik usa la claim
-    # 'username' para identificar al usuario en el token, y la rellena con
-    # un PropertyAccessor sobre la propiedad 'username' SI es legible. En
-    # App\Entity\User esa propiedad es el alias público de anonimato
-    # (getUsername()), NO el identificador de autenticación — que es el
-    # email (User::getUserIdentifier()). Como el provider de seguridad
-    # busca por 'email' (security.yaml), cualquier petición autenticada
-    # DESPUÉS del login fallaba con 401 "Invalid credentials", porque
-    # intentaba buscar un usuario por su username público en la columna
-    # email. 'user_identifier' fuerza a usar User::getUserIdentifier()
-    # (email) tanto al emitir como al decodificar el token.
+    # La claim identifica por User::getUserIdentifier() (el email), que es por lo
+    # que busca el provider de seguridad, tanto al emitir como al leer el token.
     user_id_claim: user_identifier
     # Sprint 6 (I6.1): access token corto, el refresh token rotativo (ver
     # gesdinet_jwt_refresh_token.yaml) es quien sostiene la sesión larga.

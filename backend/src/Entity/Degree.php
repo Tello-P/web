@@ -11,7 +11,10 @@ use ApiPlatform\Metadata\Get;
 use ApiPlatform\Metadata\GetCollection;
 use ApiPlatform\Metadata\Post;
 use ApiPlatform\Metadata\Put;
+use App\ApiResource\CatalogModerationInput;
+use App\Enum\CatalogStatus;
 use App\Repository\DegreeRepository;
+use App\State\CatalogModerationProcessor;
 use App\State\DegreeProcessor;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
@@ -23,8 +26,11 @@ use Symfony\Component\Validator\Constraints as Assert;
 // autenticado; edición/borrado restringidos a ROLE_ADMIN (consistente con
 // University y Professor) hasta Sprint 4.
 //
+// Lo que propone un usuario nace pending y solo lo ven él y los admins hasta
+// que uno lo aprueba (CatalogVisibilityExtension).
+//
 // Sprint 4 (extra, flujo de edición propio): quien crea un Degree puede
-// editarlo él mismo (DegreeVoter::EDIT), no solo ROLE_ADMIN. DELETE se
+// editarlo mientras siga pending (DegreeVoter::EDIT), no solo ROLE_ADMIN. DELETE se
 // queda admin-only a propósito: la integridad del catálogo académico ante
 // borrados en cascada (ver el 409 si tiene Subjects) no cambia. createdBy
 // es nullable porque filas previas a esta migración no tienen autor
@@ -38,7 +44,7 @@ use Symfony\Component\Validator\Constraints as Assert;
     operations: [
         new GetCollection(order: ['name' => 'ASC', 'id' => 'ASC']),
         new Get(),
-        new Post(security: "is_granted('ROLE_USER')", processor: DegreeProcessor::class),
+        new Post(security: "is_granted('ROLE_USER')", validationContext: ['groups' => ['Default', 'create']], processor: DegreeProcessor::class),
         // processor propio también en Put (no el PersistProcessor por
         // defecto): un PUT que solo envía {"name": "..."} (sin university)
         // hace que PersistProcessor reviente leyendo por reflexión la
@@ -48,9 +54,16 @@ use Symfony\Component\Validator\Constraints as Assert;
         // toca $data->getName() en el camino de edición.
         new Put(security: "is_granted('EDIT', object)", processor: DegreeProcessor::class),
         new Delete(security: "is_granted('ROLE_ADMIN')"),
+        new Post(
+            uriTemplate: '/degrees/{id}/moderate',
+            status: 200,
+            security: "is_granted('ROLE_ADMIN')",
+            input: CatalogModerationInput::class,
+            processor: CatalogModerationProcessor::class,
+        ),
     ],
 )]
-class Degree
+class Degree implements CatalogItem
 {
     #[ORM\Id, ORM\Column(type: 'uuid', unique: true)]
     #[ORM\GeneratedValue(strategy: 'NONE')]
@@ -58,11 +71,16 @@ class Degree
 
     #[ORM\Column(length: 255)]
     #[Assert\NotBlank]
+    #[Assert\Length(max: 255)]
     private string $name = '';
+
+    #[ORM\Column(length: 20, enumType: CatalogStatus::class, options: ['default' => 'published'])]
+    #[ApiProperty(writable: false)]
+    private CatalogStatus $status = CatalogStatus::Published;
 
     #[ORM\ManyToOne(targetEntity: User::class)]
     #[ORM\JoinColumn(name: 'created_by_id', nullable: true, onDelete: 'NO ACTION')]
-    #[ApiProperty(writable: false)]
+    #[ApiProperty(writable: false, security: "is_granted('ROLE_ADMIN') or (user and object?.getCreatedBy() === user)")]
     private ?User $createdBy = null;
 
     #[ORM\ManyToOne(targetEntity: University::class, inversedBy: 'degrees')]
@@ -74,10 +92,13 @@ class Degree
     // 23503 (foreign_key_violation), que SÍ se traduce a
     // ForeignKeyConstraintViolationException -> 409 vía exception_to_status.
     #[ORM\JoinColumn(nullable: false, onDelete: 'NO ACTION')]
+    #[Assert\NotNull(groups: ['create'])]
     private University $university;
 
     /** @var Collection<int, Subject> */
     #[ORM\OneToMany(targetEntity: Subject::class, mappedBy: 'degree')]
+    // Fuera de la API: incluiría las asignaturas todavía sin aprobar.
+    #[ApiProperty(readable: false, writable: false)]
     private Collection $subjects;
 
     public function __construct()
@@ -111,6 +132,18 @@ class Degree
     public function setUniversity(University $university): static
     {
         $this->university = $university;
+
+        return $this;
+    }
+
+    public function getStatus(): CatalogStatus
+    {
+        return $this->status;
+    }
+
+    public function setStatus(CatalogStatus $status): static
+    {
+        $this->status = $status;
 
         return $this;
     }

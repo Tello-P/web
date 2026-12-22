@@ -175,7 +175,7 @@ final class AccountApiTest extends ApiTestCase
         $hasher = self::getContainer()->get(UserPasswordHasherInterface::class);
 
         $university = new University();
-        $university->setName('Universidad de Pruebas')->setAcronym('UDP')->setEmailDomain('uni-baja.example');
+        $university->setName('Universidad de Pruebas')->setAcronym('UDP');
         $em->persist($university);
 
         $degree = new Degree();
@@ -226,7 +226,7 @@ final class AccountApiTest extends ApiTestCase
         self::assertInstanceOf(User::class, $deleted, 'La fila se conserva para no romper el histórico de moderación.');
         self::assertTrue($deleted->isDeleted());
         self::assertStringNotContainsString('baja@uni.example', $deleted->getEmail());
-        self::assertStringStartsWith('cuenta-eliminada', $deleted->getUsername());
+        self::assertStringStartsWith('cuenta-eliminada', $deleted->getEmail());
 
         /** @var ProfessorRepository $professors */
         $professors = self::getContainer()->get(ProfessorRepository::class);

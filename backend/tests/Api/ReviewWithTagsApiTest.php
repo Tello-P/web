@@ -44,7 +44,7 @@ final class ReviewWithTagsApiTest extends ApiTestCase
         $hasher = self::getContainer()->get(UserPasswordHasherInterface::class);
         $this->hasher = $hasher;
 
-        $university = (new University())->setName('Universidad de Etiquetas')->setAcronym('UDE')->setEmailDomain('etiquetas.example');
+        $university = (new University())->setName('Universidad de Etiquetas')->setAcronym('UDE');
         $degree = (new Degree())->setName('Grado de Etiquetas')->setUniversity($university);
         $subject = (new Subject())->setName('Asignatura de Etiquetas')->setYear(1)->setDegree($degree);
         $professor = (new Professor())->setFullName('Profesor de Etiquetas')->setStatus(ProfessorStatus::Published);

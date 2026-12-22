@@ -30,7 +30,7 @@ final class ReviewLikeApiTest extends ApiTestCase
     private function persistReview(EntityManagerInterface $em, string $domain, string $authorEmail): Review
     {
         $university = new University();
-        $university->setName('Universidad de Pruebas')->setAcronym('UDP')->setEmailDomain($domain);
+        $university->setName('Universidad de Pruebas')->setAcronym('UDP');
         $em->persist($university);
 
         $degree = new Degree();
@@ -52,7 +52,7 @@ final class ReviewLikeApiTest extends ApiTestCase
         $em->persist($ps);
 
         $author = new User();
-        $author->setEmail($authorEmail)->setUsername(str_replace(['@', '.'], '-', $authorEmail))->setPassword('irrelevant-hash');
+        $author->setEmail($authorEmail)->setPassword('irrelevant-hash');
         $em->persist($author);
 
         $review = new Review();

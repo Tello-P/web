@@ -29,7 +29,7 @@ reseña no se expone; el profesor reseñado sí queda identificado).
 - **Expectativas razonables del profesor:** a valorar — ¿espera razonablemente ser evaluado
   públicamente como parte de su actividad docente?
 - **Impacto en el profesor:** riesgo de reseñas difamatorias, sesgadas o falsas.
-- **Salvaguardas técnicas implementadas** (actualizado a 12 de agosto de 2026 — este apartado es el
+- **Salvaguardas técnicas implementadas** (actualizado a 22 de diciembre de 2026 — este apartado es el
   que sostiene el lado "mitigado" del balance, así que conviene revisarlo cada vez que cambie el
   sistema):
   - Solo publican estudiantes con email de dominio universitario verificado por enlace de un solo
@@ -41,14 +41,16 @@ reseña no se expone; el profesor reseñado sí queda identificado).
     un catálogo que solo mantiene la administración, lo que reduce
     drásticamente la superficie de difamación. El texto libre se limita a los comentarios, que son
     denunciables, moderables y de longitud acotada.
-  - Un profesor propuesto por un usuario no aparece en el listado público hasta que la moderación lo
-    aprueba, y lo que la moderación retira deja de ser accesible también por enlace directo.
-  - Circuito de denuncias sobre reseñas, comentarios, profesores, asignaturas, grados y usuarios;
+  - Nada de lo que propone un usuario (docente, grado, asignatura o vínculo) es visible para otros hasta
+    que la moderación lo aprueba, y lo que la moderación retira deja de ser accesible también por
+    enlace directo.
+  - Circuito de denuncias sobre docentes, asignaturas, grados y reseñas, abierto a cualquiera sin
+    necesidad de cuenta, con respuesta por correo y con un aviso público mientras se revisan;
     suspensión de cuentas abusivas, que además retira sus valoraciones de las medias.
   - Derechos de oposición, rectificación y supresión operativos, con verificación de identidad
-    obligatoria antes de resolver (ver [SLA](rights-exercise-sla.md)).
-  - El autor de la reseña nunca se expone (anonimato por ausencia de `email` en la serialización, con
-    test que lo verifica); la fecha se publica truncada a día, sin hora exacta.
+    obligatoria antes de resolver y con un bloqueo que impide volver a proponer a quien se suprimió (ver [SLA](rights-exercise-sla.md)).
+  - El autor de la reseña nunca se expone: no hay alias, y el `email` no se serializa en ninguna
+    respuesta, con test que lo verifica; la fecha se publica truncada a día, sin hora exacta.
 
 ## 3. Conclusión
 

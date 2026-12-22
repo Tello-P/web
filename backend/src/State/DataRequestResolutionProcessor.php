@@ -11,10 +11,16 @@ use App\Entity\Review;
 use App\Entity\User;
 use App\Enum\DataRequestStatus;
 use App\Enum\DataRequestType;
+use App\Enum\ProfessorStatus;
+use App\Enum\ReportStatus;
 use App\Repository\DataRequestRepository;
 use App\Repository\ProfessorRepository;
 use App\Repository\ReviewCommentRepository;
 use App\Repository\ReviewRepository;
+use App\Service\CatalogModerator;
+use App\Service\Notifier;
+use App\Service\ProfessorErasure;
+use App\Service\ReportCloser;
 use App\Service\ReviewAggregate;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\SecurityBundle\Security;
@@ -41,6 +47,10 @@ final class DataRequestResolutionProcessor implements ProcessorInterface
         private readonly ReviewCommentRepository $reviewComments,
         private readonly Security $security,
         private readonly ReviewAggregate $aggregate,
+        private readonly ProfessorErasure $erasure,
+        private readonly CatalogModerator $catalogModerator,
+        private readonly ReportCloser $reportCloser,
+        private readonly Notifier $notifier,
     ) {
     }
 
@@ -68,21 +78,24 @@ final class DataRequestResolutionProcessor implements ProcessorInterface
             $dataRequest->setProfessor($this->resolveProfessor($data->professorId));
         }
 
-        match ($data->action) {
-            'move_to_in_review' => $this->moveToInReview($dataRequest),
-            'verify_identity' => $this->verifyIdentity($dataRequest, $admin),
-            'revert_to_pending' => $this->revertToPending($dataRequest),
-            'reject' => $this->reject($dataRequest),
-            'resolve' => $this->resolve($dataRequest),
-            default => throw new ConflictHttpException(sprintf('Acción desconocida: "%s".', $data->action)),
-        };
-
-        // Una acción sin nota no debe borrar la que ya había.
+        // Antes que la acción: el motivo de un rechazo va en su correo, y una
+        // supresión tiene que poder borrar la nota. Sin nota, se conserva la que
+        // había.
         if (null !== $data->resolutionNote) {
             $dataRequest->setResolutionNote($data->resolutionNote);
         }
 
+        match ($data->action) {
+            'move_to_in_review' => $this->moveToInReview($dataRequest),
+            'verify_identity' => $this->verifyIdentity($dataRequest, $admin),
+            'revert_to_pending' => $this->revertToPending($dataRequest),
+            'reject' => $this->reject($dataRequest, $admin),
+            'resolve' => $this->resolve($dataRequest, $admin),
+            default => throw new ConflictHttpException(sprintf('Acción desconocida: "%s".', $data->action)),
+        };
+
         $this->entityManager->flush();
+        $this->notifier->send();
 
         return $dataRequest;
     }
@@ -114,16 +127,31 @@ final class DataRequestResolutionProcessor implements ProcessorInterface
         $dataRequest->setStatus(DataRequestStatus::Pending);
     }
 
-    private function reject(DataRequest $dataRequest): void
+    private function reject(DataRequest $dataRequest, User $admin): void
     {
         if (!\in_array($dataRequest->getStatus(), [DataRequestStatus::Pending, DataRequestStatus::InReview], true)) {
             throw new ConflictHttpException('Solo se puede rechazar una solicitud pending o in_review.');
         }
 
-        $dataRequest->setStatus(DataRequestStatus::Rejected)->setResolvedAt(new \DateTimeImmutable());
+        $dataRequest->setStatus(DataRequestStatus::Rejected)
+            ->setResolvedBy($admin)
+            ->setResolvedAt(new \DateTimeImmutable());
+
+        // Art. 12.4 RGPD: hay que decir que no se atiende, por qué y ante quién
+        // se puede reclamar. La nota de resolución es interna y no se envía: si
+        // el motivo es otro, el admin tiene que contarlo aparte.
+        $this->notifier->queue(
+            $dataRequest->getRequesterEmail(),
+            'Sobre tu solicitud en DocentRate',
+            sprintf(
+                "Hola:\n\nHemos revisado tu %s del %s y no la hemos podido atender. Suele ser porque no hemos podido comprobar la identidad de quien la envía.\n\nPuedes enviar otra desde la web con más información. Si no estás de acuerdo, también puedes reclamar ante la Agencia Española de Protección de Datos (www.aepd.es).",
+                $dataRequest->getType()->label(),
+                $dataRequest->getCreatedAt()->format('d/m/Y'),
+            ),
+        );
     }
 
-    private function resolve(DataRequest $dataRequest): void
+    private function resolve(DataRequest $dataRequest, User $admin): void
     {
         if (DataRequestStatus::InReview !== $dataRequest->getStatus()) {
             throw new ConflictHttpException('Solo se puede resolver una solicitud en revisión (in_review).');
@@ -136,16 +164,59 @@ final class DataRequestResolutionProcessor implements ProcessorInterface
             throw new ConflictHttpException('No se puede resolver sin verificar antes la identidad del solicitante.');
         }
 
-        if (DataRequestType::Supresion === $dataRequest->getType()) {
-            $professor = $dataRequest->getProfessor();
-            if (null === $professor) {
-                throw new ConflictHttpException('Una supresión requiere un Professor asociado para saber qué anonimizar.');
-            }
-
-            $this->applySupresion($professor);
+        $professor = $dataRequest->getProfessor();
+        $withdraws = \in_array($dataRequest->getType(), [DataRequestType::Supresion, DataRequestType::Oposicion], true);
+        if ($withdraws && null === $professor) {
+            throw new ConflictHttpException('Asocia antes la ficha del docente: sin ella no se sabe qué hay que retirar.');
         }
 
-        $dataRequest->setStatus(DataRequestStatus::Resolved)->setResolvedAt(new \DateTimeImmutable());
+        $dataRequest->setStatus(DataRequestStatus::Resolved)
+            ->setResolvedBy($admin)
+            ->setResolvedAt(new \DateTimeImmutable());
+
+        $this->notifyResolved($dataRequest);
+
+        if ($withdraws) {
+            DataRequestType::Supresion === $dataRequest->getType()
+                ? $this->applySupresion($professor, $dataRequest, $admin)
+                : $this->applyOposicion($professor, $admin);
+        }
+    }
+
+    private function notifyResolved(DataRequest $dataRequest): void
+    {
+        $this->notifier->queue(
+            $dataRequest->getRequesterEmail(),
+            'Hemos resuelto tu solicitud en DocentRate',
+            sprintf(
+                "Hola:\n\nHemos resuelto tu %s del %s. %s",
+                $dataRequest->getType()->label(),
+                $dataRequest->getCreatedAt()->format('d/m/Y'),
+                match ($dataRequest->getType()) {
+                    DataRequestType::Supresion => 'Hemos borrado tu nombre y tu ficha, junto con sus valoraciones, y nadie podrá volver a proponerla. También hemos borrado tus datos de contacto, así que este es el último mensaje que recibes sobre esto.',
+                    DataRequestType::Oposicion => 'Tu ficha y sus valoraciones ya no son públicas, y no se admiten reseñas nuevas.',
+                    DataRequestType::Rectificacion => 'Hemos corregido los datos que nos indicaste.',
+                    DataRequestType::Acceso => 'Te enviamos la información que tenemos sobre ti en un correo aparte.',
+                    DataRequestType::Replica => 'Hemos cerrado la petición con lo que hemos hablado contigo.',
+                },
+            ),
+        );
+    }
+
+    /**
+     * Art. 21 RGPD: la ficha deja de ser pública, y con ella sus vínculos y
+     * reseñas (visibilidad calculada al leer). ProfessorModerationProcessor no
+     * permite restaurarla.
+     */
+    private function applyOposicion(Professor $professor, User $admin): void
+    {
+        if (ProfessorStatus::Rejected !== $professor->getStatus()) {
+            $professor->setStatus(ProfessorStatus::Hidden);
+        }
+        $professor->setNeedsReview(false);
+
+        $this->catalogModerator->rejectPendingOf($professor);
+        $this->reportCloser->closePendingOf($professor, ReportStatus::Resolved, $admin);
     }
 
     /**
@@ -170,7 +241,7 @@ final class DataRequestResolutionProcessor implements ProcessorInterface
      * entidad, sin mirar el deleted_at de la reseña— seguirían siendo
      * públicos después de una supresión "completada".
      */
-    private function applySupresion(Professor $professor): void
+    private function applySupresion(Professor $professor, DataRequest $dataRequest, User $admin): void
     {
         $filters = $this->entityManager->getFilters();
         $filterWasEnabled = $filters->isEnabled('soft_delete');
@@ -180,15 +251,12 @@ final class DataRequestResolutionProcessor implements ProcessorInterface
 
         try {
             $this->eraseReviewsOf($professor);
+            $this->erasure->erase($professor, $dataRequest, $admin);
         } finally {
             if ($filterWasEnabled) {
                 $filters->enable('soft_delete');
             }
         }
-
-        // Sin corchetes ni otros símbolos: Professor::$fullName tiene un
-        // Assert\Regex restrictivo (Sprint 4, I4.1) que no los admite.
-        $professor->setFullName('Datos suprimidos por solicitud RGPD');
     }
 
     private function eraseReviewsOf(Professor $professor): void
