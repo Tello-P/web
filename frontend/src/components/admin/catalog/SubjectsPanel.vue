@@ -48,7 +48,7 @@ async function add() {
         <CatalogRow v-for="s in subjects" :key="s.id" :name="s.name" :detail="`Curso ${s.year}`" :status="statusLabel(s.status, 'subject')">
           <ModerationActions :id="s.id" type="subject" :name="s.name" :status="s.status" :reload="reload" />
           <EditItem :id="s.id" type="subject" :about="s.name" :reload="reload" />
-          <DeleteAction :id="s.id" kind="subjects" :name="s.name" conflict="Tiene docentes o denuncias: no se puede borrar. Puedes retirarla." :reload="reload" />
+          <DeleteAction :id="s.id" kind="subjects" :name="s.name" text="No se puede deshacer. Si tiene docentes o denuncias no se borrará: retírala." :reload="reload" />
         </CatalogRow>
       </ul>
     </LoadState>

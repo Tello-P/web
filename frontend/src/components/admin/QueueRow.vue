@@ -6,12 +6,12 @@ import { statusLabel, TYPE_LABELS } from '../../utils/admin'
 import AdminAction from './AdminAction.vue'
 import EditItem from './EditItem.vue'
 import ModerationActions from './ModerationActions.vue'
-import QueuedReview from './QueuedReview.vue'
 import ReportEntry from './ReportEntry.vue'
+import ReviewContent from './ReviewContent.vue'
 
 const { item, reload } = defineProps<{ item: QueueItem; reload: () => Promise<void> }>()
 
-const sheet = computed(() => (item.type === 'professor' || item.type === 'spike' ? { name: 'admin-professor', params: { id: item.id } } : null))
+const sheet = computed(() => (item.professor ? { name: 'admin-professor', params: { id: item.professor.id } } : null))
 const editable = computed(() => (['professor', 'degree', 'subject'] as const).find((t) => t === item.type))
 
 async function hideReview() {
@@ -37,21 +37,21 @@ async function hideReview() {
       <p v-if="item.proposedBy" class="mt-1 text-note text-ink-soft">
         Lo propuso <RouterLink class="link" :aria-label="`esta cuenta, la que propuso ${item.summary}`" :to="{ name: 'admin-people', query: { cuenta: item.proposedBy.id } }">esta cuenta</RouterLink>.
       </p>
-      <div v-if="item.type === 'review'" class="mt-4"><QueuedReview :id="item.id" :summary="item.summary" /></div>
+      <ReviewContent v-if="item.review" :review="item.review" class="mt-4" />
       <ul v-if="item.reports.length && item.type !== 'spike' && item.type !== 'professor_subject'" class="mt-4 space-y-3" aria-label="Denuncias pendientes">
         <ReportEntry v-for="r in item.reports" :key="r.id" :report="r" :target="item.type" :status="item.status" :reload="reload" />
       </ul>
     </div>
     <div class="flex flex-wrap content-start items-center gap-x-4 gap-y-2">
-      <template v-if="item.type === 'spike'">
+      <template v-if="item.type === 'spike' && sheet">
         <p class="basis-full text-note text-ink-soft">Muchas reseñas de golpe pueden ser una campaña. El aviso se quita solo al cabo de un día.</p>
-        <RouterLink class="link inline-flex min-h-11 items-center font-semibold" :to="{ ...sheet!, hash: '#resenas' }">Ver sus reseñas</RouterLink>
+        <RouterLink class="link inline-flex min-h-11 items-center font-semibold" :to="{ ...sheet, hash: '#resenas' }">Ver sus reseñas</RouterLink>
       </template>
       <template v-else-if="item.type === 'review'">
         <AdminAction v-if="item.status === 'published'" label="Ocultar la reseña" :about="item.summary" :run="hideReview" />
         <p v-else class="text-note text-ink-soft">Ya está oculta. Se restaura desde la página del docente.</p>
       </template>
-      <template v-else>
+      <template v-else-if="item.type !== 'spike'">
         <ModerationActions :id="item.id" :type="item.type" :name="item.summary" :status="item.status" :reported="item.reported" :proposed="!!item.proposedBy" :reload="reload" />
         <EditItem v-if="editable" :id="item.id" :type="editable" :about="item.summary" :reload="reload" />
       </template>

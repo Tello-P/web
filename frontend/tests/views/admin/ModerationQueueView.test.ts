@@ -1,10 +1,10 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import ModerationQueueView from '../../../src/views/admin/ModerationQueueView.vue'
 import type { ModerationQueueItem } from '../../../src/types/api'
 import { collection, reply } from '../../support/server'
 import { server } from '../../support/context'
-import { degree, professor, queueItem, searchResult, subject } from '../../support/fixtures'
+import { degree, professor, queueItem, subject, withoutNulls } from '../../support/fixtures'
 import { adminReview, confirmed, dialog, labels, outcome, row, stubDialogs } from '../../support/admin'
 import { click, field, fill, link, mountView, page, pageText } from '../../support/mount'
 
@@ -13,15 +13,11 @@ stubDialogs()
 const QUEUE = 'GET /api/admin/moderation'
 const reports: ModerationQueueItem['reports'] = [{ id: 'rep1', reason: 'wrong_data', text: 'El apellido es otro.', createdAt: '2026-05-01T10:00:00+00:00' }]
 const reported = (o: Partial<ModerationQueueItem>) => queueItem({ status: 'published', reported: true, reports, ...o })
-const review = reported({ type: 'review', id: 'r1', summary: 'Reseña sobre Marta Ruiz', context: 'Cálculo · Informática · UDP' })
+const review = reported({ type: 'review', id: 'r1', summary: 'Reseña sobre Marta Ruiz', context: 'Cálculo · Informática · UDP', professor: { id: 'p1', fullName: 'Marta Ruiz' }, review: withoutNulls(adminReview({ explainsWell: true })) })
 
 const setup = () => mountView(ModerationQueueView, { path: '/admin/moderation', session: 'admin' })
 /** Primero la cola con `items`; tras la acción, vacía. */
 const queue = (...items: ModerationQueueItem[]) => server.sequence(QUEUE, reply(collection(items)), reply(collection([])))
-
-beforeEach(() => {
-  server.on('GET /api/professors/search', reply(collection([searchResult()]))).on('GET /api/admin/reviews', reply(collection([adminReview()])))
-})
 
 it('vacía, y si no carga lo dice y deja reintentar', async () => {
   server.sequence(QUEUE, reply(null, 500), reply(collection([])))
@@ -33,21 +29,22 @@ it('vacía, y si no carga lo dice y deja reintentar', async () => {
 })
 
 it('separa lo denunciado, los picos y lo propuesto', async () => {
-  queue(reported({}), queueItem({ type: 'spike', summary: 'Eva Sanz', context: '17 reseñas', status: 'published' }), queueItem({ type: 'degree', id: 'd1', summary: 'Física', proposedBy: { id: 'a1' } }))
+  queue(reported({}), queueItem({ type: 'spike', summary: 'Eva Sanz', context: '17 reseñas', status: 'published', professor: { id: 'p2', fullName: 'Eva Sanz' } }), queueItem({ type: 'degree', id: 'd1', summary: 'Física', proposedBy: { id: 'a1' } }))
   await setup()
   expect(page().findAll('h2').map((h) => h.text().replace(/\s+/g, ' '))).toEqual(['Denunciado 1', 'Picos de reseñas 1', 'Propuesto por estudiantes 1'])
-  expect(link(row('Pico de reseñas: Eva Sanz'), 'Ver sus reseñas').attributes('href')).toBe('/admin/professors/p1#resenas')
+  expect(link(row('Pico de reseñas: Eva Sanz'), 'Ver sus reseñas').attributes('href')).toBe('/admin/professors/p2#resenas')
   expect(link(row('Grado: Física'), 'esta cuenta').attributes('href')).toBe('/admin/people?cuenta=a1')
   expect(row('Docente: Marta Ruiz').text()).toContain('El apellido es otro.')
 })
 
 describe('acciones según tipo y estado', () => {
   const REPORT = ['Dar la razón', 'Desestimar', 'Añadir nota interna']
+  const DATA = ['Ya lo he corregido', ...REPORT]
   it.each([
     ['Docente: Marta Ruiz', queueItem(), ['Aprobar', 'Rechazar', 'Corregir datos']],
-    ['Docente: Marta Ruiz', reported({}), [...REPORT, 'Dejar como está', 'Ocultar la ficha', 'Rechazar', 'Corregir datos']],
-    ['Docente: Marta Ruiz', reported({ status: 'hidden' }), [...REPORT, 'Restaurar la ficha', 'Corregir datos']],
-    ['Asignatura: Marta Ruiz', reported({ type: 'subject' }), [...REPORT, 'Retirar', 'Corregir datos']],
+    ['Docente: Marta Ruiz', reported({}), [...DATA, 'Dejar como está', 'Ocultar la ficha', 'Rechazar', 'Corregir datos']],
+    ['Docente: Marta Ruiz', reported({ status: 'hidden' }), [...DATA, 'Restaurar la ficha', 'Corregir datos']],
+    ['Asignatura: Marta Ruiz', reported({ type: 'subject' }), ['Ya lo he corregido', 'Desestimar', 'Añadir nota interna', 'Retirar', 'Corregir datos']],
     ['Vínculo: Marta Ruiz', queueItem({ type: 'professor_subject' }), ['Aprobar', 'Rechazar']],
     ['Reseña: Reseña sobre Marta Ruiz', review, [...REPORT, 'Ocultar la reseña']],
     ['Reseña: Reseña sobre Marta Ruiz', { ...review, status: 'hidden' }, REPORT],
@@ -150,7 +147,16 @@ describe('denuncias', () => {
     expect(server.bodies(RESOLVE)).toEqual([{ action: 'uphold' }])
     expect(outcome()).toContain('La ficha del docente está oculta')
   })
-  it.each([[reported({ type: 'subject' }), 'La asignatura sigue publicada'], [review, 'La reseña está oculta'], [reported({ type: 'degree' }), 'El grado sigue publicado']])('sobre lo demás no pregunta', async (item, text) => {
+  it.each([[{}], [{ type: 'subject' as const }], [{ type: 'degree' as const }]])('con el dato ya corregido da la razón sin retirar nada', async (o) => {
+    queue(reported(o))
+    server.on(RESOLVE, reply({}))
+    await setup()
+    await click(page(), 'Ya lo he corregido')
+    await flushPromises()
+    expect(server.bodies(RESOLVE)).toEqual([{ action: 'correct' }])
+    expect(outcome()).toContain('no se retira nada')
+  })
+  it.each([[review, 'La reseña está oculta'], [reported({ status: 'hidden' }), 'La ficha del docente está oculta']])('si no se retira una ficha pública, dar la razón no pregunta', async (item, text) => {
     queue(item)
     server.on(RESOLVE, reply({}))
     await setup()
@@ -177,26 +183,15 @@ describe('denuncias', () => {
   })
 })
 
-describe('reseña denunciada', () => {
-  it('enseña lo que dice y quién la escribió, sin salir de la cola', async () => {
-    server.on('GET /api/professors/search', reply(collection([searchResult({ id: 'p0', fullName: 'Marta Ruizo' }), searchResult({ id: 'p9' }), searchResult()])))
-      .on('GET /api/admin/reviews', ({ params }) => reply(collection(params.professor === 'p1' ? [adminReview({ id: 'otra' }), adminReview({ explainsWell: true })] : [])))
-    queue(review)
-    await setup()
-    const text = row('Reseña: Reseña sobre Marta Ruiz').text()
-    expect(text).toContain('Curso 2025‑26')
-    expect(text).toContain('explica bien')
-    expect(link(page(), 'cuenta con 4 reseñas').attributes('href')).toBe('/admin/people?cuenta=a1')
-    // Solo se miran los docentes que se llaman exactamente así.
-    expect(server.callsTo('GET /api/admin/reviews').map((c) => c.params.professor)).toEqual(['p9', 'p1'])
-  })
-  it('si no aparece, lo dice y deja reintentar sin bloquear la decisión', async () => {
-    server.on('GET /api/admin/reviews', reply(collection([])))
-    queue(review)
-    await setup()
-    expect(pageText()).toContain('No se ha podido cargar lo que dice la reseña.')
-    expect(labels(row('Reseña: Reseña sobre Marta Ruiz'))).toContain('Ocultar la reseña')
-  })
+it('la reseña denunciada enseña lo que dice y quién la escribió, sin salir de la cola', async () => {
+  queue(review)
+  await setup()
+  const text = row('Reseña: Reseña sobre Marta Ruiz').text()
+  expect(text).toContain('Curso 2025‑26')
+  expect(text).toContain('explica bien')
+  expect(link(page(), 'Reseña sobre Marta Ruiz').attributes('href')).toBe('/admin/professors/p1')
+  expect(link(page(), 'cuenta con 4 reseñas').attributes('href')).toBe('/admin/people?cuenta=a1')
+  expect(server.calls).toHaveLength(1)
 })
 
 describe('corregir datos', () => {

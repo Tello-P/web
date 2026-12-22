@@ -11,15 +11,13 @@ import FieldError from '../ui/FieldError.vue'
  * anunciarlo. Con `confirm`, pregunta antes diciendo la consecuencia: solo para
  * lo que no tiene vuelta atrás o avisa a alguien.
  */
-const { label, about = '', run, check = undefined, variant = 'secondary', confirm = undefined, conflict = undefined } = defineProps<{
+const { label, about = '', run, check = undefined, variant = 'secondary', confirm = undefined } = defineProps<{
   label: string
   run: () => Promise<string>
   /** Antes de nada: si devuelve false, no sigue. */
   check?: () => boolean
   variant?: 'primary' | 'secondary' | 'quiet'
   confirm?: { title: string; text: string; points?: string[] }
-  /** Qué decir si choca con otra cosa en la base de datos. */
-  conflict?: string
   /** A qué se refiere, para quien no ve la fila. */
   about?: string
 }>()
@@ -57,7 +55,7 @@ async function go() {
       next.find((el): el is HTMLElement => !!el?.isConnected && el.hasAttribute('tabindex'))?.focus()
     }
   } catch (e) {
-    error.value = adminError(e, 'No se ha podido hacer. Inténtalo de nuevo.', conflict)
+    error.value = adminError(e, 'No se ha podido hacer. Inténtalo de nuevo.')
   } finally {
     busy.value = false
   }

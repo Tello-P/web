@@ -1,19 +1,12 @@
-import { describe, expect, it } from 'vitest'
+import { expect, it } from 'vitest'
 import { adminError, daysLeft, pendingFirst, statusLabel, yearError } from '../../src/utils/admin'
 
 const failure = (status: number, detail?: string) => ({ response: { status, data: { detail } } })
 
-describe('errores', () => {
-  it('nunca enseña el SQL de los 409 de la base de datos', () => {
-    const sql = failure(409, 'An exception occurred while executing a query: SQLSTATE[23505]: Unique violation')
-    expect(adminError(sql, 'No se pudo.', 'Ya existe.')).toBe('Ya existe.')
-    expect(adminError(sql, 'No se pudo.')).toBe('No se pudo.')
-  })
-  it('respeta el motivo del servidor y explica un 404', () => {
-    expect(adminError(failure(409, 'Aprueba antes el grado.'), 'x', 'y')).toBe('Aprueba antes el grado.')
-    expect(adminError(failure(404), 'x')).toContain('Ya no existe')
-    expect(adminError(failure(500, 'Internal'), 'x')).toBe('x')
-  })
+it('respeta el motivo del servidor y explica un 404', () => {
+  expect(adminError(failure(409, 'Aprueba antes el grado.'), 'x')).toBe('Aprueba antes el grado.')
+  expect(adminError(failure(404), 'x')).toContain('Ya no existe')
+  expect(adminError(failure(500, 'Internal'), 'x')).toBe('x')
 })
 
 it('el plazo cuenta días hacia arriba y es negativo si ya pasó', () => {

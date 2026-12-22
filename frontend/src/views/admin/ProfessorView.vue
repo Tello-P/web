@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, watch } from 'vue'
-import { getCatalogItem, getReplies, listCatalog, listReviewsOf } from '../../api/admin'
+import { getCatalogItem, getReply, listCatalog, listReviewsOf } from '../../api/admin'
 import AdminPage from '../../components/admin/AdminPage.vue'
 import AdminReviewList from '../../components/admin/AdminReviewList.vue'
 import EditItem from '../../components/admin/EditItem.vue'
@@ -15,15 +15,21 @@ import { plural } from '../../utils/ratings'
 const { id } = defineProps<{ id: string }>()
 
 async function loadSheet() {
-  const [professor, links, replies] = await Promise.all([
-    getCatalogItem('professors', id), listCatalog('professor_subjects', { professor: id }), getReplies(id),
+  const [professor, links] = await Promise.all([getCatalogItem('professors', id), listCatalog('professor_subjects', { professor: id })])
+  const [subjects, replies] = await Promise.all([
+    Promise.all(links.map((l) => getCatalogItem('subjects', l.subject))), Promise.all(links.map((l) => getReply(l.id))),
   ])
-  const subjects = await Promise.all(links.map((l) => getCatalogItem('subjects', l.subject)))
   const degrees = new Map(await Promise.all([...new Set(subjects.map((s) => s.degree))].map(async (iri) => [iri, await getCatalogItem('degrees', iri)] as const)))
   return {
     professor,
-    // Sin clave: la API no la enseña (el vínculo, o algo de lo que cuelga, no es público).
-    links: links.map((l, i) => ({ ...l, name: subjects[i].name, year: subjects[i].year, degree: degrees.get(subjects[i].degree)!.name, reply: replies?.[l['@id']] })),
+    links: links.map((l, i) => {
+      const subject = subjects[i]
+      const degree = degrees.get(subject.degree)!
+      return {
+        ...l, name: subject.name, year: subject.year, degree: degree.name, reply: replies[i],
+        isPublic: [professor, l, subject, degree].every((x) => x.status === 'published'),
+      }
+    }),
   }
 }
 const { data: sheet, loading, error, reload } = useLoad(loadSheet, 'No se ha podido cargar la ficha.')
@@ -66,8 +72,7 @@ const counts = computed(() => {
               <div class="flex flex-wrap items-center gap-x-5 gap-y-2 md:row-start-1 md:col-start-2">
                 <ModerationActions :id="l.id" type="professor_subject" :name="`${sheet.professor.fullName} en ${l.name}`" :status="l.status" :reload="reload" />
               </div>
-              <ReplyEditor v-if="l.reply !== undefined" class="min-w-0 md:col-span-2" :link-id="l.id" :subject="l.name" :professor="sheet.professor.fullName" :reply="l.reply" :reload="reload" />
-              <p v-else class="text-note text-ink-soft md:col-span-2">Mientras no sea pública, aquí no se puede ver ni cambiar su respuesta.</p>
+              <ReplyEditor class="min-w-0 md:col-span-2" :link-id="l.id" :subject="l.name" :professor="sheet.professor.fullName" :reply="l.reply" :is-public="l.isPublic" :reload="reload" />
             </li>
           </ul>
         </section>

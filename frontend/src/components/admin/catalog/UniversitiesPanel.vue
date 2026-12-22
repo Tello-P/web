@@ -67,7 +67,7 @@ const describe = (domains: UniversityDomain[]) => (domains.length ? domains.map(
           <div class="min-w-0 flex-[1_1_16rem]"><TextField v-model="edited.name" label="Nombre" maxlength="255" :error="errors.edited.name" /></div>
           <div class="w-36"><TextField v-model="edited.acronym" label="Siglas" maxlength="20" :error="errors.edited.acronym" /></div>
         </EditToggle>
-        <DeleteAction kind="universities" :id="u.id" :name="u.name" text="Se borran también sus dominios de correo. No se puede deshacer." conflict="Tiene grados o cuentas: no se puede borrar." :reload="reload" />
+        <DeleteAction kind="universities" :id="u.id" :name="u.name" text="Se borran también sus dominios de correo. Si tiene grados o cuentas, no se borrará." :reload="reload" />
         <template #below><DomainManager v-if="open === u.id" :university="u" :domains="u.domains" :reload="reload" /></template>
       </CatalogRow>
     </ul>

@@ -64,7 +64,7 @@ async function add() {
         <!-- Ocultar o rechazar una ficha publicada se hace desde ella, viendo sus reseñas. -->
         <ModerationActions v-if="p.status !== 'published'" :id="p.id" type="professor" :name="p.fullName" :status="p.status" :reload="reload" />
         <EditItem :id="p.id" type="professor" :about="p.fullName" :reload="reload" />
-        <DeleteAction :id="p.id" kind="professors" :name="p.fullName" conflict="Tiene asignaturas o denuncias: no se puede borrar. Puedes ocultar la ficha." :reload="reload" />
+        <DeleteAction :id="p.id" kind="professors" :name="p.fullName" text="No se puede deshacer. Si tiene asignaturas o denuncias no se borrará: oculta la ficha." :reload="reload" />
       </CatalogRow>
     </ul>
   </LoadState>

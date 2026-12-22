@@ -9,7 +9,7 @@ export type ModerableType = Exclude<ModerationQueueItem['type'], 'spike'>
 export type ModerationAction = 'approve' | 'reject' | 'hide' | 'restore' | 'dismiss'
 export type ReportTarget = 'professor' | 'degree' | 'subject' | 'review'
 /** En `spike`, `id` es el del docente. */
-export type QueueItem = ModerationQueueItem & { status: ProfessorStatus }
+export type QueueItem = ModerationQueueItem & { status: ProfessorStatus; review?: AdminReview | null }
 export type QueueReport = QueueItem['reports'][number]
 
 export type DataRequest = BaseDataRequest & { createdAt?: string; resolvedAt?: string | null }

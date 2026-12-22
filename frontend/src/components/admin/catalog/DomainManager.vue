@@ -14,7 +14,6 @@ import DeleteAction from './DeleteAction.vue'
 const { university, reload } = defineProps<{ university: University; domains: UniversityDomain[]; reload: () => Promise<void> }>()
 
 const kinds = Object.entries(DOMAIN_KINDS).map(([value, text]) => ({ value: value as DomainKind, text }))
-const TAKEN = 'Ese dominio ya está dado de alta, aquí o en otra universidad.'
 const added = reactive({ domain: '', kind: 'student' as DomainKind })
 const edited = reactive({ domain: '', kind: 'student' as DomainKind })
 const errors = ref({ added: '', edited: '' })
@@ -55,14 +54,14 @@ function start(d: UniversityDomain) {
     <ul>
       <li v-for="d in domains" :key="d.id" class="flex flex-wrap items-center gap-x-5 gap-y-1" data-row tabindex="-1">
         <p class="min-w-0 break-all"><strong class="font-semibold">{{ d.domain }}</strong> <span class="text-note text-ink-soft">{{ DOMAIN_KINDS[d.kind] }}</span></p>
-        <EditToggle :about="d.domain" :start="() => start(d)" :check="() => check('edited')" :run="() => save(d.id)" :conflict="TAKEN">
+        <EditToggle :about="d.domain" :start="() => start(d)" :check="() => check('edited')" :run="() => save(d.id)">
           <div class="min-w-0 flex-[1_1_14rem]"><TextField v-model="edited.domain" label="Dominio" :error="errors.edited" /></div>
           <div class="min-w-0 flex-[1_1_14rem]"><SelectField v-model="edited.kind" label="De quién es" :options="kinds" /></div>
         </EditToggle>
-        <DeleteAction kind="university_domains" :id="d.id" :name="d.domain" text="Quien tenga ese correo ya no podrá registrarse. Las cuentas que ya existen siguen igual." conflict="No se puede borrar." :reload="reload" />
+        <DeleteAction kind="university_domains" :id="d.id" :name="d.domain" text="Quien tenga ese correo ya no podrá registrarse. Las cuentas que ya existen siguen igual." :reload="reload" />
       </li>
     </ul>
-    <InlineForm label="Añadir dominio" class="mt-3 max-w-reading" :check="() => check('added')" :run="add" :conflict="TAKEN">
+    <InlineForm label="Añadir dominio" class="mt-3 max-w-reading" :check="() => check('added')" :run="add">
       <div class="min-w-0 flex-[1_1_14rem]"><TextField v-model="added.domain" label="Dominio nuevo" placeholder="alumnos.universidad.es" autocomplete="off" :error="errors.added" /></div>
       <div class="min-w-0 flex-[1_1_14rem]"><SelectField v-model="added.kind" label="De quién es" :options="kinds" /></div>
     </InlineForm>

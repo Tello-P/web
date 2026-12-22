@@ -1,32 +1,38 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { resolveReport } from '../../api/admin'
 import type { QueueReport, ReportTarget } from '../../types/admin'
 import { formatMoment, REASONS } from '../../utils/admin'
 import AdminAction from './AdminAction.vue'
 import NoteField from './NoteField.vue'
 
-/** Una denuncia pendiente: por qué, el texto privado y las dos decisiones posibles. */
-const { report, target, status = 'published', reload } = defineProps<{
+/** Una denuncia pendiente: por qué, el texto privado y las decisiones posibles. */
+const { report, target, status = 'published', gone = false, reload } = defineProps<{
   report: QueueReport
   target: ReportTarget
   /** Estado de lo denunciado: si ya no es público, dar la razón no retira nada más. */
   status?: string
+  /** Reseña que su autor ya ha borrado: se da la razón sin nada que retirar, que es lo que admite la API. */
+  gone?: boolean
   reload: () => Promise<void>
 }>()
 const note = ref('')
 
-const upheld: Record<ReportTarget, string> = {
-  professor: 'Denuncia aceptada. La ficha del docente está oculta.',
-  review: 'Denuncia aceptada. La reseña está oculta y ya no cuenta en la nota.',
-  subject: 'Denuncia aceptada. La asignatura sigue publicada: corrige sus datos o recházala.',
-  degree: 'Denuncia aceptada. El grado sigue publicado: corrige sus datos o recházalo.',
+/** Una reseña no se corrige; en una asignatura o un grado, dar la razón nunca retira nada. */
+const correctable = computed(() => target !== 'review')
+const withdrawable = computed(() => target === 'review' || target === 'professor')
+
+const OUTCOMES = {
+  uphold: { professor: 'Denuncia aceptada. La ficha del docente está oculta.', review: 'Denuncia aceptada. La reseña está oculta y ya no cuenta en la nota.' },
+  correct: 'Denuncia aceptada: el dato ya está bien y no se retira nada.',
+  dismiss: 'Denuncia desestimada. El contenido se queda como estaba.',
 }
 
-async function decide(action: 'uphold' | 'dismiss') {
-  await resolveReport(report.id, action, note.value)
+async function decide(action: keyof typeof OUTCOMES) {
+  await resolveReport(report.id, gone && action === 'uphold' ? 'correct' : action, note.value)
   await reload()
-  return action === 'uphold' ? upheld[target] : 'Denuncia desestimada. El contenido se queda como estaba.'
+  if (gone && action === 'uphold') return 'Denuncia aceptada. La reseña ya estaba borrada.'
+  return action === 'uphold' ? OUTCOMES.uphold[target as 'professor' | 'review'] : OUTCOMES[action]
 }
 </script>
 
@@ -39,11 +45,12 @@ async function decide(action: 'uphold' | 'dismiss') {
     <p v-if="report.text" class="mt-1 max-w-[70ch] break-words whitespace-pre-line">{{ report.text }}</p>
     <p v-else class="mt-1 text-note text-ink-soft">Sin explicación.</p>
     <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
+      <AdminAction v-if="correctable" label="Ya lo he corregido" :about="REASONS[report.reason]" :run="() => decide('correct')" />
       <AdminAction
-        label="Dar la razón" :about="REASONS[report.reason]" :run="() => decide('uphold')"
+        v-if="withdrawable" label="Dar la razón" :about="REASONS[report.reason]" :run="() => decide('uphold')"
         :confirm="target === 'professor' && status === 'published' ? {
           title: '¿Ocultar la ficha del docente?',
-          text: 'Dar la razón retira la ficha entera, con todas sus reseñas. Si solo hay un dato mal, corrígelo y desestima la denuncia.',
+          text: 'Dar la razón retira la ficha entera, con todas sus reseñas. Si solo hay un dato mal, corrígelo y pulsa «Ya lo he corregido».',
           points: ['Podrás restaurarla desde la página del docente.', 'Si quien denunció dejó un correo, le diremos que tenía razón.'],
         } : undefined"
       />

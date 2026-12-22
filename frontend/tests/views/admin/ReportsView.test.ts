@@ -1,66 +1,90 @@
-import { expect, it } from 'vitest'
+import { beforeEach, describe, expect, it } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import ReportsView from '../../../src/views/admin/ReportsView.vue'
 import type { Report } from '../../../src/types/api'
-import { collection, reply } from '../../support/server'
+import { collection, reply, type Reply } from '../../support/server'
 import { server } from '../../support/context'
-import { degree, professor, professorSubject, report, subject, withoutNulls } from '../../support/fixtures'
-import { outcome, stubDialogs } from '../../support/admin'
+import { report, withoutNulls } from '../../support/fixtures'
+import { labels, outcome, stubDialogs } from '../../support/admin'
 import { buttons, click, link, mountView, page, pageText } from '../../support/mount'
 
 stubDialogs()
 const LIST = 'GET /api/reports'
+let answers: Partial<Record<Report['status'], Reply>>
 const setup = () => mountView(ReportsView, { path: '/admin/reports', session: 'admin' })
-const list = (...reports: Partial<Report>[]) => server.on(LIST, reply(collection(reports.map((r) => withoutNulls(report(r))))))
-const closed = { status: 'resolved', resolvedAt: '2026-05-02T10:00:00+00:00' } as const
+const list = (...reports: Partial<Report>[]) => reply(collection(reports.map((r) => withoutNulls(report(r)))))
 
-it.each([
-  ['Docente: Marta Ruiz', {}, '/admin/professors/p1'],
-  ['Asignatura: Cálculo', { professor: null, subject: '/api/subjects/s1' }, null],
-  ['Grado: Informática', { professor: null, degree: '/api/degrees/d1' }, null],
-  ['Reseña: Sobre Marta Ruiz, en Cálculo', { professor: null, review: '/api/reviews/pub1' }, '/admin/professors/p1'],
-])('%s', async (text, target, href) => {
-  list(target)
-  server.on('GET /api/professors/p1', reply(professor())).on('GET /api/subjects/s1', reply(subject())).on('GET /api/degrees/d1', reply(degree()))
-    .on('GET /api/professor_subjects/ps1', reply(professorSubject()))
-    .on('GET /api/reviews/pub1', reply({ professorSubject: '/api/professor_subjects/ps1', subject: { id: 's1', name: 'Cálculo' } }))
-  await setup()
-  expect(pageText()).toContain(text)
-  if (href) expect(link(page(), text.split(': ')[1]).attributes('href')).toBe(href)
+beforeEach(() => {
+  answers = {}
+  server.on(LIST, ({ params }) => answers[params.status as Report['status']] ?? list())
 })
 
-it('lo que ya no se puede leer no impide cerrar la denuncia', async () => {
-  list({ professor: null, review: '/api/reviews/pub1' }, { id: 'rep2', professor: null, degree: '/api/degrees/d1' })
-  server.on('GET /api/reviews/pub1', reply(null, 404)).on('GET /api/degrees/d1', reply(null, 404)).on('POST /api/reports/rep1/resolve', reply({}))
+it('identifica lo denunciado y enlaza con el docente', async () => {
+  answers.pending = list(
+    {}, { id: 'b', target: { type: 'subject', id: 's1', label: 'Cálculo' } }, { id: 'c', target: { type: 'degree', id: 'd1', label: 'Informática' } },
+    { id: 'd', target: { type: 'review', id: 'r1', label: 'Reseña sobre Eva Sanz en Cálculo', professorId: 'p2' } }, { id: 'e', target: { type: 'review', id: 'r2', label: 'Reseña borrada por su autor' } },
+  )
   await setup()
-  expect(pageText()).toContain('Una reseña que ya no es pública')
-  expect(pageText()).toContain('Algo que ya no existe')
-  await click(page(), 'Desestimar')
+  for (const t of ['Docente: Marta Ruiz', 'Asignatura: Cálculo', 'Grado: Informática', 'Reseña borrada por su autor']) expect(pageText()).toContain(t)
+  expect(link(page(), 'Marta Ruiz').attributes('href')).toBe('/admin/professors/p1')
+  expect(link(page(), 'Reseña sobre Eva Sanz en Cálculo').attributes('href')).toBe('/admin/professors/p2')
+})
+
+it('al decidir se actualizan las pendientes y el historial', async () => {
+  answers.pending = list({})
+  server.on('POST /api/reports/rep1/resolve', () => {
+    answers = { resolved: list({ status: 'resolved', resolvedAt: '2026-05-02T10:00:00+00:00' }) }
+    return reply({})
+  })
+  await setup()
+  expect(labels(page())).toEqual(['Ya lo he corregido', 'Dar la razón', 'Desestimar', 'Añadir nota interna'])
+  await click(page(), 'Ya lo he corregido')
   await flushPromises()
-  expect(server.bodies('POST /api/reports/rep1/resolve')).toEqual([{ action: 'dismiss' }])
-  expect(outcome()).toContain('Denuncia desestimada.')
-})
-
-it('el historial va de lo último a lo primero, sin acciones y por partes', async () => {
-  server.on('GET /api/professors/p1', reply(professor()))
-  list(...Array.from({ length: 21 }, (_, i) => ({
-    ...closed, id: `r${i}`, reasonOtherText: `texto ${i}.`, resolutionNote: i === 20 ? 'Corregido' : null,
-    status: i === 20 ? 'dismissed' as const : 'resolved' as const, resolvedAt: `2026-05-${String(i + 1).padStart(2, '0')}T10:00:00+00:00`,
-  })))
-  await setup()
+  expect(server.bodies('POST /api/reports/rep1/resolve')).toEqual([{ action: 'correct' }])
+  expect(outcome()).toContain('no se retira nada')
   expect(pageText()).toContain('No hay ninguna denuncia esperando.')
-  expect(pageText().indexOf('texto 20.')).toBeLessThan(pageText().indexOf('texto 19.'))
-  for (const t of ['Desestimada', 'Aceptada', 'Nota interna: Corregido']) expect(pageText()).toContain(t)
-  expect(pageText()).not.toContain('texto 0.')
-  expect(buttons(page(), /./).map((b) => b.text())).toEqual(['Ver más'])
-  await click(page(), 'Ver más')
-  expect(pageText()).toContain('texto 0.')
+  expect(pageText()).toContain('Aceptada')
 })
 
-it('vacía, y si no carga lo dice y deja reintentar', async () => {
-  server.sequence(LIST, reply(null, 500), reply(collection([])))
+it('dar la razón sobre una reseña ya borrada no intenta ocultarla: la API fallaría', async () => {
+  answers.pending = list({ target: { type: 'review', id: 'r1', label: 'Reseña borrada por su autor' } })
+  server.on('POST /api/reports/rep1/resolve', reply({}))
   await setup()
-  expect(pageText()).toContain('No se han podido cargar las denuncias.')
+  await click(page(), 'Dar la razón')
+  await flushPromises()
+  expect(server.bodies('POST /api/reports/rep1/resolve')).toEqual([{ action: 'correct' }])
+  expect(outcome()).toContain('ya estaba borrada')
+})
+
+describe('historial', () => {
+  it('va de lo último a lo primero, sin acciones y por partes', async () => {
+    const day = (n: number) => `2026-05-${String(n).padStart(2, '0')}T10:00:00+00:00`
+    answers.resolved = list(...Array.from({ length: 20 }, (_, i) => ({ id: `r${i}`, status: 'resolved' as const, reasonOtherText: `texto ${i}.`, resolvedAt: day(i + 1) })))
+    answers.dismissed = list({ id: 'x', status: 'dismissed', reasonOtherText: 'la última.', resolutionNote: 'Sin motivo', resolvedAt: day(25) })
+    await setup()
+    for (const t of ['Desestimada', 'Aceptada', 'Nota interna: Sin motivo']) expect(pageText()).toContain(t)
+    expect(pageText().indexOf('la última.')).toBeLessThan(pageText().indexOf('texto 19.'))
+    expect(pageText()).not.toContain('texto 0.')
+    expect(buttons(page(), /./).map((b) => b.text())).toEqual(['Ver más'])
+    await click(page(), 'Ver más')
+    expect(pageText()).toContain('texto 0.')
+  })
+  it('si falla, las pendientes se pueden decidir igual', async () => {
+    answers = { pending: list({}), resolved: reply(null, 500) }
+    await setup()
+    expect(pageText()).toContain('No se ha podido cargar el historial.')
+    expect(labels(page())).toContain('Desestimar')
+    answers.resolved = undefined
+    await click(page(), 'Volver a intentarlo')
+    expect(pageText()).toContain('Todavía no se ha cerrado ninguna.')
+  })
+})
+
+it('si fallan las pendientes, lo dice y deja reintentar', async () => {
+  answers.pending = reply(null, 500)
+  await setup()
+  expect(pageText()).toContain('No se han podido cargar las denuncias pendientes.')
+  answers = {}
   await click(page(), 'Volver a intentarlo')
-  expect(pageText()).toContain('Todavía no se ha cerrado ninguna.')
+  expect(pageText()).toContain('No hay ninguna denuncia esperando.')
 })

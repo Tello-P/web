@@ -12,8 +12,9 @@ const cases: Case[] = [
     route: `POST /api/${{ professor: 'professors', degree: 'degrees', subject: 'subjects', professor_subject: 'professor_subjects', review: 'reviews' }[type]}/x/moderate`,
     body: { action: 'hide' },
   })),
-  { name: 'denuncias', run: () => admin.listReports(), route: 'GET /api/reports' },
+  { name: 'denuncias', run: () => admin.listReports('pending'), route: 'GET /api/reports', params: { status: 'pending' } },
   { name: 'resolver sin nota', run: () => admin.resolveReport('x', 'dismiss', '  '), route: 'POST /api/reports/x/resolve', body: { action: 'dismiss' } },
+  { name: 'corregida', run: () => admin.resolveReport('x', 'correct'), route: 'POST /api/reports/x/resolve', body: { action: 'correct' } },
   { name: 'resolver con nota', run: () => admin.resolveReport('x', 'uphold', ' n '), route: 'POST /api/reports/x/resolve', body: { action: 'uphold', resolutionNote: 'n' } },
   { name: 'solicitudes', run: () => admin.listDataRequests(), route: 'GET /api/data_requests' },
   { name: 'paso de solicitud', run: () => admin.advanceDataRequest('x', 'resolve', { professorId: 'p1', note: 'n' }), route: 'POST /api/data_requests/x/resolve', body: { action: 'resolve', professorId: 'p1', resolutionNote: 'n' } },
@@ -54,17 +55,10 @@ describe('api/admin', () => {
   })
 })
 
-describe('respuestas de un docente', () => {
-  const SUMMARY = 'GET /api/professors/p1/summary'
-  it('van por vínculo, con null donde no hay', async () => {
-    const text = { text: 'Hola', date: '2026-01-01' }
-    server.on(SUMMARY, reply({ subjects: [{ professorSubject: 'a', reply: text }, { professorSubject: 'b', reply: null }, { professorSubject: 'c' }] }))
-    await expect(admin.getReplies('p1')).resolves.toEqual({ a: text, b: null, c: null })
-  })
-  it('una ficha sin publicar no las enseña; otro fallo no se disfraza de eso', async () => {
-    server.on(SUMMARY, reply(null, 404))
-    await expect(admin.getReplies('p1')).resolves.toBeNull()
-    server.on(SUMMARY, networkError())
-    await expect(admin.getReplies('p1')).rejects.toThrow()
-  })
+it('una respuesta que no existe es null; otro fallo no se disfraza de eso', async () => {
+  const REPLY = 'GET /api/admin/professor_subjects/l1/reply'
+  server.sequence(REPLY, reply({ text: 'Hola', date: '2026-01-01' }), reply(null, 404), networkError())
+  await expect(admin.getReply('l1')).resolves.toEqual({ text: 'Hola', date: '2026-01-01' })
+  await expect(admin.getReply('l1')).resolves.toBeNull()
+  await expect(admin.getReply('l1')).rejects.toThrow()
 })

@@ -43,7 +43,7 @@ async function add() {
 <template>
   <CatalogFilter v-model:university="university" v-model:degree="degree" v-model:subject="subject" class="mt-5" :depth="3" />
   <template v-if="subject">
-    <InlineForm label="Asociar docente" class="mt-5 max-w-reading" :check="check" :run="add" conflict="Ese docente ya está asociado a esta asignatura.">
+    <InlineForm label="Asociar docente" class="mt-5 max-w-reading" :check="check" :run="add">
       <div class="basis-full">
         <ProfessorPicker :key="pickerKey" v-model="picked" label="Docente que la da" />
         <div v-if="missing && !picked" role="alert"><FieldError :text="missing" /></div>

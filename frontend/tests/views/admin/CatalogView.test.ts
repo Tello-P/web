@@ -8,7 +8,8 @@ import { confirmed, dialog, labels, outcome, row, stubDialogs } from '../../supp
 import { button, click, field, fill, link, mountView, options, page, pageText } from '../../support/mount'
 
 stubDialogs()
-const sql = reply({ detail: 'An exception occurred while executing a query: SQLSTATE[23503]' }, 409)
+const taken = reply({ detail: 'Ya existe uno igual.' }, 409)
+const inUse = reply({ detail: 'No se puede borrar: hay contenido que depende de esto.' }, 409)
 const domain = (o = {}) => ({ '@id': '/api/university_domains/dm1', id: 'dm1', domain: 'udp.test', kind: 'student', university: '/api/universities/u1', ...o })
 
 beforeEach(() => {
@@ -64,11 +65,11 @@ describe('universidades', () => {
     await click(form, 'Guardar')
     expect(server.bodies('PUT /api/universities/u1')).toEqual([{ name: 'Universidad de Prueba', acronym: 'UPR' }])
   })
-  it('borrar avisa de los dominios y, si no se puede, dice por qué sin SQL', async () => {
-    server.on('DELETE /api/universities/u1', sql)
+  it('borrar avisa de los dominios y, si no se puede, dice por qué', async () => {
+    server.on('DELETE /api/universities/u1', inUse)
     await setup()
     expect(await confirmed(page(), 'Borrar')).toContain('Se borran también sus dominios')
-    expect(dialog().find('[role=alert]').text()).toBe('Tiene grados o cuentas: no se puede borrar.')
+    expect(dialog().find('[role=alert]').text()).toBe('No se puede borrar: hay contenido que depende de esto.')
   })
   it('si no cargan, lo dice', async () => {
     server.on('GET /api/university_domains', reply(null, 500))
@@ -96,12 +97,12 @@ describe('dominios de correo', () => {
     await submit('Añadir dominio')
     expect(server.bodies('POST /api/university_domains')).toEqual([{ domain: 'alumni.udp.test', kind: 'alumni', university: '/api/universities/u1' }])
   })
-  it('uno repetido lo dice sin SQL', async () => {
-    server.on('POST /api/university_domains', sql)
+  it('uno repetido lo dice', async () => {
+    server.on('POST /api/university_domains', taken)
     const panel = await open()
     await fill(panel, 'Dominio nuevo', 'otra.test')
     await submit('Añadir dominio')
-    expect(panel.find('[role=alert]').text()).toBe('Ese dominio ya está dado de alta, aquí o en otra universidad.')
+    expect(panel.find('[role=alert]').text()).toBe('Ya existe uno igual.')
   })
   it('se edita y se borra', async () => {
     server.on('PUT /api/university_domains/dm1', reply({})).on('DELETE /api/university_domains/dm1', reply(null, 204))
@@ -240,7 +241,7 @@ describe('vínculos', () => {
   })
   it('asocia a otro docente', async () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    server.on('GET /api/professors/search', reply(collection([searchResult({ id: 'p2' })]))).sequence('POST /api/professor_subjects', reply({}, 201), sql)
+    server.on('GET /api/professors/search', reply(collection([searchResult({ id: 'p2' })]))).sequence('POST /api/professor_subjects', reply({}, 201), taken)
     server.on('GET /api/professor_subjects', reply(collection([])))
     await open()
     expect(pageText()).toContain('Nadie la da todavía.')
@@ -257,7 +258,7 @@ describe('vínculos', () => {
     expect(server.bodies('POST /api/professor_subjects')).toEqual([{ professor: '/api/professors/p2', subject: '/api/subjects/s1' }])
     expect(field(page(), 'Docente que la da').element.value).toBe('')
     await pick()
-    expect(pageText()).toContain('Ese docente ya está asociado a esta asignatura.')
+    expect(pageText()).toContain('Ya existe uno igual.')
   })
   it('cambiar de grado vacía la asignatura', async () => {
     await open()
@@ -268,11 +269,11 @@ describe('vínculos', () => {
 
 describe('etiquetas', () => {
   it('se añaden, y una repetida lo dice', async () => {
-    server.sequence('POST /api/review_tags', reply(reviewTag({ name: 'Exigente' }), 201), sql)
+    server.sequence('POST /api/review_tags', reply(reviewTag({ name: 'Exigente' }), 201), taken)
     await setup('etiquetas')
     await submit('Añadir etiqueta')
     expect(pageText()).toContain('Escribe el nombre.')
-    for (const text of ['Etiqueta añadida: Exigente.', 'Ya existe una etiqueta con ese nombre.']) {
+    for (const text of ['Etiqueta añadida: Exigente.', 'Ya existe uno igual.']) {
       await fill(page(), 'Etiqueta nueva', ' Exigente ')
       await submit('Añadir etiqueta')
       expect(pageText()).toContain(text)
@@ -296,10 +297,10 @@ describe('etiquetas', () => {
     expect(button(page(), 'Editar').attributes('aria-label')).toBe('Editar: Clases amenas')
   })
   it('una en uso no se borra: propone retirarla', async () => {
-    server.on('DELETE /api/review_tags/t1', sql)
+    server.on('DELETE /api/review_tags/t1', inUse)
     await setup('etiquetas')
-    await confirmed(page(), 'Borrar')
-    expect(dialog().find('[role=alert]').text()).toContain('retírala en vez de borrarla')
+    expect(await confirmed(page(), 'Borrar')).toContain('no se borrará: retírala')
+    expect(dialog().find('[role=alert]').text()).toContain('No se puede borrar')
   })
   it('ninguna lo dice', async () => {
     server.on('GET /api/review_tags', reply(collection([])))

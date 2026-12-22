@@ -12,7 +12,6 @@ const { start, label = 'Editar' } = defineProps<{
   start: () => void | Promise<void>
   run: () => Promise<string>
   check: () => boolean
-  conflict?: string
 }>()
 const editing = ref(false)
 const error = ref('')
@@ -38,7 +37,7 @@ async function close() {
 <template>
   <div ref="root" :class="editing ? 'max-w-reading basis-full' : 'contents'">
     <button v-if="!editing" type="button" class="link inline-flex min-h-11 items-center" :aria-label="`${label}: ${about}`" @click="open">{{ label }}</button>
-    <InlineForm v-else label="Guardar" cancellable :run="run" :check="check" :conflict="conflict" @done="close" @cancel="close"><slot /></InlineForm>
+    <InlineForm v-else label="Guardar" cancellable :run="run" :check="check" @done="close" @cancel="close"><slot /></InlineForm>
     <div v-if="error" role="alert" class="basis-full"><FieldError :text="error" /></div>
   </div>
 </template>

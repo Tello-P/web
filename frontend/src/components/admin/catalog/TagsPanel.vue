@@ -15,7 +15,6 @@ import DeleteAction from './DeleteAction.vue'
 const { data, loading, error, reload } = useLoad(() => listCatalog('review_tags'), 'No se han podido cargar las etiquetas.')
 onMounted(reload)
 
-const TAKEN = 'Ya existe una etiqueta con ese nombre.'
 const added = ref('')
 const edited = ref('')
 const errors = ref({ added: '', edited: '' })
@@ -44,7 +43,7 @@ async function toggle(t: ReviewTag) {
 
 <template>
   <p class="mt-5 max-w-reading text-ink-soft">Describen la docencia, no a la persona. Cambiar el nombre lo cambia en todas las reseñas que ya la llevan.</p>
-  <InlineForm label="Añadir etiqueta" class="mt-4 max-w-reading" :check="() => check('added')" :run="add" :conflict="TAKEN">
+  <InlineForm label="Añadir etiqueta" class="mt-4 max-w-reading" :check="() => check('added')" :run="add">
     <div class="min-w-0 flex-1"><TextField v-model="added" label="Etiqueta nueva" maxlength="100" autocomplete="off" :error="errors.added" /></div>
   </InlineForm>
   <LoadState :loading="loading" :error="error" :ready="!!data" @retry="reload">
@@ -52,10 +51,10 @@ async function toggle(t: ReviewTag) {
     <ul class="mt-5">
       <CatalogRow v-for="t in data!" :key="t.id" :name="t.name" :status="t.active ? undefined : 'Retirada'">
         <AdminAction :label="t.active ? 'Retirar' : 'Volver a ofrecer'" variant="quiet" :about="t.name" :run="() => toggle(t)" />
-        <EditToggle :about="t.name" :start="() => { edited = t.name; errors.edited = '' }" :check="() => check('edited')" :run="() => save(t)" :conflict="TAKEN">
+        <EditToggle :about="t.name" :start="() => { edited = t.name; errors.edited = '' }" :check="() => check('edited')" :run="() => save(t)">
           <div class="min-w-0 flex-1"><TextField v-model="edited" label="Nombre de la etiqueta" maxlength="100" :error="errors.edited" /></div>
         </EditToggle>
-        <DeleteAction :id="t.id" kind="review_tags" :name="t.name" conflict="Hay reseñas que la llevan: retírala en vez de borrarla." :reload="reload" />
+        <DeleteAction :id="t.id" kind="review_tags" :name="t.name" text="No se puede deshacer. Si alguna reseña la lleva no se borrará: retírala." :reload="reload" />
       </CatalogRow>
     </ul>
   </LoadState>

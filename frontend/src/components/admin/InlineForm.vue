@@ -6,12 +6,11 @@ import BaseButton from '../ui/BaseButton.vue'
 import FieldError from '../ui/FieldError.vue'
 
 /** Formulario corto en su sitio: valida, envía, cuenta en qué ha quedado y lleva el foco al fallo. */
-const { run, check, conflict = 'Ya existe otro igual.' } = defineProps<{
+const { run, check } = defineProps<{
   label: string
   run: () => Promise<string>
   /** Rellena los errores de los campos y dice si se puede enviar. */
   check: () => boolean
-  conflict?: string
   cancellable?: boolean
 }>()
 const emit = defineEmits<{ done: []; cancel: [] }>()
@@ -34,7 +33,7 @@ async function submit() {
     outcome.value = await run()
     emit('done')
   } catch (e) {
-    error.value = adminError(e, 'No se ha podido guardar. Inténtalo de nuevo.', conflict)
+    error.value = adminError(e, 'No se ha podido guardar. Inténtalo de nuevo.')
   } finally {
     busy.value = false
   }

@@ -8,18 +8,17 @@ import { adminReview, confirmed, dialog, labels, outcome, row, stubDialogs } fro
 import { button, click, field, fill, link, mountView, page, pageText } from '../../support/mount'
 
 stubDialogs()
-const SUMMARY = 'GET /api/professors/p1/summary'
 const REVIEWS = 'GET /api/admin/reviews'
 const REPLY = '/api/admin/professor_subjects/ps1/reply'
 const BAN = 'POST /api/users/a1/ban'
 
 const setup = () => mountView(ProfessorView, { path: '/admin/professors/p1', session: 'admin', props: { id: 'p1' } })
-const replies = (text?: string) => reply({ subjects: [{ professorSubject: '/api/professor_subjects/ps1', reply: text ? { text, date: '2026-05-01' } : null }] })
+const replies = (text?: string) => (text ? reply({ text, date: '2026-05-01' }) : reply(null, 404))
 
 beforeEach(() => {
   server.on('GET /api/professors/p1', reply(professor())).on('GET /api/professor_subjects', reply(collection([professorSubject()])))
     .on('GET /api/subjects/s1', reply(subject())).on('GET /api/degrees/d1', reply(degree()))
-    .on(SUMMARY, replies()).on(REVIEWS, reply(collection([adminReview()])))
+    .on(`GET ${REPLY}`, replies()).on(REVIEWS, reply(collection([adminReview()])))
 })
 
 describe('ficha', () => {
@@ -35,14 +34,16 @@ describe('ficha', () => {
     expect(link(page(), 'ver la cola').attributes('href')).toBe('/admin/moderation')
     expect(labels(page())).toContain('Dejar como está')
   })
-  it('sin publicar no se puede leer su respuesta, y lo dice', async () => {
-    server.on('GET /api/professors/p1', reply(professor({ status: 'hidden' }))).on(SUMMARY, reply(null, 404))
+  it('sin publicar también se lee y se prepara su respuesta, avisando de cuándo se verá', async () => {
+    server.on('GET /api/professors/p1', reply(professor({ status: 'hidden' }))).on(`GET ${REPLY}`, replies('La de antes')).on(`PUT ${REPLY}`, reply({}))
       .on('GET /api/professor_subjects', reply(collection([professorSubject({ status: 'rejected' })])))
     await setup()
-    expect(pageText()).toContain('Mientras no sea pública')
     expect(pageText()).toContain('Rechazado.')
+    expect(pageText()).toContain('La de antes')
     expect(labels(page())).toContain('Restaurar la ficha')
-    expect(labels(page())).not.toContain('Escribir la respuesta')
+    await click(page(), 'Cambiar la respuesta')
+    expect(await confirmed(page(), 'Publicar la respuesta')).toContain('en cuanto sea pública')
+    expect(outcome()).toContain('Se verá cuando sea pública.')
   })
   it('sin asignaturas ni reseñas lo dice', async () => {
     server.on('GET /api/professor_subjects', reply(collection([]))).on(REVIEWS, reply(collection([])))
@@ -75,7 +76,7 @@ describe('respuesta del docente', () => {
     await fill(page(), FIELD, '  Ya no hay\nparciales. ')
     expect(pageText()).toContain('Así se verá')
     expect(pageText()).toContain('Respuesta de Marta Ruiz')
-    server.on(SUMMARY, replies('Ya no hay\nparciales.'))
+    server.on(`GET ${REPLY}`, replies('Ya no hay\nparciales.'))
     const asked = await confirmed(page(), 'Publicar la respuesta')
     expect(asked).toContain('«Identidad comprobada»')
     expect(asked).not.toContain('Sustituye')
@@ -109,7 +110,7 @@ describe('respuesta del docente', () => {
   })
 
   it('cambiarla avisa de que se pierde la anterior; cancelar no toca nada', async () => {
-    server.on(SUMMARY, replies('La de antes')).on(`PUT ${REPLY}`, reply({}))
+    server.on(`GET ${REPLY}`, replies('La de antes')).on(`PUT ${REPLY}`, reply({}))
     await setup()
     await click(page(), 'Cambiar la respuesta')
     expect(field(page(), FIELD).element.value).toBe('La de antes')
@@ -120,7 +121,7 @@ describe('respuesta del docente', () => {
   })
 
   it('borrarla pregunta', async () => {
-    server.on(SUMMARY, replies('La de antes')).on(`DELETE ${REPLY}`, reply(null, 204))
+    server.on(`GET ${REPLY}`, replies('La de antes')).on(`DELETE ${REPLY}`, reply(null, 204))
     await setup()
     expect(await confirmed(page(), 'Borrar la respuesta')).toContain('El texto se pierde')
     expect(server.callsTo(`DELETE ${REPLY}`)).toHaveLength(1)

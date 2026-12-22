@@ -31,16 +31,9 @@ export const formatMoment = (iso: string) => when.format(new Date(iso))
 /** Días que faltan para el plazo; negativo si ya ha pasado. */
 export const daysLeft = (iso: string, now = Date.now()) => Math.ceil((new Date(iso).getTime() - now) / 86_400_000)
 
-/**
- * Como errorMessage, pero sin enseñar el SQL que la API pone en el detalle de
- * los 409 de la base de datos: en su lugar, `conflict`.
- */
-export function adminError(e: unknown, fallback: string, conflict = fallback): string {
-  const message = errorMessage(e, fallback)
-  if (message.includes('SQLSTATE')) return conflict
-  if (errorStatus(e) === 404) return 'Ya no existe. Recarga la página para ver cómo está ahora.'
-  return message
-}
+/** Como errorMessage, y explica también un 404: otra persona se ha adelantado. */
+export const adminError = (e: unknown, fallback: string) =>
+  (errorStatus(e) === 404 ? 'Ya no existe. Recarga la página para ver cómo está ahora.' : errorMessage(e, fallback))
 
 /** Primero lo que espera una decisión; el resto conserva el orden de la API. */
 export const pendingFirst = <T extends { status: string }>(items: T[]): T[] =>

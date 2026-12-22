@@ -8,11 +8,13 @@ import AdminAction from './AdminAction.vue'
 
 const MAX = 1000
 /** Respuesta del docente en una asignatura: texto plano ya acordado con él. */
-const { linkId, subject, professor, reply, reload } = defineProps<{
+const { linkId, subject, professor, reply, isPublic, reload } = defineProps<{
   linkId: string
   subject: string
   professor: string
   reply: TeacherReply | null
+  /** Si la ficha o la asignatura no son públicas, la respuesta espera con ellas. */
+  isPublic: boolean
   reload: () => Promise<void>
 }>()
 
@@ -47,7 +49,7 @@ async function publish() {
   await saveReply(linkId, text.value.trim())
   await reload()
   close()
-  return `Respuesta publicada en ${subject}.`
+  return isPublic ? `Respuesta publicada en ${subject}.` : `Respuesta guardada en ${subject}. Se verá cuando sea pública.`
 }
 async function remove() {
   await deleteReply(linkId)
@@ -69,7 +71,7 @@ async function remove() {
         <AdminAction
           variant="primary" label="Publicar la respuesta" :about="subject" :check="check" :run="publish"
           :confirm="{
-            title: '¿Publicar la respuesta?', text: `Saldrá en la ficha de ${professor} con el rótulo «Identidad comprobada».`,
+            title: '¿Publicar la respuesta?', text: `Saldrá en la ficha de ${professor} con el rótulo «Identidad comprobada»${isPublic ? '' : ' en cuanto sea pública'}.`,
             points: ['Publícala solo si has comprobado quién es y ha dado el visto bueno a este texto.', ...(reply ? ['Sustituye a la que hay, que se pierde.'] : [])],
           }"
         />

@@ -1,9 +1,10 @@
 import { getAll, http, type JsonLdCollection } from './http'
+import { errorStatus } from '../utils/errors'
 import type {
   Account, AdminReview, CatalogTypes, DataRequest, DataRequestAction, ModerableType, ModerationAction, QueueItem,
 } from '../types/admin'
 import type { Report } from '../types/api'
-import type { ProfessorSummary, TeacherReply } from '../types/ratings'
+import type { TeacherReply } from '../types/ratings'
 
 const PATHS: Record<ModerableType, string> = {
   professor: 'professors', degree: 'degrees', subject: 'subjects', professor_subject: 'professor_subjects', review: 'reviews',
@@ -17,9 +18,10 @@ export async function moderate(type: ModerableType, id: string, action: Moderati
   await http.post(`/api/${PATHS[type]}/${id}/moderate`, { action })
 }
 
-export const listReports = () => getAll<Report>('/api/reports')
+export const listReports = (status: Report['status']) => getAll<Report>('/api/reports', { status })
 
-export async function resolveReport(id: string, action: 'uphold' | 'dismiss', note = ''): Promise<void> {
+/** `uphold` retira lo denunciado; `correct` da la razón sin retirar nada; `dismiss` desestima. */
+export async function resolveReport(id: string, action: 'uphold' | 'correct' | 'dismiss', note = ''): Promise<void> {
   await http.post(`/api/reports/${id}/resolve`, { action, ...(note.trim() && { resolutionNote: note.trim() }) })
 }
 
@@ -35,16 +37,13 @@ export async function advanceDataRequest(
 
 export const listReviewsOf = (professorId: string) => getAll<AdminReview>('/api/admin/reviews', { professor: professorId })
 
-/**
- * Respuestas publicadas, por IRI de vínculo. La API solo las enseña en el
- * resumen público: si la ficha no está publicada da un 404, y aquí null.
- */
-export async function getReplies(professorId: string): Promise<Record<string, TeacherReply | null> | null> {
+/** La respuesta del docente, aunque su ficha no sea pública. La API da un 404 si no hay. */
+export async function getReply(linkId: string): Promise<TeacherReply | null> {
   try {
-    const { data } = await http.get<ProfessorSummary>(`/api/professors/${professorId}/summary`)
-    return Object.fromEntries(data.subjects.map((s) => [s.professorSubject, s.reply ?? null]))
+    const { data } = await http.get<TeacherReply>(`/api/admin/professor_subjects/${linkId}/reply`)
+    return data
   } catch (e) {
-    if ((e as { response?: { status?: number } }).response?.status === 404) return null
+    if (errorStatus(e) === 404) return null
     throw e
   }
 }

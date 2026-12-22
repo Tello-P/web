@@ -130,16 +130,17 @@ export interface ModerationQueueItem {
   status: string
   reported: boolean
   reports: { id: string; reason: ReportReason; text?: string | null; createdAt: string }[]
+  professor?: { id: string; fullName: string } | null
+  /** Solo en las de tipo `review`: su contenido completo. */
+  review?: OwnReview | null
   proposedBy?: { id: string } | null
 }
 
 export interface Report {
   '@id': string
   id: string
-  review?: string | null
-  professor?: string | null
-  subject?: string | null
-  degree?: string | null
+  /** Qué se denunció, aunque ya no sea público. */
+  target?: { type: 'professor' | 'degree' | 'subject' | 'review'; id: string; label: string; professorId?: string } | null
   reason: ReportReason
   reasonOtherText?: string | null
   status: 'pending' | 'resolved' | 'dismissed'
