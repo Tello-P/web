@@ -1,7 +1,7 @@
 # DocentRate
 
 Reseñas de profesores universitarios por estudiantes con correo institucional verificado.
-Profesor identificado, autor bajo alias: esa asimetría justifica casi todas las reglas (RGPD, moderación, sin texto libre).
+Profesor identificado, autor anónimo: esa asimetría justifica casi todas las reglas (RGPD, moderación, sin texto libre).
 
 - Comportamiento funcional completo: `docs/funcionamiento.md`. Leerlo antes de tocar reglas de negocio.
 - Puesta en marcha y producción: `README.md`. Plan original: `DocentRate_Build_Plan.docx` (histórico; si difiere, manda el código).
@@ -11,7 +11,7 @@ Profesor identificado, autor bajo alias: esa asimetría justifica casi todas las
 
 | Parte | Tecnología |
 |---|---|
-| `backend/` | PHP **8.4**, Symfony 7.4, API Platform 4.3, Doctrine ORM 3, PostgreSQL 16 + `pg_trgm` |
+| `backend/` | PHP **8.4**, Symfony 7.4, API Platform 4.4, Doctrine ORM 3, PostgreSQL 16 + `pg_trgm` |
 | Auth | JWT Lexik (15 min, en memoria) + refresh Gesdinet (cookie HttpOnly, 30 días, un solo uso) |
 | `frontend/` | Vue 3 `<script setup lang="ts">`, Vite 8, Pinia, vue-router, Axios, Tailwind 4 |
 | `legal/` | Borradores sin validar por jurista |
@@ -58,7 +58,7 @@ cd e2e && npx playwright test --project=chromium   # con API, web y Mailpit en m
 | Lectura a medida | `src/State/*Provider.php` |
 | DTO de entrada/salida | `src/ApiResource/`, `src/Dto/` |
 | Propiedad (editar/borrar lo propio) | `src/Security/Voter/` |
-| Visibilidad en listados | `src/Doctrine/Extension/`, `ReviewRepository::visibleQueryBuilder` |
+| Visibilidad en listados | `src/Doctrine/Extension/`, `ReviewRepository::publicQueryBuilder` |
 | Borrado lógico | `src/Doctrine/Filter/SoftDeleteFilter.php` (solo HTTP, no consola) |
 | Si una reseña cuenta en la media | `src/Service/ReviewAggregate.php` |
 | Rutas fuera de `/api` (registro, contraseña, logout, health) | `src/Controller/` |
@@ -68,12 +68,12 @@ Dominio: `University → Degree → Subject`; `ProfessorSubject` une `Professor`
 ## Reglas que no se rompen
 
 1. El email nunca sale por la API, ni para admins. No añadirle `Groups`.
-2. Reseñas sin texto libre. El único texto libre público es `ReviewComment`.
-3. Fechas públicas de reseñas truncadas a día.
+2. Reseñas sin texto libre. El único texto redactado que se publica es la réplica del docente, y la publica un admin.
+3. En público, una reseña no lleva autor, fecha ni `id` interno: solo `publicId` y curso. Nada por debajo de 5 (`ProfessorSubject::MIN_PUBLIC_REVIEWS`), tampoco restando.
 4. La media solo se toca pasando por `ReviewAggregate`; nada de copiar la condición en un processor.
 5. Una reseña activa por usuario y `ProfessorSubject`; reemplazo a los 30 días. Hasta 5 etiquetas, solo del catálogo. Sin reseñas no se muestra nota, nunca un 0.
-6. Profesor creado por `ROLE_USER` nace `pending`; solo un admin lo publica.
-7. Las denuncias nunca retiran contenido automáticamente.
+6. Docente, grado, asignatura o vínculo creado por `ROLE_USER` nace `pending`: solo lo ven su autor y los admins (`CatalogVisibility`). Todo lo público exige que estén aprobados los cuatro.
+7. Las denuncias nunca retiran contenido automáticamente. El aviso público lo decide solo `ReportFlag`.
 8. Supresión RGPD: exige identidad verificada.
 9. `ROLE_ADMIN` solo se concede en BD.
 10. La seguridad vive en el backend; los guards del router son solo UX.
@@ -114,7 +114,9 @@ No adelantar trabajo de una fase posterior sin que lo pida.
 
 ## Estado (22-12-2026)
 
-Fase 1 casi cerrada. Tests: PHPUnit 149, Vitest 607, Playwright 192 por navegador.
+- **Servidor nuevo: hecho.** 235 tests PHPUnit.
+- **Diseño nuevo: propuesto,** pendiente del visto bueno del propietario. Componentes y pantallas de muestra en `/_diseno` (solo `npm run dev`). Reglas en la skill `docentrate-diseno`.
+- **Vistas reales: sin migrar.** Siguen usando la API antigua, así que la web y los E2E fallan hasta migrarlas.
 
 ### Bloquea el lanzamiento
 
@@ -124,15 +126,12 @@ Fase 1 casi cerrada. Tests: PHPUnit 149, Vitest 607, Playwright 192 por navegado
 
 ### Pendiente
 
-- [ ] Los comentarios de reseña no tienen interfaz: solo API.
-- [ ] No se puede editar, borrar ni listar las propias reseñas desde la web.
-- [ ] Moderar una reseña desde la cola no cierra su denuncia: hay que resolverla en Denuncias.
-- [ ] La nota global del formulario empieza en 5: se puede publicar sin elegirla.
-- [ ] Contraste insuficiente en 13 pantallas (`e2e/support/a11y-baseline.ts`). Resolver en el rediseño.
-- [ ] Sin derecho de réplica del profesor. `isClaimed` sin uso.
+- [ ] Migrar las vistas al diseño y a la API nuevos, y adaptar los E2E.
+- [ ] Páginas nuevas: «Mis reseñas», «Para docentes», cómo calculamos, cómo moderamos, normas, contacto y textos legales.
+- [ ] Pantallas de administración: dominios, propuestas pendientes, réplicas, reseñas por docente y suspender cuentas.
+- [ ] `noindex` en las fichas, título por pestaña, borrador de reseña y vista previa neutra al compartir.
+- [ ] Al pasar de 5 a 6 reseñas se puede deducir cuál es la nueva. Se evitaría publicando por tandas.
 - [ ] Revisar las etiquetas sembradas por `Version20260623082657`: sin acentos y repiten preguntas del formulario.
-- [ ] Sin pie de página ni enlaces a los textos legales.
-- [ ] Vistas a dividir: `ProfessorDetailView.vue`, `ContributeView.vue`, `CatalogView.vue`.
 
 ## Skills
 
@@ -143,7 +142,8 @@ Fase 1 casi cerrada. Tests: PHPUnit 149, Vitest 607, Playwright 192 por navegado
 | `logic` | Processors, agregados, moderación |
 | `code-review`, `security-review` | Antes de fusionar; la segunda, siempre que toque auth, permisos o RGPD |
 | `testing-web-apps` | Ampliar E2E y revisar responsive |
-| `diseno-web-unico` | Fase 2: rediseño completo |
+| `docentrate-diseno` | Cualquier pantalla: identidad, tokens, reglas y componentes de este proyecto |
+| `diseno-web-unico` | Dirección de arte, junto con la anterior |
 | `design-skills:accessibility-audit` | Formularios, ficha de profesor, contraste |
 | `design-skills:ux-writing` | Errores, estados vacíos, textos de moderación |
 
