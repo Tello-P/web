@@ -104,7 +104,7 @@ No adelantar trabajo de una fase posterior sin que lo pida.
 ### Decisiones para el rediseño y el piloto
 
 - **Ningún texto libre público.** Fuera comentarios; la réplica del docente es con opciones cerradas; lo que propone un usuario no se ve hasta que lo aprueba un admin.
-- Sin reseñas sueltas en público: solo resúmenes, y desde 5 reseñas por docente y asignatura.
+- Resumen y reseñas individuales públicos, los dos solo desde 5 reseñas por docente y asignatura. Sin autor, alias ni fecha: solo el curso. En público, `publicId`; el `id` (UUID v7) revela la hora.
 - 3 notas y 10 preguntas. Reseñar solo en la propia universidad.
 - Fichas de docentes con `noindex`.
 - Diseño: «Expediente claro» + «cada punto es un estudiante». Sin rojo/verde sobre personas, rankings, fotos ni emojis.
