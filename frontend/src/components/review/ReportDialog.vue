@@ -4,11 +4,12 @@ import type { ReportInput, ReportReason } from '../../types/ratings'
 import BaseButton from '../ui/BaseButton.vue'
 import BaseDialog from '../ui/BaseDialog.vue'
 import ChoiceField from '../ui/ChoiceField.vue'
+import HoneypotField from '../ui/HoneypotField.vue'
 import NoticeBox from '../ui/NoticeBox.vue'
 import TextField from '../ui/TextField.vue'
 
 /** Avisar de un error o denunciar, sin cuenta. `status` lo lleva quien envía. */
-const { about, status = 'idle' } = defineProps<{ about: string; status?: 'idle' | 'sending' | 'done' | 'error' }>()
+const { about, status = 'idle' } = defineProps<{ about: string; status?: 'idle' | 'sending' | 'done' | 'error'; error?: string }>()
 const emit = defineEmits<{ submit: [ReportInput] }>()
 const open = defineModel<boolean>('open', { default: false })
 
@@ -18,9 +19,9 @@ const reasons: { value: ReportReason; text: string }[] = [
   { value: 'illegal', text: 'Creo que es ilegal' },
   { value: 'other', text: 'Otro motivo' },
 ]
-const form = reactive({ reason: null as ReportReason | null, text: '', email: '' })
+const form = reactive({ reason: null as ReportReason | null, text: '', email: '', honeypot: '' })
 const tried = ref(false)
-watch(open, (now) => { if (now) { Object.assign(form, { reason: null, text: '', email: '' }); tried.value = false } })
+watch(open, (now) => { if (now) { Object.assign(form, { reason: null, text: '', email: '', honeypot: '' }); tried.value = false } })
 
 const needsText = computed(() => form.reason === 'illegal' || form.reason === 'other')
 const errors = computed(() => tried.value ? {
@@ -34,6 +35,7 @@ function submit() {
   if (!form.reason || Object.values(errors.value).some(Boolean)) return
   emit('submit', {
     reason: form.reason,
+    honeypot: form.honeypot,
     ...(form.text.trim() && { reasonOtherText: form.text.trim() }),
     ...(form.email.trim() && { contactEmail: form.email.trim() }),
   })
@@ -54,7 +56,8 @@ function submit() {
       <ChoiceField v-model="form.reason" label="Motivo" :options="reasons" :error="errors.reason" />
       <TextField v-model="form.text" label="Qué has visto" multiline maxlength="1000" :optional="!needsText" :error="errors.text" />
       <TextField v-model="form.email" label="Tu correo" type="email" autocomplete="email" :optional="form.reason !== 'illegal'" hint="Solo para contestarte." :error="errors.email" />
-      <NoticeBox v-if="status === 'error'" tone="error" title="No se ha podido enviar">Lo que has escrito sigue aquí. Vuelve a intentarlo.</NoticeBox>
+      <HoneypotField v-model="form.honeypot" />
+      <NoticeBox v-if="status === 'error'" tone="error" title="No se ha podido enviar">{{ error ?? 'Lo que has escrito sigue aquí. Vuelve a intentarlo.' }}</NoticeBox>
       <BaseButton type="submit" :loading="status === 'sending'">Enviar aviso</BaseButton>
     </form>
   </BaseDialog>

@@ -38,20 +38,17 @@ async function resolve(report: Report, action: 'uphold' | 'dismiss') {
   }
 }
 
-const reasonLabels: Record<string, string> = {
-  nombre_inapropiado: 'Nombre inapropiado',
-  nombre_incorrecto: 'Nombre incorrecto',
-  lenguaje_inapropiado: 'Lenguaje inapropiado',
-  spam: 'Spam',
-  otro: 'Otro',
+const reasonLabels: Record<Report['reason'], string> = {
+  wrong_data: 'Dato incorrecto',
+  inappropriate: 'Contenido inapropiado',
+  illegal: 'Contenido ilegal',
+  other: 'Otro',
 }
 
 function targetLabel(r: Report): { type: string; iri: string } | null {
   if (r.professor) return { type: 'Profesor', iri: r.professor }
-  if (r.targetUser) return { type: 'Usuario', iri: r.targetUser }
   if (r.subject) return { type: 'Asignatura', iri: r.subject }
   if (r.degree) return { type: 'Grado', iri: r.degree }
-  if (r.reviewComment) return { type: 'Comentario', iri: r.reviewComment }
   if (r.review) return { type: 'Reseña', iri: r.review }
   return null
 }
@@ -75,7 +72,7 @@ function targetId(iri: string) {
         <div class="flex items-start justify-between gap-4">
           <div class="space-y-1 min-w-0">
             <div class="flex flex-wrap items-center gap-2">
-              <span class="font-medium text-gray-800">{{ reasonLabels[r.reason] ?? r.reason }}</span>
+              <span class="font-medium text-gray-800">{{ reasonLabels[r.reason] }}</span>
               <template v-if="targetLabel(r)">
                 <span class="rounded-full bg-purple-100 px-2 py-0.5 text-xs font-medium text-purple-700">
                   {{ targetLabel(r)!.type }}

@@ -79,4 +79,4 @@ export interface ReviewInput extends Answers {
 }
 
 export type ReportReason = 'wrong_data' | 'inappropriate' | 'illegal' | 'other'
-export interface ReportInput { reason: ReportReason; reasonOtherText?: string; contactEmail?: string }
+export interface ReportInput { reason: ReportReason; reasonOtherText?: string; contactEmail?: string; honeypot: string }

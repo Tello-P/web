@@ -1,7 +1,9 @@
 import { defineStore } from 'pinia'
 import { jwtDecode } from 'jwt-decode'
 import { http, registerAuthHooks } from '../api/http'
-import type { LoginPayload, LoginResponse } from '../types/api'
+import { getMe } from '../api/users'
+import { clearDrafts } from '../utils/draft'
+import type { LoginPayload, LoginResponse, Me } from '../types/api'
 
 interface JwtPayload {
   user_identifier: string
@@ -13,6 +15,7 @@ interface AuthState {
   accessToken: string | null
   roles: string[]
   userIdentifier: string | null
+  me: Me | null
 }
 
 export const useAuthStore = defineStore('auth', {
@@ -20,6 +23,7 @@ export const useAuthStore = defineStore('auth', {
     accessToken: null,
     roles: [],
     userIdentifier: null,
+    me: null,
   }),
 
   getters: {
@@ -48,10 +52,24 @@ export const useAuthStore = defineStore('auth', {
       return data.token
     },
 
+    /** Id y universidad de la cuenta. Se pide una vez por sesión. */
+    async loadMe(): Promise<Me> {
+      this.me ??= await getMe()
+      return this.me
+    },
+
+    /** Salir a propósito: además de la sesión, borra los borradores de esta pestaña. */
     async logout(): Promise<void> {
+      clearDrafts()
+      await this.endSession()
+    },
+
+    /** Sesión caducada: los borradores se quedan, atados a su cuenta. */
+    async endSession(): Promise<void> {
       this.accessToken = null
       this.roles = []
       this.userIdentifier = null
+      this.me = null
       try {
         await http.post('/logout')
       } catch {
@@ -70,7 +88,7 @@ export const useAuthStore = defineStore('auth', {
       try {
         await this.refresh()
       } catch {
-        this.logout()
+        this.endSession()
       }
     },
   },
@@ -79,5 +97,5 @@ export const useAuthStore = defineStore('auth', {
 registerAuthHooks({
   getAccessToken: () => useAuthStore().accessToken,
   onRefresh: () => useAuthStore().refresh(),
-  onAuthFailure: () => useAuthStore().logout(),
+  onAuthFailure: () => useAuthStore().endSession(),
 })

@@ -5,7 +5,7 @@ import * as professors from '../../src/api/professors'
 import * as reviewTags from '../../src/api/reviewTags'
 import * as reviews from '../../src/api/reviews'
 import * as users from '../../src/api/users'
-import type { ReviewInputPayload } from '../../src/types/api'
+import type { ReviewInput } from '../../src/types/ratings'
 import { collection, reply } from '../support/server'
 import { server } from '../support/context'
 
@@ -19,17 +19,17 @@ interface Case {
   returns: 'member' | 'data' | 'void' | 'response'
 }
 
-const reviewPayload = { professorSubject: '/api/professor_subjects/ps1', scoreGlobal: 8 } as ReviewInputPayload
+const reviewPayload = { professorSubject: '/api/professor_subjects/ps1', scoreGlobal: 8 } as ReviewInput
 const claim = {
-  type: 'supresion' as const, requesterName: 'M', requesterEmail: 'm@udp.test',
-  message: '', professor: '/api/professors/p1', honeypot: '',
+  type: 'replica' as const, requesterName: 'M', requesterEmail: 'm@udp.test',
+  message: 'x', professor: '/api/professors/p1', honeypot: '',
 }
 
 const suites: Record<string, { module: object; cases: Case[] }> = {
   auth: {
     module: auth,
     cases: [
-      { name: 'register', run: () => auth.register({ email: 'a@udp.test', username: 'ana', plainPassword: 'x' }), route: 'POST /register', body: { email: 'a@udp.test', username: 'ana', plainPassword: 'x' }, returns: 'response' },
+      { name: 'register', run: () => auth.register({ email: 'a@udp.test', plainPassword: 'x' }), route: 'POST /register', body: { email: 'a@udp.test', plainPassword: 'x' }, returns: 'response' },
       { name: 'verifyEmail', run: () => auth.verifyEmail('t'), route: 'POST /verify-email', body: { token: 't' }, returns: 'response' },
       { name: 'changePassword', run: () => auth.changePassword('a', 'b'), route: 'POST /password/change', body: { currentPassword: 'a', newPassword: 'b' }, returns: 'response' },
       { name: 'requestPasswordReset', run: () => auth.requestPasswordReset('a@udp.test'), route: 'POST /password/reset-request', body: { email: 'a@udp.test' }, returns: 'response' },
@@ -40,16 +40,18 @@ const suites: Record<string, { module: object; cases: Case[] }> = {
   users: {
     module: users,
     cases: [
-      { name: 'updateUsername', run: () => users.updateUsername('usr1', 'ana'), route: 'PATCH /api/users/usr1', body: { username: 'ana' }, returns: 'data' },
-      { name: 'submitReport', run: () => users.submitReport({ reason: 'spam', professor: '/api/professors/p1' }), route: 'POST /api/reports', body: { reason: 'spam', professor: '/api/professors/p1' }, returns: 'void' },
+      { name: 'getMe', run: () => users.getMe(), route: 'GET /api/me', returns: 'data' },
+      { name: 'submitReport', run: () => users.submitReport({ review: 'pub1' }, { reason: 'other', reasonOtherText: 'x', honeypot: '' }), route: 'POST /api/reports', body: { review: 'pub1', reason: 'other', reasonOtherText: 'x', honeypot: '' }, returns: 'void' },
+      { name: 'submitDataRequest', run: () => users.submitDataRequest(claim), route: 'POST /api/data_requests', body: claim, returns: 'void' },
     ],
   },
   reviews: {
     module: reviews,
     cases: [
-      { name: 'listReviewsByProfessor', run: () => reviews.listReviewsByProfessor('p1'), route: 'GET /api/reviews', params: { professor: 'p1' }, returns: 'member' },
-      { name: 'createReview', run: () => reviews.createReview(reviewPayload), route: 'POST /api/reviews', body: reviewPayload, returns: 'response' },
-      { name: 'updateReview', run: () => reviews.updateReview('r1', reviewPayload), route: 'PUT /api/reviews/r1', body: reviewPayload, returns: 'response' },
+      { name: 'listMyReviews', run: () => reviews.listMyReviews(), route: 'GET /api/me/reviews', returns: 'member' },
+      { name: 'createReview', run: () => reviews.createReview(reviewPayload), route: 'POST /api/reviews', body: reviewPayload, returns: 'data' },
+      { name: 'updateReview', run: () => reviews.updateReview('r1', reviewPayload), route: 'PUT /api/reviews/r1', body: reviewPayload, returns: 'data' },
+      { name: 'deleteReview', run: () => reviews.deleteReview('r1'), route: 'DELETE /api/reviews/r1', returns: 'void' },
       { name: 'likeReview', run: () => reviews.likeReview('r1'), route: 'POST /api/reviews/r1/like', returns: 'data' },
     ],
   },
@@ -72,7 +74,6 @@ const suites: Record<string, { module: object; cases: Case[] }> = {
       { name: 'resolveReport', run: () => moderation.resolveReport('rep1', { action: 'uphold', resolutionNote: 'n' }), route: 'POST /api/reports/rep1/resolve', body: { action: 'uphold', resolutionNote: 'n' }, returns: 'data' },
       { name: 'listDataRequests', run: () => moderation.listDataRequests(), route: 'GET /api/data_requests', returns: 'member' },
       { name: 'resolveDataRequest', run: () => moderation.resolveDataRequest('dr1', { action: 'verify_identity' }), route: 'POST /api/data_requests/dr1/resolve', body: { action: 'verify_identity' }, returns: 'response' },
-      { name: 'submitProfessorClaim', run: () => moderation.submitProfessorClaim(claim), route: 'POST /api/data_requests', body: claim, returns: 'response' },
     ],
   },
   professors: {
@@ -82,11 +83,12 @@ const suites: Record<string, { module: object; cases: Case[] }> = {
       { name: 'getProfessor', run: () => professors.getProfessor('p1'), route: 'GET /api/professors/p1', returns: 'data' },
       { name: 'listUniversities', run: () => professors.listUniversities(), route: 'GET /api/universities', returns: 'member' },
       { name: 'listProfessorSubjects', run: () => professors.listProfessorSubjects('p1'), route: 'GET /api/professor_subjects', params: { professor: 'p1' }, returns: 'member' },
-      { name: 'getSubject', run: () => professors.getSubject('/api/subjects/s1'), route: 'GET /api/subjects/s1', returns: 'data' },
+      { name: 'getByIri', run: () => professors.getByIri('/api/subjects/s1'), route: 'GET /api/subjects/s1', returns: 'data' },
+      { name: 'getProfessorSummary', run: () => professors.getProfessorSummary('p1'), route: 'GET /api/professors/p1/summary', returns: 'data' },
       { name: 'listDegreesByUniversity', run: () => professors.listDegreesByUniversity('u1'), route: 'GET /api/degrees', params: { university: 'u1' }, returns: 'member' },
       { name: 'listSubjectsByDegree', run: () => professors.listSubjectsByDegree('d1'), route: 'GET /api/subjects', params: { degree: 'd1' }, returns: 'member' },
       { name: 'listProfessorSubjectsBySubject', run: () => professors.listProfessorSubjectsBySubject('s1'), route: 'GET /api/professor_subjects', params: { subject: 's1' }, returns: 'member' },
-      { name: 'createUniversity', run: () => professors.createUniversity({ name: 'U', acronym: 'U', emailDomain: 'u.es' }), route: 'POST /api/universities', body: { name: 'U', acronym: 'U', emailDomain: 'u.es' }, returns: 'data' },
+      { name: 'createUniversity', run: () => professors.createUniversity({ name: 'U', acronym: 'U' }), route: 'POST /api/universities', body: { name: 'U', acronym: 'U' }, returns: 'data' },
       { name: 'updateUniversity', run: () => professors.updateUniversity('u1', { name: 'V' }), route: 'PUT /api/universities/u1', body: { name: 'V' }, returns: 'data' },
       { name: 'deleteUniversity', run: () => professors.deleteUniversity('u1'), route: 'DELETE /api/universities/u1', returns: 'void' },
       { name: 'createDegree', run: () => professors.createDegree({ name: 'D', university: '/api/universities/u1' }), route: 'POST /api/degrees', body: { name: 'D', university: '/api/universities/u1' }, returns: 'data' },
@@ -110,7 +112,9 @@ const items = [{ id: '1' }, { id: '2' }]
 
 describe.each(Object.entries(suites))('api/%s', (_, { module, cases }) => {
   it('toda función exportada tiene su caso', () => {
-    expect(cases.map((c) => c.name).sort()).toEqual(Object.keys(module).sort())
+    const functions = Object.entries(module).filter(([, v]) => typeof v === 'function').map(([k]) => k)
+    // listPublicReviews devuelve también el total: tiene su prueba aparte.
+    expect([...cases.map((c) => c.name), ...('listPublicReviews' in module ? ['listPublicReviews'] : [])].sort()).toEqual(functions.sort())
   })
 
   it.each(cases)('$name → $route', async ({ run, route, params = {}, body, returns }) => {
@@ -134,10 +138,10 @@ describe.each(Object.entries(suites))('api/%s', (_, { module, cases }) => {
   })
 })
 
-it('updateUsername usa merge-patch: es lo único que acepta el PATCH', async () => {
-  server.on('PATCH /api/users/usr1', reply({}))
-  await users.updateUsername('usr1', 'ana')
-  expect(server.calls[0].headers['Content-Type']).toBe('application/merge-patch+json')
+it('listPublicReviews pide de diez en diez y devuelve el total', async () => {
+  server.on('GET /api/reviews', reply({ ...collection(items), totalItems: 40 }))
+  expect(await reviews.listPublicReviews({ professorSubject: 'ps1', sort: 'recent', page: 2 })).toEqual({ items, total: 40 })
+  expect(server.calls[0].params).toEqual({ professorSubject: 'ps1', sort: 'recent', page: 2, itemsPerPage: 10 })
 })
 
 // El backend pagina de 30 en 30 (valor por defecto de API Platform).

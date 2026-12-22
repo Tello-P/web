@@ -25,10 +25,6 @@ import type { ProfessorSummary, PublicReview } from '../../src/types/ratings'
 import { reportedSummary, summary } from '../../src/dev/diseno/mock'
 import { button, buttons, click, field, link, mountView, page, pageText } from '../support/mount'
 
-// jsdom no trae ResizeObserver ni scrollIntoView, que usa Reka.
-vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} })
-Element.prototype.scrollIntoView = () => {}
-
 const at = async (component: Parameters<typeof mountView>[0], props: Record<string, unknown> = {}) => (await mountView(component, { props })).wrapper
 const squash = (s: string) => s.replace(/\s+/g, ' ').trim()
 const NOTICE = 'Alguien ha denunciado este contenido. Puede contener errores.'
@@ -241,14 +237,14 @@ describe('denunciar', () => {
     await field(page(), 'Qué has visto').setValue(' Una cosa ')
     await field(page(), 'Tu correo').setValue('ana@b.es')
     await button(page(), 'Enviar aviso').trigger('submit')
-    expect(w.emitted('submit')).toEqual([[{ reason: 'illegal', reasonOtherText: 'Una cosa', contactEmail: 'ana@b.es' }]])
+    expect(w.emitted('submit')).toEqual([[{ reason: 'illegal', honeypot: '', reasonOtherText: 'Una cosa', contactEmail: 'ana@b.es' }]])
   })
   it('para un dato equivocado basta el motivo; luego confirma y se cierra', async () => {
     const w = await at(ReportDialog, { open: false, about: 'una reseña' })
     await w.setProps({ open: true })
     await page().find('input[value=wrong_data]').setValue()
     await button(page(), 'Enviar aviso').trigger('submit')
-    expect(w.emitted('submit')).toEqual([[{ reason: 'wrong_data' }]])
+    expect(w.emitted('submit')).toEqual([[{ reason: 'wrong_data', honeypot: '' }]])
     await w.setProps({ status: 'error' })
     expect(page().find('[role=alert]').text()).toContain('Lo que has escrito sigue aquí')
     await w.setProps({ status: 'done' })
@@ -381,7 +377,7 @@ describe('buscador', () => {
 
 describe('marco', () => {
   it('salta al contenido y avisa al salir', async () => {
-    const w = await at(AppShell, { signedIn: true })
+    const w = await at(AppShell, { role: 'student' })
     expect(w.find(link(w, 'Saltar al contenido').attributes('href')!).element.tagName).toBe('MAIN')
     await click(w, 'Salir')
     expect(w.emitted('leave')).toHaveLength(1)
@@ -389,9 +385,8 @@ describe('marco', () => {
 })
 
 describe('cabecera', () => {
-  const links = [{ text: 'Explorar', to: '/browse' }]
   it('el menú móvil se abre y se cierra al navegar', async () => {
-    const { wrapper, router } = await mountView(SiteHeader, { props: { links } })
+    const { wrapper, router } = await mountView(SiteHeader)
     await click(wrapper, 'Menú')
     const dialog = page().find('[role=dialog]')
     expect(link(dialog, 'Crear cuenta').attributes('href')).toBe('/register')
@@ -400,7 +395,7 @@ describe('cabecera', () => {
     expect(page().find('[role=dialog]').exists()).toBe(false)
   })
   it('con sesión ofrece salir', async () => {
-    const w = await at(SiteHeader, { links, signedIn: true })
+    const w = await at(SiteHeader, { role: 'student' })
     await click(w, 'Salir')
     await click(w, 'Menú')
     await click(page().find('[role=dialog]'), 'Salir')

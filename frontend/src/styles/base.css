@@ -19,6 +19,8 @@
       outline: 3px solid var(--focus, var(--color-petrol));
       outline-offset: 2px;
     }
+    /* Foco puesto por la aplicación (títulos, secciones): se anuncia, no se enmarca. */
+    & [tabindex="-1"]:focus { outline: none; }
     & button, & summary { cursor: pointer; }
     & button:disabled { cursor: not-allowed; }
   }
@@ -71,9 +73,15 @@
   border: 2px solid var(--color-ink);
 }
 
+@utility appear-late {
+  animation: appear 1ms 400ms backwards;
+  @keyframes appear { from { visibility: hidden; } }
+}
+
 @media (prefers-reduced-motion: reduce) {
   :root:has(.dr) *, :root:has(.dr) *::before, :root:has(.dr) *::after {
-    animation: none !important;
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
     transition: none !important;
     scroll-behavior: auto !important;
   }
