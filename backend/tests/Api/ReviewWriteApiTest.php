@@ -13,6 +13,7 @@ use App\Entity\User;
 use App\Enum\ProfessorStatus;
 use App\Enum\ReviewStatus;
 use App\Repository\ReviewRepository;
+use App\Service\AcademicYear;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\Persistence\ManagerRegistry;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
@@ -55,10 +56,11 @@ final class ReviewWriteApiTest extends ApiTestCase
         return $professorSubject;
     }
 
-    private function reloadProfessor(EntityManagerInterface $em, Professor $professor): Professor
+    private function reloadPair(EntityManagerInterface $em, ProfessorSubject $ps): ProfessorSubject
     {
-        $reloaded = $em->getRepository(Professor::class)->find($professor->getId());
-        self::assertInstanceOf(Professor::class, $reloaded);
+        $em->clear();
+        $reloaded = $em->find(ProfessorSubject::class, $ps->getId());
+        self::assertInstanceOf(ProfessorSubject::class, $reloaded);
 
         return $reloaded;
     }
@@ -70,11 +72,11 @@ final class ReviewWriteApiTest extends ApiTestCase
             'scoreGlobal' => $score,
             'scoreDifficulty' => 7,
             'scoreWorkload' => 9,
-            'scoreExamDifficulty' => 9,
+            'academicYear' => AcademicYear::current(), 'attested' => true,
         ], \JSON_THROW_ON_ERROR);
     }
 
-    public function testSecondPostWithin30DaysReturns409WithDaysRemaining(): void
+    public function testSecondPostWithin30DaysReturns409WithTheExistingReviewId(): void
     {
         $client = self::createClient();
         $client->disableReboot(); // mismo contenedor/EM en todas las peticiones de este test
@@ -85,7 +87,7 @@ final class ReviewWriteApiTest extends ApiTestCase
 
         $ps = $this->persistProfessorSubject($em, 'uni-cooldown.example');
         $em->flush();
-        $token = $this->jwtFor($client, $em, $hasher, 'cooldown@uni.example');
+        $token = $this->jwtFor($client, $em, $hasher, 'cooldown@uni.example', university: $ps->getSubject()->getDegree()->getUniversity());
 
         $client->request('POST', '/api/reviews', [
             'auth_bearer' => $token,
@@ -93,6 +95,7 @@ final class ReviewWriteApiTest extends ApiTestCase
             'body' => $this->reviewBody($ps),
         ]);
         self::assertResponseStatusCodeSame(201);
+        $id = $client->getResponse()?->toArray()['id'];
 
         $response = $client->request('POST', '/api/reviews', [
             'auth_bearer' => $token,
@@ -100,7 +103,9 @@ final class ReviewWriteApiTest extends ApiTestCase
             'body' => $this->reviewBody($ps),
         ]);
         self::assertResponseStatusCodeSame(409);
-        self::assertStringContainsString('30 día', $response->getContent(false));
+        $error = $response->toArray(false);
+        self::assertSame($id, $error['reviewId']);
+        self::assertStringContainsString('Mis reseñas', $error['detail']);
     }
 
     public function testPostAfterCooldownExpiredUpdatesInPlace(): void
@@ -114,7 +119,7 @@ final class ReviewWriteApiTest extends ApiTestCase
 
         $ps = $this->persistProfessorSubject($em, 'uni-cooldown-expired.example');
         $em->flush();
-        $token = $this->jwtFor($client, $em, $hasher, 'cooldown-expired@uni.example');
+        $token = $this->jwtFor($client, $em, $hasher, 'cooldown-expired@uni.example', university: $ps->getSubject()->getDegree()->getUniversity());
 
         $client->request('POST', '/api/reviews', [
             'auth_bearer' => $token,
@@ -156,7 +161,7 @@ final class ReviewWriteApiTest extends ApiTestCase
 
         $ps = $this->persistProfessorSubject($em, 'uni-no-leak.example');
         $em->flush();
-        $token = $this->jwtFor($client, $em, $hasher, 'no-leak@uni.example');
+        $token = $this->jwtFor($client, $em, $hasher, 'no-leak@uni.example', university: $ps->getSubject()->getDegree()->getUniversity());
 
         $body = json_decode($this->reviewBody($ps), true, 512, \JSON_THROW_ON_ERROR);
         $body['status'] = 'hidden';
@@ -194,19 +199,19 @@ final class ReviewWriteApiTest extends ApiTestCase
         $ps = $this->persistProfessorSubject($em, 'uni-race.example');
         $em->flush();
 
-        $user = $this->createVerifiedUser($em, $hasher, 'race@uni.example');
+        $user = $this->createVerifiedUser($em, $hasher, 'race@uni.example', university: $ps->getSubject()->getDegree()->getUniversity());
 
         // Fila ya existente "por debajo" del lookup que el processor va a
         // hacer (simulando la carrera: otra petición ya insertó esto entre
         // el lookup y el INSERT de la petición que vamos a probar).
         $existing = new Review();
         $existing->setUser($user)->setProfessorSubject($ps)
-            ->setScoreGlobal(7)->setScoreDifficulty(7)->setScoreWorkload(7)->setScoreExamDifficulty(7);
-        $ps->getProfessor()->addReviewScore(7);
+            ->setScoreGlobal(7)->setScoreDifficulty(7)->setScoreWorkload(7)->setAcademicYear(2025);
+        $ps->addReviewScore(7);
         $em->persist($existing);
         $em->flush();
 
-        $reviewCountBefore = $ps->getProfessor()->getReviewCount();
+        $reviewCountBefore = $ps->getReviewCount();
 
         // Repositorio cuyo lookup siempre falla en encontrar la fila
         // colisionante: así el processor toma el camino "none found ->
@@ -246,8 +251,8 @@ final class ReviewWriteApiTest extends ApiTestCase
         $reviews = self::getContainer()->get(ReviewRepository::class);
         // El profesor recargado tras el clear() ya no es el mismo objeto PHP
         // que $ps->getProfessor(); se relee por id para comprobar el estado real.
-        $professor = $this->reloadProfessor($em, $ps->getProfessor());
-        self::assertSame($reviewCountBefore, $professor->getReviewCount());
+        $pair = $this->reloadPair($em, $ps);
+        self::assertSame($reviewCountBefore, $pair->getReviewCount());
         self::assertCount(1, $reviews->findAll());
     }
 
@@ -262,7 +267,7 @@ final class ReviewWriteApiTest extends ApiTestCase
 
         $ps = $this->persistProfessorSubject($em, 'uni-delete.example');
         $em->flush();
-        $token = $this->jwtFor($client, $em, $hasher, 'deleter@uni.example');
+        $token = $this->jwtFor($client, $em, $hasher, 'deleter@uni.example', university: $ps->getSubject()->getDegree()->getUniversity());
 
         $createResponse = $client->request('POST', '/api/reviews', [
             'auth_bearer' => $token,
@@ -272,20 +277,16 @@ final class ReviewWriteApiTest extends ApiTestCase
         self::assertResponseStatusCodeSame(201);
         $id = $createResponse->toArray()['id'];
 
-        $em->clear();
-        $professor = $this->reloadProfessor($em, $ps->getProfessor());
-        self::assertSame(1, $professor->getReviewCount());
+        $pair = $this->reloadPair($em, $ps);
+        self::assertSame(1, $pair->getReviewCount());
 
         $client->request('DELETE', '/api/reviews/'.$id, ['auth_bearer' => $token]);
         self::assertResponseStatusCodeSame(204);
 
-        $client->request('GET', '/api/reviews/'.$id, ['headers' => ['Accept' => 'application/ld+json']]);
-        self::assertResponseStatusCodeSame(404);
+        self::assertSame([], $client->request('GET', '/api/me/reviews', ['auth_bearer' => $token])->toArray()['member']);
 
-        $em->clear();
-        $professor = $this->reloadProfessor($em, $ps->getProfessor());
-        self::assertSame(0, $professor->getReviewCount());
-        self::assertSame(0.0, $professor->getGlobalRatingCache());
+        $pair = $this->reloadPair($em, $ps);
+        self::assertSame(0, $pair->getReviewCount());
     }
 
     public function testPutOnSoftDeletedReviewReturns404AndDoesNotMoveAggregate(): void
@@ -299,7 +300,7 @@ final class ReviewWriteApiTest extends ApiTestCase
 
         $ps = $this->persistProfessorSubject($em, 'uni-put-deleted.example');
         $em->flush();
-        $token = $this->jwtFor($client, $em, $hasher, 'put-deleted@uni.example');
+        $token = $this->jwtFor($client, $em, $hasher, 'put-deleted@uni.example', university: $ps->getSubject()->getDegree()->getUniversity());
 
         $createResponse = $client->request('POST', '/api/reviews', [
             'auth_bearer' => $token,
@@ -311,9 +312,8 @@ final class ReviewWriteApiTest extends ApiTestCase
         $client->request('DELETE', '/api/reviews/'.$id, ['auth_bearer' => $token]);
         self::assertResponseStatusCodeSame(204);
 
-        $em->clear();
-        $professorBefore = $this->reloadProfessor($em, $ps->getProfessor());
-        $aggregateBefore = [$professorBefore->getReviewCount(), $professorBefore->getSumScoreGlobal()];
+        $pairBefore = $this->reloadPair($em, $ps);
+        $aggregateBefore = [$pairBefore->getReviewCount(), $pairBefore->getSumScoreGlobal()];
 
         $client->request('PUT', '/api/reviews/'.$id, [
             'auth_bearer' => $token,
@@ -322,9 +322,8 @@ final class ReviewWriteApiTest extends ApiTestCase
         ]);
         self::assertResponseStatusCodeSame(404);
 
-        $em->clear();
-        $professorAfter = $this->reloadProfessor($em, $ps->getProfessor());
-        self::assertSame($aggregateBefore, [$professorAfter->getReviewCount(), $professorAfter->getSumScoreGlobal()]);
+        $pairAfter = $this->reloadPair($em, $ps);
+        self::assertSame($aggregateBefore, [$pairAfter->getReviewCount(), $pairAfter->getSumScoreGlobal()]);
     }
 
     public function testPutByOwnerAppliesScoreDeltaAndBumpsUpdatedAt(): void
@@ -338,7 +337,7 @@ final class ReviewWriteApiTest extends ApiTestCase
 
         $ps = $this->persistProfessorSubject($em, 'uni-put-owner.example');
         $em->flush();
-        $token = $this->jwtFor($client, $em, $hasher, 'put-owner@uni.example');
+        $token = $this->jwtFor($client, $em, $hasher, 'put-owner@uni.example', university: $ps->getSubject()->getDegree()->getUniversity());
 
         $createResponse = $client->request('POST', '/api/reviews', [
             'auth_bearer' => $token,
@@ -354,11 +353,9 @@ final class ReviewWriteApiTest extends ApiTestCase
         ]);
         self::assertResponseIsSuccessful();
 
-        $em->clear();
-        $professor = $this->reloadProfessor($em, $ps->getProfessor());
-        self::assertSame(1, $professor->getReviewCount());
-        self::assertSame(10, $professor->getSumScoreGlobal());
-        self::assertSame(10.0, $professor->getGlobalRatingCache());
+        $pair = $this->reloadPair($em, $ps);
+        self::assertSame(1, $pair->getReviewCount());
+        self::assertSame(10, $pair->getSumScoreGlobal());
     }
 
     public function testAnonymousCannotWriteReviews(): void
@@ -389,7 +386,7 @@ final class ReviewWriteApiTest extends ApiTestCase
 
         $ps = $this->persistProfessorSubject($em, 'uni-other-user.example');
         $em->flush();
-        $ownerToken = $this->jwtFor($client, $em, $hasher, 'owner@uni.example');
+        $ownerToken = $this->jwtFor($client, $em, $hasher, 'owner@uni.example', university: $ps->getSubject()->getDegree()->getUniversity());
 
         $createResponse = $client->request('POST', '/api/reviews', [
             'auth_bearer' => $ownerToken,

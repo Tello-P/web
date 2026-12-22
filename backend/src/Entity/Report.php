@@ -60,13 +60,6 @@ class Report
     #[ORM\JoinColumn(nullable: true, onDelete: 'NO ACTION')]
     private ?Review $review = null;
 
-    // Los comentarios son el único texto libre público del producto, así que
-    // son justo lo que más falta hace poder denunciar; hasta ahora eran lo
-    // único que no se podía.
-    #[ORM\ManyToOne(targetEntity: ReviewComment::class)]
-    #[ORM\JoinColumn(name: 'review_comment_id', nullable: true, onDelete: 'NO ACTION')]
-    private ?ReviewComment $reviewComment = null;
-
     #[ORM\ManyToOne(targetEntity: Professor::class)]
     #[ORM\JoinColumn(nullable: true, onDelete: 'NO ACTION')]
     private ?Professor $professor = null;
@@ -140,18 +133,6 @@ class Report
     public function setReview(?Review $review): static
     {
         $this->review = $review;
-
-        return $this;
-    }
-
-    public function getReviewComment(): ?ReviewComment
-    {
-        return $this->reviewComment;
-    }
-
-    public function setReviewComment(?ReviewComment $reviewComment): static
-    {
-        $this->reviewComment = $reviewComment;
 
         return $this;
     }

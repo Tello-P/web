@@ -7,6 +7,5 @@ framework:
         register:          { policy: 'sliding_window', limit: 10000, interval: '10 minutes' }
         password_reset:    { policy: 'sliding_window', limit: 10000, interval: '1 hour' }
         review_create:     { policy: 'sliding_window', limit: 10000, interval: '1 hour' }
-        comment_create:    { policy: 'sliding_window', limit: 10000, interval: '1 hour' }
         report_create:     { policy: 'sliding_window', limit: 10000, interval: '10 minutes' }
         data_request_create: { policy: 'sliding_window', limit: 10000, interval: '1 day' }

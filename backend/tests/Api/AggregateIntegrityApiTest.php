@@ -12,7 +12,7 @@ use App\Entity\Subject;
 use App\Entity\University;
 use App\Entity\User;
 use App\Enum\ProfessorStatus;
-use App\Repository\ProfessorRepository;
+use App\Service\AcademicYear;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 use Symfony\Component\Uid\Uuid;
@@ -61,8 +61,8 @@ final class AggregateIntegrityApiTest extends ApiTestCase
     {
         $review = new Review();
         $review->setUser($author)->setProfessorSubject($ps)
-            ->setScoreGlobal($score)->setScoreDifficulty(5)->setScoreWorkload(5)->setScoreExamDifficulty(5);
-        $ps->getProfessor()->addReviewScore($score);
+            ->setScoreGlobal($score)->setScoreDifficulty(5)->setScoreWorkload(5)->setAcademicYear(2025);
+        $ps->addReviewScore($score);
         $em->persist($review);
 
         return $review;
@@ -82,7 +82,7 @@ final class AggregateIntegrityApiTest extends ApiTestCase
         $review = $this->persistReview($em, $author, $ps, 8);
         $em->flush();
 
-        $professorId = (string) $ps->getProfessor()->getId();
+        $pairId = $ps->getId();
         $adminToken = $this->jwtFor($client, $em, $hasher, 'agg-hide-admin@uni.example', ['ROLE_ADMIN']);
 
         // 1. Banear al autor: su reseña sale del agregado y queda excluida.
@@ -101,15 +101,7 @@ final class AggregateIntegrityApiTest extends ApiTestCase
         ]);
         self::assertResponseIsSuccessful();
 
-        $em->clear();
-        /** @var ProfessorRepository $professors */
-        $professors = self::getContainer()->get(ProfessorRepository::class);
-        $professor = $professors->find($professorId);
-        self::assertInstanceOf(Professor::class, $professor);
-
-        self::assertSame(0, $professor->getReviewCount(), 'El recuento no puede bajar de cero.');
-        self::assertSame(0, $professor->getSumScoreGlobal(), 'La suma no puede quedar negativa.');
-        self::assertSame(0.0, $professor->getGlobalRatingCache());
+        $this->assertAggregate($em, $pairId, 0, 0);
     }
 
     public function testUnbanDoesNotRestoreAReviewHiddenWhileBanned(): void
@@ -126,7 +118,7 @@ final class AggregateIntegrityApiTest extends ApiTestCase
         $review = $this->persistReview($em, $author, $ps, 9);
         $em->flush();
 
-        $professorId = (string) $ps->getProfessor()->getId();
+        $pairId = $ps->getId();
         $adminToken = $this->jwtFor($client, $em, $hasher, 'agg-unban-admin@uni.example', ['ROLE_ADMIN']);
 
         foreach ([['action' => 'ban', 'path' => '/api/users/'.$author->getId().'/ban']] as $step) {
@@ -152,14 +144,7 @@ final class AggregateIntegrityApiTest extends ApiTestCase
         ]);
         self::assertResponseIsSuccessful();
 
-        $em->clear();
-        /** @var ProfessorRepository $professors */
-        $professors = self::getContainer()->get(ProfessorRepository::class);
-        $professor = $professors->find($professorId);
-        self::assertInstanceOf(Professor::class, $professor);
-
-        self::assertSame(0, $professor->getReviewCount(), 'Una reseña oculta no vuelve a la media al desbanear.');
-        self::assertSame(0, $professor->getSumScoreGlobal());
+        $this->assertAggregate($em, $pairId, 0, 0);
     }
 
     public function testEditingAHiddenReviewDoesNotMoveTheAggregateUntilRestored(): void
@@ -173,8 +158,8 @@ final class AggregateIntegrityApiTest extends ApiTestCase
 
         $ps = $this->persistProfessorSubject($em, 'uni-agg-edit.example');
         $em->flush();
-        $professorId = $ps->getProfessor()->getId();
-        $author = $this->jwtFor($client, $em, $hasher, 'agg-edit-author@uni.example');
+        $pairId = $ps->getId();
+        $author = $this->jwtFor($client, $em, $hasher, 'agg-edit-author@uni.example', university: $ps->getSubject()->getDegree()->getUniversity());
         $admin = $this->jwtFor($client, $em, $hasher, 'agg-edit-admin@uni.example', ['ROLE_ADMIN']);
 
         $reviewId = $this->postReview($client, $author, $ps, 8);
@@ -183,11 +168,11 @@ final class AggregateIntegrityApiTest extends ApiTestCase
 
         $this->send($client, 'PUT', '/api/reviews/'.$reviewId, $author, $this->reviewPayload($ps, 1));
         self::assertResponseIsSuccessful();
-        $this->assertAggregate($em, $professorId, 0, 0);
+        $this->assertAggregate($em, $pairId, 0, 0);
 
         $this->send($client, 'POST', '/api/reviews/'.$reviewId.'/moderate', $admin, ['action' => 'restore']);
         self::assertResponseIsSuccessful();
-        $this->assertAggregate($em, $professorId, 1, 1);
+        $this->assertAggregate($em, $pairId, 1, 1);
     }
 
     public function testAuthorCanReviewAgainAfterDeleting(): void
@@ -201,8 +186,8 @@ final class AggregateIntegrityApiTest extends ApiTestCase
 
         $ps = $this->persistProfessorSubject($em, 'uni-agg-again.example');
         $em->flush();
-        $professorId = $ps->getProfessor()->getId();
-        $author = $this->jwtFor($client, $em, $hasher, 'agg-again@uni.example');
+        $pairId = $ps->getId();
+        $author = $this->jwtFor($client, $em, $hasher, 'agg-again@uni.example', university: $ps->getSubject()->getDegree()->getUniversity());
 
         foreach ([8, 7] as $score) {
             $reviewId = $this->postReview($client, $author, $ps, $score);
@@ -211,7 +196,7 @@ final class AggregateIntegrityApiTest extends ApiTestCase
         }
 
         $this->postReview($client, $author, $ps, 6);
-        $this->assertAggregate($em, $professorId, 1, 6);
+        $this->assertAggregate($em, $pairId, 1, 6);
     }
 
     public function testDeletingAHiddenReviewDoesNotAllowRepublishing(): void
@@ -225,8 +210,8 @@ final class AggregateIntegrityApiTest extends ApiTestCase
 
         $ps = $this->persistProfessorSubject($em, 'uni-agg-evade.example');
         $em->flush();
-        $professorId = $ps->getProfessor()->getId();
-        $author = $this->jwtFor($client, $em, $hasher, 'agg-evade-author@uni.example');
+        $pairId = $ps->getId();
+        $author = $this->jwtFor($client, $em, $hasher, 'agg-evade-author@uni.example', university: $ps->getSubject()->getDegree()->getUniversity());
         $admin = $this->jwtFor($client, $em, $hasher, 'agg-evade-admin@uni.example', ['ROLE_ADMIN']);
 
         $reviewId = $this->postReview($client, $author, $ps, 1);
@@ -237,7 +222,7 @@ final class AggregateIntegrityApiTest extends ApiTestCase
 
         $this->send($client, 'POST', '/api/reviews', $author, $this->reviewPayload($ps, 1));
         self::assertResponseStatusCodeSame(409);
-        $this->assertAggregate($em, $professorId, 0, 0);
+        $this->assertAggregate($em, $pairId, 0, 0);
     }
 
     /**
@@ -263,7 +248,7 @@ final class AggregateIntegrityApiTest extends ApiTestCase
             'scoreGlobal' => $score,
             'scoreDifficulty' => 5,
             'scoreWorkload' => 5,
-            'scoreExamDifficulty' => 5,
+            'academicYear' => AcademicYear::current(), 'attested' => true,
         ];
     }
 
@@ -278,12 +263,38 @@ final class AggregateIntegrityApiTest extends ApiTestCase
         return $data['id'];
     }
 
-    private function assertAggregate(EntityManagerInterface $em, Uuid $professorId, int $count, int $sum): void
+    private function assertAggregate(EntityManagerInterface $em, Uuid $pairId, int $count, int $sum): void
     {
         $em->clear();
-        $professor = $em->find(Professor::class, $professorId);
-        self::assertInstanceOf(Professor::class, $professor);
-        self::assertSame($count, $professor->getReviewCount());
-        self::assertSame($sum, $professor->getSumScoreGlobal());
+        $pair = $em->find(ProfessorSubject::class, $pairId);
+        self::assertInstanceOf(ProfessorSubject::class, $pair);
+        self::assertSame($count, $pair->getReviewCount());
+        self::assertSame($sum, $pair->getSumScoreGlobal());
+    }
+
+    public function testRestoringAHiddenReviewOfABannedUserDoesNotCountUntilUnbanned(): void
+    {
+        $client = self::createClient();
+        $client->disableReboot();
+        /** @var EntityManagerInterface $em */
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        /** @var UserPasswordHasherInterface $hasher */
+        $hasher = self::getContainer()->get(UserPasswordHasherInterface::class);
+
+        $ps = $this->persistProfessorSubject($em, 'uni-agg-restore.example');
+        $author = $this->createVerifiedUser($em, $hasher, 'agg-restore-author@uni.example');
+        $review = $this->persistReview($em, $author, $ps, 9);
+        $em->flush();
+        $admin = $this->jwtFor($client, $em, $hasher, 'agg-restore-admin@uni.example', ['ROLE_ADMIN']);
+
+        $this->send($client, 'POST', '/api/reviews/'.$review->getId().'/moderate', $admin, ['action' => 'hide']);
+        $this->send($client, 'POST', '/api/users/'.$author->getId().'/ban', $admin, ['action' => 'ban']);
+        $this->send($client, 'POST', '/api/reviews/'.$review->getId().'/moderate', $admin, ['action' => 'restore']);
+        self::assertResponseIsSuccessful();
+        $this->assertAggregate($em, $ps->getId(), 0, 0);
+
+        $this->send($client, 'POST', '/api/users/'.$author->getId().'/ban', $admin, ['action' => 'unban']);
+        self::assertResponseIsSuccessful();
+        $this->assertAggregate($em, $ps->getId(), 1, 9);
     }
 }

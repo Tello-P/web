@@ -2,7 +2,8 @@
 
 namespace App\Command;
 
-use App\Repository\ProfessorRepository;
+use App\Repository\ProfessorSubjectRepository;
+use App\Service\ReviewAggregate;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -12,8 +13,8 @@ use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
 
 /**
- * Recalcula sum_score_global / review_count / global_rating_cache de cada
- * Professor a partir de sus reseñas.
+ * Recalcula sum_score_global / review_count de cada ProfessorSubject a partir
+ * de sus reseñas.
  *
  * El agregado se mantiene con sumas y restas incrementales desde los
  * processors de escritura (nunca con un listener de Doctrine, ver
@@ -34,7 +35,7 @@ final class RecalculateProfessorAggregatesCommand extends Command
 {
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
-        private readonly ProfessorRepository $professors,
+        private readonly ProfessorSubjectRepository $professorSubjects,
     ) {
         parent::__construct();
     }
@@ -52,21 +53,16 @@ final class RecalculateProfessorAggregatesCommand extends Command
         // Sin el filtro soft_delete (no se activa en consola, ver
         // SoftDeleteFilterListener) hay que excluir las borradas a mano.
         $rows = $this->entityManager->getConnection()->fetchAllAssociative(
-            "SELECT ps.professor_id AS professor_id,
-                    COALESCE(SUM(r.score_global), 0) AS sum_score,
-                    COUNT(r.id)                      AS review_count
+            'SELECT r.professor_subject_id, SUM(r.score_global) AS sum_score, COUNT(r.id) AS review_count
                FROM review r
-               JOIN professor_subject ps ON ps.id = r.professor_subject_id
-              WHERE r.deleted_at IS NULL
-                AND r.status = 'published'
-                AND r.excluded_from_aggregate = false
-           GROUP BY ps.professor_id",
+              WHERE '.ReviewAggregate::COUNTS_SQL.'
+           GROUP BY r.professor_subject_id',
         );
 
         /** @var array<string, array{sum: int, count: int}> $expected */
         $expected = [];
         foreach ($rows as $row) {
-            $expected[(string) $row['professor_id']] = [
+            $expected[(string) $row['professor_subject_id']] = [
                 'sum' => (int) $row['sum_score'],
                 'count' => (int) $row['review_count'],
             ];
@@ -74,28 +70,29 @@ final class RecalculateProfessorAggregatesCommand extends Command
 
         $drifted = 0;
 
-        foreach ($this->professors->findAll() as $professor) {
-            $id = (string) $professor->getId();
+        foreach ($this->professorSubjects->findAll() as $pair) {
+            $id = (string) $pair->getId();
             $sum = $expected[$id]['sum'] ?? 0;
             $count = $expected[$id]['count'] ?? 0;
 
-            if ($professor->getSumScoreGlobal() === $sum && $professor->getReviewCount() === $count) {
+            if ($pair->getSumScoreGlobal() === $sum && $pair->getReviewCount() === $count) {
                 continue;
             }
 
             ++$drifted;
             $io->writeln(sprintf(
-                '<comment>%s</comment> (%s): guardado suma=%d n=%d, real suma=%d n=%d',
-                $professor->getFullName(),
+                '<comment>%s / %s</comment> (%s): guardado suma=%d n=%d, real suma=%d n=%d',
+                $pair->getProfessor()->getFullName(),
+                $pair->getSubject()->getName(),
                 $id,
-                $professor->getSumScoreGlobal(),
-                $professor->getReviewCount(),
+                $pair->getSumScoreGlobal(),
+                $pair->getReviewCount(),
                 $sum,
                 $count,
             ));
 
             if ($fix) {
-                $professor->resetAggregate($sum, $count);
+                $pair->resetAggregate($sum, $count);
             }
         }
 
@@ -106,7 +103,7 @@ final class RecalculateProfessorAggregatesCommand extends Command
         }
 
         if (!$fix) {
-            $io->warning(sprintf('%d profesor(es) con el agregado descuadrado. Vuelve a ejecutar con --fix para corregirlos.', $drifted));
+            $io->warning(sprintf('%d asignatura(s) de docentes con el agregado descuadrado. Vuelve a ejecutar con --fix para corregirlos.', $drifted));
 
             return Command::FAILURE;
         }

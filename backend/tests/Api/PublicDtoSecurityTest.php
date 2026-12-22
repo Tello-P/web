@@ -15,7 +15,8 @@ use Doctrine\ORM\EntityManagerInterface;
 
 /**
  * Sprint 6 (I6.3): positive-assertion tests verifying that public-facing DTOs
- * never leak IP addresses or full timestamps with sub-day precision.
+ * never leak IP addresses or emails. Reviews are covered by
+ * PublicReviewApiTest.
  *
  * "Positive assertion" means: fetch the real serialized response from a live
  * API call, then assert the exact shape of each field — not just the absence
@@ -65,65 +66,11 @@ final class PublicDtoSecurityTest extends ApiTestCase
             ->setProfessorSubject($ps)
             ->setScoreGlobal(7)
             ->setScoreDifficulty(6)
-            ->setScoreWorkload(8)->setScoreExamDifficulty(8);
+            ->setScoreWorkload(8)->setAcademicYear(2025);
         $em->persist($review);
         $em->flush();
 
         return ['professor' => $professor, 'review' => $review];
-    }
-
-    /**
-     * ReviewOutput.date must be exactly "YYYY-MM-DD" — no time component.
-     * Asserts the positive regex, not just absence of 'T'.
-     */
-    public function testReviewOutputDateIsExactlyYMD(): void
-    {
-        $client = self::createClient();
-        /** @var EntityManagerInterface $em */
-        $em = self::getContainer()->get(EntityManagerInterface::class);
-
-        ['review' => $review] = $this->seedFixtures($em, 'date-fmt');
-
-        $response = $client->request('GET', '/api/reviews/'.$review->getId(), [
-            'headers' => ['Accept' => 'application/ld+json'],
-        ]);
-
-        self::assertResponseIsSuccessful();
-        $data = $response->toArray();
-
-        self::assertArrayHasKey('date', $data);
-        self::assertMatchesRegularExpression(
-            '/^\d{4}-\d{2}-\d{2}$/',
-            $data['date'],
-            'ReviewOutput.date must be Y-m-d with no time component.',
-        );
-    }
-
-    /**
-     * The full ReviewOutput body must not contain any IPv4 address pattern.
-     * DataRequest never persists IP; Review/User have no IP fields either.
-     * This test would catch an accidental field addition before it ships.
-     */
-    public function testReviewOutputBodyContainsNoIpAddress(): void
-    {
-        $client = self::createClient();
-        /** @var EntityManagerInterface $em */
-        $em = self::getContainer()->get(EntityManagerInterface::class);
-
-        ['review' => $review] = $this->seedFixtures($em, 'no-ip');
-
-        $response = $client->request('GET', '/api/reviews/'.$review->getId(), [
-            'headers' => ['Accept' => 'application/ld+json'],
-        ]);
-
-        self::assertResponseIsSuccessful();
-        $body = $response->getContent();
-
-        self::assertDoesNotMatchRegularExpression(
-            '/\b(?:\d{1,3}\.){3}\d{1,3}\b/',
-            $body,
-            'ReviewOutput must not contain any IPv4 address in its serialized body.',
-        );
     }
 
     /**

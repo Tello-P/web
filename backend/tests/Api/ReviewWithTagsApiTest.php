@@ -12,6 +12,7 @@ use App\Entity\ReviewTag;
 use App\Entity\Subject;
 use App\Entity\University;
 use App\Enum\ProfessorStatus;
+use App\Service\AcademicYear;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 use Symfony\Component\Uid\Uuid;
@@ -58,7 +59,7 @@ final class ReviewWithTagsApiTest extends ApiTestCase
 
     private function token(string $email = 'etiquetas@uni.example', string ...$roles): string
     {
-        return $this->jwtFor($this->client, $this->em, $this->hasher, $email, array_values($roles) ?: ['ROLE_USER']);
+        return $this->jwtFor($this->client, $this->em, $this->hasher, $email, array_values($roles) ?: ['ROLE_USER'], $this->em->find(University::class, $this->professorSubject->getSubject()->getDegree()->getUniversity()->getId()));
     }
 
     private function tag(string $name, bool $active = true): ReviewTag
@@ -97,7 +98,7 @@ final class ReviewWithTagsApiTest extends ApiTestCase
             'scoreGlobal' => $score,
             'scoreDifficulty' => 7,
             'scoreWorkload' => 6,
-            'scoreExamDifficulty' => 5,
+            'academicYear' => AcademicYear::current(), 'attested' => true,
         ];
 
         return null === $tags ? $body : $body + ['tags' => $tags];
@@ -114,6 +115,22 @@ final class ReviewWithTagsApiTest extends ApiTestCase
         return $response->toArray()['id'];
     }
 
+    /**
+     * La reseña tal como la lee su autor.
+     *
+     * @return array<string, mixed>
+     */
+    private function ownReview(string $token, string $id): array
+    {
+        foreach ($this->client->request('GET', '/api/me/reviews', ['auth_bearer' => $token])->toArray()['member'] as $review) {
+            if ($review['id'] === $id) {
+                return $review;
+            }
+        }
+
+        self::fail('La reseña no está entre las propias.');
+    }
+
     private function assertRejected(ResponseInterface $response, string $message): void
     {
         self::assertResponseStatusCodeSame(422);
@@ -123,10 +140,10 @@ final class ReviewWithTagsApiTest extends ApiTestCase
     private function reviewCount(): int
     {
         $this->em->clear();
-        $professor = $this->em->find(Professor::class, $this->professorSubject->getProfessor()->getId());
-        self::assertNotNull($professor);
+        $pair = $this->em->find(ProfessorSubject::class, $this->professorSubject->getId());
+        self::assertNotNull($pair);
 
-        return $professor->getReviewCount();
+        return $pair->getReviewCount();
     }
 
     public function testCreateWithTagsExposesOnlyIdAndName(): void
@@ -138,13 +155,13 @@ final class ReviewWithTagsApiTest extends ApiTestCase
             ['id' => (string) $b->getId(), 'name' => $b->getName()],
         ];
 
-        $created = $this->send('POST', '/api/reviews', $this->token(), $this->body([self::iri($b), self::iri($a)]));
+        $token = $this->token();
+        $created = $this->send('POST', '/api/reviews', $token, $this->body([self::iri($b), self::iri($a)]));
         self::assertResponseStatusCodeSame(201);
         self::assertSame($expected, $created->toArray()['tags']);
 
         $this->em->clear();
-        $read = $this->client->request('GET', '/api/reviews/'.$created->toArray()['id']);
-        self::assertSame($expected, $read->toArray()['tags'], 'Lectura anónima.');
+        self::assertSame($expected, $this->ownReview($token, $created->toArray()['id'])['tags']);
     }
 
     public function testTagsAreOptional(): void
@@ -255,7 +272,7 @@ final class ReviewWithTagsApiTest extends ApiTestCase
             'está retirada del catálogo',
         );
         $this->em->clear();
-        $review = $this->client->request('GET', '/api/reviews/'.$id)->toArray();
+        $review = $this->ownReview($token, $id);
         self::assertSame(8, $review['scoreGlobal']);
         self::assertSame([$active->getName()], array_column($review['tags'], 'name'));
         self::assertSame(1, $this->reviewCount());
@@ -275,7 +292,7 @@ final class ReviewWithTagsApiTest extends ApiTestCase
 
         $offered = $this->client->request('GET', '/api/review_tags')->toArray()['member'];
         self::assertNotContains($tag->getName(), array_column($offered, 'name'));
-        self::assertSame([$tag->getName()], array_column($this->client->request('GET', '/api/reviews/'.$id)->toArray()['tags'], 'name'));
+        self::assertSame([$tag->getName()], array_column($this->ownReview($token, $id)['tags'], 'name'));
 
         $edited = $this->send('PUT', '/api/reviews/'.$id, $token, $this->body([self::iri($tag)], 3));
         self::assertResponseIsSuccessful();
@@ -297,12 +314,13 @@ final class ReviewWithTagsApiTest extends ApiTestCase
             $id = $this->createReview($this->token(sprintf('lista-%d@uni.example', $i)), $tags);
             $expected[$id] = array_map(static fn (ReviewTag $t): string => $t->getName(), $tags);
         }
+        $admin = $this->token('lista-admin@uni.example', 'ROLE_ADMIN');
         $this->em->clear();
 
         /** @var \Symfony\Bridge\Doctrine\Middleware\Debug\DebugDataHolder $queries */
         $queries = self::getContainer()->get('doctrine.debug_data_holder');
         $queries->reset();
-        $response = $this->client->request('GET', '/api/reviews?professor='.$this->professorSubject->getProfessor()->getId());
+        $response = $this->client->request('GET', '/api/admin/reviews?professor='.$this->professorSubject->getProfessor()->getId(), ['auth_bearer' => $admin]);
 
         $actual = [];
         foreach ($response->toArray()['member'] as $review) {
@@ -352,9 +370,6 @@ final class ReviewWithTagsApiTest extends ApiTestCase
         $this->send('DELETE', '/api/users/'.$userId, $token);
         self::assertResponseStatusCodeSame(204);
         self::assertSame(0, $this->reviewCount());
-
-        $this->client->request('GET', '/api/reviews/'.$second);
-        self::assertResponseStatusCodeSame(404);
     }
 
     private function tagRows(string $reviewId): int

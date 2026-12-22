@@ -21,7 +21,7 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
  * ROLE_ADMIN. Cubre en particular que restore encuentra una Review Hidden
  * con normalidad (SoftDeleteFilter solo excluye deleted_at, nunca status —
  * ver su comentario) y que la respuesta del propio endpoint nunca depende
- * de la visibilidad pública (findVisibleById), solo del lookup directo.
+ * de la visibilidad pública, solo del lookup directo.
  */
 final class ReviewModerationApiTest extends ApiTestCase
 {
@@ -57,7 +57,7 @@ final class ReviewModerationApiTest extends ApiTestCase
 
         $review = new Review();
         $review->setUser($author)->setProfessorSubject($ps)
-            ->setScoreGlobal(8)->setScoreDifficulty(7)->setScoreWorkload(7)->setScoreExamDifficulty(7);
+            ->setScoreGlobal(8)->setScoreDifficulty(7)->setScoreWorkload(7)->setAcademicYear(2025);
         $em->persist($review);
 
         return $review;
@@ -72,15 +72,14 @@ final class ReviewModerationApiTest extends ApiTestCase
         ]);
     }
 
-    private function reloadProfessor(EntityManagerInterface $em, Professor $professor): Professor
+    private function assertAggregate(EntityManagerInterface $em, Review $review, int $count, int $sum): void
     {
-        $reloaded = $em->getRepository(Professor::class)->find($professor->getId());
-        self::assertInstanceOf(Professor::class, $reloaded);
-
-        return $reloaded;
+        $em->clear();
+        $pair = $em->find(ProfessorSubject::class, $review->getProfessorSubject()->getId());
+        self::assertSame([$count, $sum], [$pair?->getReviewCount(), $pair?->getSumScoreGlobal()]);
     }
 
-    public function testHideDecrementsAggregateAndHidesFromPublicReads(): void
+    public function testHideDecrementsAggregate(): void
     {
         $client = self::createClient();
         $client->disableReboot();
@@ -90,8 +89,7 @@ final class ReviewModerationApiTest extends ApiTestCase
         $hasher = self::getContainer()->get(UserPasswordHasherInterface::class);
 
         $review = $this->persistReview($em, 'uni-moderate-hide.example', 'author-moderate-hide@uni.example');
-        $professor = $review->getProfessorSubject()->getProfessor();
-        $professor->addReviewScore($review->getScoreGlobal());
+        $review->getProfessorSubject()->addReviewScore($review->getScoreGlobal());
         $em->flush();
 
         $adminToken = $this->jwtFor($client, $em, $hasher, 'admin-moderate-hide@uni.example', ['ROLE_ADMIN']);
@@ -100,20 +98,10 @@ final class ReviewModerationApiTest extends ApiTestCase
         self::assertResponseIsSuccessful();
         // La respuesta del propio POST /moderate trae el cuerpo esperado:
         // se construye mapeando el objeto ya en memoria
-        // (ReviewOutputProvider::map), no a través de findVisibleById.
+        // no a través de la lectura pública.
         self::assertSame((string) $review->getId(), $response->toArray()['id']);
 
-        $em->clear();
-        $reloadedProfessor = $this->reloadProfessor($em, $professor);
-        self::assertSame(0, $reloadedProfessor->getReviewCount());
-        self::assertSame(0, $reloadedProfessor->getSumScoreGlobal());
-
-        $client->request('GET', '/api/reviews/'.$review->getId(), ['headers' => ['Accept' => 'application/ld+json']]);
-        self::assertResponseStatusCodeSame(404);
-
-        $listResponse = $client->request('GET', '/api/reviews', ['headers' => ['Accept' => 'application/ld+json']]);
-        self::assertResponseIsSuccessful();
-        self::assertStringNotContainsString((string) $review->getId(), $listResponse->getContent());
+        $this->assertAggregate($em, $review, 0, 0);
     }
 
     public function testRestoreFindsAHiddenReviewAndRepublishesIt(): void
@@ -126,8 +114,7 @@ final class ReviewModerationApiTest extends ApiTestCase
         $hasher = self::getContainer()->get(UserPasswordHasherInterface::class);
 
         $review = $this->persistReview($em, 'uni-moderate-restore.example', 'author-moderate-restore@uni.example');
-        $professor = $review->getProfessorSubject()->getProfessor();
-        $professor->addReviewScore($review->getScoreGlobal());
+        $review->getProfessorSubject()->addReviewScore($review->getScoreGlobal());
         $em->flush();
 
         $adminToken = $this->jwtFor($client, $em, $hasher, 'admin-moderate-restore@uni.example', ['ROLE_ADMIN']);
@@ -142,13 +129,7 @@ final class ReviewModerationApiTest extends ApiTestCase
         self::assertResponseIsSuccessful();
         self::assertSame((string) $review->getId(), $response->toArray()['id']);
 
-        $em->clear();
-        $reloadedProfessor = $this->reloadProfessor($em, $professor);
-        self::assertSame(1, $reloadedProfessor->getReviewCount());
-        self::assertSame(8, $reloadedProfessor->getSumScoreGlobal());
-
-        $client->request('GET', '/api/reviews/'.$review->getId(), ['headers' => ['Accept' => 'application/ld+json']]);
-        self::assertResponseIsSuccessful();
+        $this->assertAggregate($em, $review, 1, 8);
     }
 
     public function testHideTwiceReturns409AndRestoreOnPublishedReturns409(): void
@@ -198,7 +179,7 @@ final class ReviewModerationApiTest extends ApiTestCase
         self::assertResponseStatusCodeSame(404);
     }
 
-    public function testModerateOnReviewOfNonPublishedProfessorStillSucceedsButStaysHiddenFromPublicGet(): void
+    public function testModerateOnReviewOfNonPublishedProfessorStillSucceeds(): void
     {
         $client = self::createClient();
         $client->disableReboot();
@@ -218,9 +199,6 @@ final class ReviewModerationApiTest extends ApiTestCase
         $response = $this->moderate($client, (string) $review->getId(), 'hide', $adminToken);
         self::assertResponseIsSuccessful();
         self::assertSame((string) $review->getId(), $response->toArray()['id']);
-
-        $client->request('GET', '/api/reviews/'.$review->getId(), ['headers' => ['Accept' => 'application/ld+json']]);
-        self::assertResponseStatusCodeSame(404);
     }
 
     public function testRoleUserCannotModerate(): void

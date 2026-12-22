@@ -7,37 +7,54 @@ use ApiPlatform\Metadata\ApiResource;
 use ApiPlatform\Metadata\Delete;
 use ApiPlatform\Metadata\Get;
 use ApiPlatform\Metadata\GetCollection;
+use ApiPlatform\Metadata\Link;
 use ApiPlatform\Metadata\Post;
 use ApiPlatform\Metadata\Put;
+use App\ApiResource\PublicReviewOutput;
 use App\ApiResource\ReviewInput;
 use App\ApiResource\ReviewLikeStatus;
 use App\ApiResource\ReviewModerationInput;
 use App\ApiResource\ReviewOutput;
+use App\Enum\Attendance;
 use App\Enum\ReviewStatus;
 use App\Repository\ReviewRepository;
+use App\State\AdminReviewsProvider;
+use App\State\MyReviewsProvider;
+use App\State\PublicReviewProvider;
 use App\State\ReviewDeleteProcessor;
 use App\State\ReviewLikeToggleProcessor;
 use App\State\ReviewModerationProcessor;
-use App\State\ReviewOutputProvider;
 use App\State\ReviewProcessor;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Uid\Uuid;
-use Symfony\Component\Validator\Constraints as Assert;
 
 #[ORM\Entity(repositoryClass: ReviewRepository::class)]
 #[ORM\Table(name: 'review')]
 #[ORM\UniqueConstraint(name: 'uniq_user_professor_subject', columns: ['user_id', 'professor_subject_id'], options: ['where' => '(deleted_at IS NULL)'])]
 #[ApiResource(
     operations: [
-        new Get(provider: ReviewOutputProvider::class),
-        new GetCollection(provider: ReviewOutputProvider::class),
-        new Post(security: "is_granted('ROLE_USER')", processor: ReviewProcessor::class),
-        new Put(security: "is_granted('EDIT', object)", processor: ReviewProcessor::class),
-        new Delete(security: "is_granted('DELETE', object)", processor: ReviewDeleteProcessor::class, input: false),
+        // Lectura pública: siempre por publicId y con PublicReviewOutput, que no
+        // tiene autor, alias ni fecha. Get va primera porque de ella sale la IRI
+        // de Review en cualquier otra respuesta (por ejemplo, la de Report).
+        new Get(
+            uriTemplate: '/reviews/{publicId}',
+            uriVariables: ['publicId' => new Link(fromClass: self::class, identifiers: ['publicId'])],
+            output: PublicReviewOutput::class,
+            normalizationContext: ['groups' => ['review:public']],
+            provider: PublicReviewProvider::class,
+        ),
+        new GetCollection(
+            paginationClientItemsPerPage: true,
+            paginationMaximumItemsPerPage: 100,
+            output: PublicReviewOutput::class,
+            normalizationContext: ['groups' => ['review:public']],
+            provider: PublicReviewProvider::class,
+        ),
         new Post(
-            uriTemplate: '/reviews/{id}/like',
+            uriTemplate: '/reviews/{publicId}/like',
+            uriVariables: ['publicId' => new Link(fromClass: self::class, identifiers: ['publicId'])],
             status: 200,
             input: false,
             output: ReviewLikeStatus::class,
@@ -45,23 +62,50 @@ use Symfony\Component\Validator\Constraints as Assert;
             security: "is_granted('ROLE_USER')",
             processor: ReviewLikeToggleProcessor::class,
         ),
+        // Autor y administración: por id interno y con ReviewOutput.
+        new GetCollection(
+            uriTemplate: '/me/reviews',
+            security: "is_granted('ROLE_USER')",
+            paginationEnabled: false,
+            provider: MyReviewsProvider::class,
+        ),
+        new GetCollection(
+            uriTemplate: '/admin/reviews',
+            security: "is_granted('ROLE_ADMIN')",
+            paginationEnabled: false,
+            normalizationContext: ['groups' => ['review:read', 'review:admin'], 'skip_null_values' => false],
+            provider: AdminReviewsProvider::class,
+        ),
+        new Post(security: "is_granted('ROLE_USER')", processor: ReviewProcessor::class),
+        new Put(security: "is_granted('EDIT', object)", processor: ReviewProcessor::class),
+        new Delete(security: "is_granted('DELETE', object)", processor: ReviewDeleteProcessor::class, input: false),
         new Post(
             uriTemplate: '/reviews/{id}/moderate',
             status: 200,
             input: ReviewModerationInput::class,
+            normalizationContext: ['groups' => ['review:read', 'review:admin'], 'skip_null_values' => false],
             security: "is_granted('ROLE_ADMIN')",
             processor: ReviewModerationProcessor::class,
         ),
     ],
     input: ReviewInput::class,
     output: ReviewOutput::class,
-    normalizationContext: ['groups' => ['review:read']],
+    normalizationContext: ['groups' => ['review:read'], 'skip_null_values' => false],
 )]
 class Review
 {
     #[ORM\Id, ORM\Column(type: 'uuid', unique: true)]
     #[ORM\GeneratedValue(strategy: 'NONE')]
     private Uuid $id;
+
+    /**
+     * Identificador para el público: UUID v4, sin relación con $id. El id
+     * interno es v7 y lleva dentro la hora exacta de creación, así que solo lo
+     * ven el autor y los administradores.
+     */
+    #[ORM\Column(name: 'public_id', type: 'uuid', unique: true)]
+    #[ApiProperty(writable: false)]
+    private Uuid $publicId;
 
     #[ORM\ManyToOne(targetEntity: User::class)]
     #[ORM\JoinColumn(nullable: false)]
@@ -71,43 +115,45 @@ class Review
     #[ORM\JoinColumn(name: 'professor_subject_id', nullable: false, onDelete: 'NO ACTION')]
     private ProfessorSubject $professorSubject;
 
-    // ── Puntuación ────────────────────────────────────────────────────────────
+    // ── Puntuación (obligatoria) ──────────────────────────────────────────────
 
     #[ORM\Column]
-    #[Assert\Range(min: 1, max: 10)]
     private int $scoreGlobal = 0;
 
+    #[ORM\Column]
+    private int $scoreDifficulty = 0;
+
+    #[ORM\Column]
+    private int $scoreWorkload = 0;
+
+    /** Año de inicio del curso: 2025 = 2025-26. */
+    #[ORM\Column(name: 'academic_year')]
+    private int $academicYear = 0;
+
+    // ── Preguntas (null = sin contestar, nunca "no") ──────────────────────────
+
+    #[ORM\Column(length: 20, nullable: true, enumType: Attendance::class)]
+    private ?Attendance $attendance = null;
+
+    /** ¿El examen es tipo test? */
     #[ORM\Column(nullable: true)]
-    #[Assert\Range(min: 1, max: 10)]
-    private ?int $scoreDifficulty = null;
+    private ?bool $examIsTest = null;
+
+    /** ¿Los fallos restan? Solo tiene sentido si $examIsTest = true. */
+    #[ORM\Column(nullable: true)]
+    private ?bool $wrongAnswerPenalty = null;
 
     #[ORM\Column(nullable: true)]
-    #[Assert\Range(min: 1, max: 10)]
-    private ?int $scoreWorkload = null;
+    private ?bool $hasPartialExams = null;
 
     #[ORM\Column(nullable: true)]
-    #[Assert\Range(min: 1, max: 10)]
-    private ?int $scoreExamDifficulty = null;
-
-    // ── General ───────────────────────────────────────────────────────────────
+    private ?bool $allowsMaterialInExam = null;
 
     #[ORM\Column(nullable: true)]
-    private ?bool $attendanceMandatory = null;
+    private ?bool $sharesSampleExams = null;
 
     #[ORM\Column(nullable: true)]
-    private ?bool $attendanceCountsForGrade = null;
-
-    #[ORM\Column(nullable: true)]
-    private ?bool $manyAssignments = null;
-
-    #[ORM\Column(nullable: true)]
-    private ?bool $assignmentsWeightMoreThanExam = null;
-
-    #[ORM\Column(nullable: true)]
-    private ?bool $allowsNotesInExam = null;
-
-    #[ORM\Column(nullable: true)]
-    private ?bool $participationBoostsGrade = null;
+    private ?bool $examMatchesClass = null;
 
     #[ORM\Column(nullable: true)]
     private ?bool $explainsWell = null;
@@ -116,92 +162,7 @@ class Review
     private ?bool $accessible = null;
 
     #[ORM\Column(nullable: true)]
-    private ?bool $examIsTest = null;
-
-    #[ORM\Column(nullable: true)]
-    private ?bool $givesSecondChances = null;
-
-    #[ORM\Column(nullable: true)]
-    private ?bool $followsFixedSyllabus = null;
-
-    #[ORM\Column(nullable: true)]
     private ?bool $gradesQuickly = null;
-
-    // ── Exámenes ──────────────────────────────────────────────────────────────
-
-    #[ORM\Column(nullable: true)]
-    private ?bool $repeatsOldExams = null;
-
-    /** ¿Los fallos restan? */
-    #[ORM\Column(nullable: true)]
-    private ?bool $wrongAnswerPenalty = null;
-
-    /** Cuánto resta: "1/4", "1/3", "1/2". Solo relevante si $wrongAnswerPenalty = true. */
-    #[ORM\Column(length: 10, nullable: true)]
-    private ?string $wrongAnswerPenaltyAmount = null;
-
-    #[ORM\Column(nullable: true)]
-    private ?bool $reusesOldQuestions = null;
-
-    #[ORM\Column(nullable: true)]
-    private ?bool $givesClosedSyllabus = null;
-
-    #[ORM\Column(nullable: true)]
-    private ?bool $unexpectedExams = null;
-
-    #[ORM\Column(nullable: true)]
-    private ?bool $sharesSampleExams = null;
-
-    #[ORM\Column(nullable: true)]
-    private ?bool $allowsCalculatorFormulaSheet = null;
-
-    #[ORM\Column(nullable: true)]
-    private ?bool $roundsUpFinalGrade = null;
-
-    // ── Trucos para aprobar ───────────────────────────────────────────────────
-
-    #[ORM\Column(nullable: true)]
-    private ?bool $hasPartialExams = null;
-
-    #[ORM\Column(nullable: true)]
-    private ?bool $savesPartialGrades = null;
-
-    #[ORM\Column(nullable: true)]
-    private ?bool $assignmentsBoostGradeALot = null;
-
-    #[ORM\Column(nullable: true)]
-    private ?bool $hasFinalExam = null;
-
-    #[ORM\Column(nullable: true)]
-    private ?bool $canPassWithoutAttending = null;
-
-    #[ORM\Column(nullable: true)]
-    private ?bool $extraPoints = null;
-
-    #[ORM\Column(nullable: true)]
-    private ?bool $averagesEvenIfFail = null;
-
-    /** true = fama de hueso, false = fama de fácil */
-    #[ORM\Column(nullable: true)]
-    private ?bool $reputationHard = null;
-
-    // ── Logística ─────────────────────────────────────────────────────────────
-
-    #[ORM\Column(nullable: true)]
-    private ?bool $takesAttendance = null;
-
-    /** "siempre", "a veces", "raramente". Solo relevante si $takesAttendance = true. */
-    #[ORM\Column(length: 50, nullable: true)]
-    private ?string $attendanceFrequency = null;
-
-    #[ORM\Column(nullable: true)]
-    private ?bool $penalizesSpelling = null;
-
-    #[ORM\Column(nullable: true)]
-    private ?bool $allowsLateSubmissions = null;
-
-    #[ORM\Column(nullable: true)]
-    private ?bool $requiresTutoringSessions = null;
 
     #[ORM\Column(nullable: true)]
     private ?bool $hasRecordedClassesOrOnlineMaterial = null;
@@ -244,6 +205,7 @@ class Review
     public function __construct()
     {
         $this->id = Uuid::v7();
+        $this->publicId = Uuid::v4();
         $this->createdAt = new \DateTimeImmutable();
         $this->updatedAt = new \DateTime();
         $this->tags = new ArrayCollection();
@@ -252,6 +214,11 @@ class Review
     public function getId(): Uuid
     {
         return $this->id;
+    }
+
+    public function getPublicId(): Uuid
+    {
+        return $this->publicId;
     }
 
     public function getUser(): User
@@ -283,141 +250,57 @@ class Review
         return $this->scoreGlobal;
     }
 
-    public function setScoreGlobal(int $v): static
+    public function setScoreGlobal(int $scoreGlobal): static
     {
-        $this->scoreGlobal = $v;
+        $this->scoreGlobal = $scoreGlobal;
 
         return $this;
     }
 
-    public function getScoreDifficulty(): ?int
+    public function getScoreDifficulty(): int
     {
         return $this->scoreDifficulty;
     }
 
-    public function setScoreDifficulty(?int $v): static
+    public function setScoreDifficulty(int $scoreDifficulty): static
     {
-        $this->scoreDifficulty = $v;
+        $this->scoreDifficulty = $scoreDifficulty;
 
         return $this;
     }
 
-    public function getScoreWorkload(): ?int
+    public function getScoreWorkload(): int
     {
         return $this->scoreWorkload;
     }
 
-    public function setScoreWorkload(?int $v): static
+    public function setScoreWorkload(int $scoreWorkload): static
     {
-        $this->scoreWorkload = $v;
+        $this->scoreWorkload = $scoreWorkload;
 
         return $this;
     }
 
-    public function getScoreExamDifficulty(): ?int
+    public function getAcademicYear(): int
     {
-        return $this->scoreExamDifficulty;
+        return $this->academicYear;
     }
 
-    public function setScoreExamDifficulty(?int $v): static
+    public function setAcademicYear(int $academicYear): static
     {
-        $this->scoreExamDifficulty = $v;
+        $this->academicYear = $academicYear;
 
         return $this;
     }
 
-    public function getAttendanceMandatory(): ?bool
+    public function getAttendance(): ?Attendance
     {
-        return $this->attendanceMandatory;
+        return $this->attendance;
     }
 
-    public function setAttendanceMandatory(?bool $v): static
+    public function setAttendance(?Attendance $attendance): static
     {
-        $this->attendanceMandatory = $v;
-
-        return $this;
-    }
-
-    public function getAttendanceCountsForGrade(): ?bool
-    {
-        return $this->attendanceCountsForGrade;
-    }
-
-    public function setAttendanceCountsForGrade(?bool $v): static
-    {
-        $this->attendanceCountsForGrade = $v;
-
-        return $this;
-    }
-
-    public function getManyAssignments(): ?bool
-    {
-        return $this->manyAssignments;
-    }
-
-    public function setManyAssignments(?bool $v): static
-    {
-        $this->manyAssignments = $v;
-
-        return $this;
-    }
-
-    public function getAssignmentsWeightMoreThanExam(): ?bool
-    {
-        return $this->assignmentsWeightMoreThanExam;
-    }
-
-    public function setAssignmentsWeightMoreThanExam(?bool $v): static
-    {
-        $this->assignmentsWeightMoreThanExam = $v;
-
-        return $this;
-    }
-
-    public function getAllowsNotesInExam(): ?bool
-    {
-        return $this->allowsNotesInExam;
-    }
-
-    public function setAllowsNotesInExam(?bool $v): static
-    {
-        $this->allowsNotesInExam = $v;
-
-        return $this;
-    }
-
-    public function getParticipationBoostsGrade(): ?bool
-    {
-        return $this->participationBoostsGrade;
-    }
-
-    public function setParticipationBoostsGrade(?bool $v): static
-    {
-        $this->participationBoostsGrade = $v;
-
-        return $this;
-    }
-
-    public function getExplainsWell(): ?bool
-    {
-        return $this->explainsWell;
-    }
-
-    public function setExplainsWell(?bool $v): static
-    {
-        $this->explainsWell = $v;
-
-        return $this;
-    }
-
-    public function getAccessible(): ?bool
-    {
-        return $this->accessible;
-    }
-
-    public function setAccessible(?bool $v): static
-    {
-        $this->accessible = $v;
+        $this->attendance = $attendance;
 
         return $this;
     }
@@ -427,57 +310,9 @@ class Review
         return $this->examIsTest;
     }
 
-    public function setExamIsTest(?bool $v): static
+    public function setExamIsTest(?bool $examIsTest): static
     {
-        $this->examIsTest = $v;
-
-        return $this;
-    }
-
-    public function getGivesSecondChances(): ?bool
-    {
-        return $this->givesSecondChances;
-    }
-
-    public function setGivesSecondChances(?bool $v): static
-    {
-        $this->givesSecondChances = $v;
-
-        return $this;
-    }
-
-    public function getFollowsFixedSyllabus(): ?bool
-    {
-        return $this->followsFixedSyllabus;
-    }
-
-    public function setFollowsFixedSyllabus(?bool $v): static
-    {
-        $this->followsFixedSyllabus = $v;
-
-        return $this;
-    }
-
-    public function getGradesQuickly(): ?bool
-    {
-        return $this->gradesQuickly;
-    }
-
-    public function setGradesQuickly(?bool $v): static
-    {
-        $this->gradesQuickly = $v;
-
-        return $this;
-    }
-
-    public function getRepeatsOldExams(): ?bool
-    {
-        return $this->repeatsOldExams;
-    }
-
-    public function setRepeatsOldExams(?bool $v): static
-    {
-        $this->repeatsOldExams = $v;
+        $this->examIsTest = $examIsTest;
 
         return $this;
     }
@@ -487,93 +322,9 @@ class Review
         return $this->wrongAnswerPenalty;
     }
 
-    public function setWrongAnswerPenalty(?bool $v): static
+    public function setWrongAnswerPenalty(?bool $wrongAnswerPenalty): static
     {
-        $this->wrongAnswerPenalty = $v;
-
-        return $this;
-    }
-
-    public function getWrongAnswerPenaltyAmount(): ?string
-    {
-        return $this->wrongAnswerPenaltyAmount;
-    }
-
-    public function setWrongAnswerPenaltyAmount(?string $v): static
-    {
-        $this->wrongAnswerPenaltyAmount = $v;
-
-        return $this;
-    }
-
-    public function getReusesOldQuestions(): ?bool
-    {
-        return $this->reusesOldQuestions;
-    }
-
-    public function setReusesOldQuestions(?bool $v): static
-    {
-        $this->reusesOldQuestions = $v;
-
-        return $this;
-    }
-
-    public function getGivesClosedSyllabus(): ?bool
-    {
-        return $this->givesClosedSyllabus;
-    }
-
-    public function setGivesClosedSyllabus(?bool $v): static
-    {
-        $this->givesClosedSyllabus = $v;
-
-        return $this;
-    }
-
-    public function getUnexpectedExams(): ?bool
-    {
-        return $this->unexpectedExams;
-    }
-
-    public function setUnexpectedExams(?bool $v): static
-    {
-        $this->unexpectedExams = $v;
-
-        return $this;
-    }
-
-    public function getSharesSampleExams(): ?bool
-    {
-        return $this->sharesSampleExams;
-    }
-
-    public function setSharesSampleExams(?bool $v): static
-    {
-        $this->sharesSampleExams = $v;
-
-        return $this;
-    }
-
-    public function getAllowsCalculatorFormulaSheet(): ?bool
-    {
-        return $this->allowsCalculatorFormulaSheet;
-    }
-
-    public function setAllowsCalculatorFormulaSheet(?bool $v): static
-    {
-        $this->allowsCalculatorFormulaSheet = $v;
-
-        return $this;
-    }
-
-    public function getRoundsUpFinalGrade(): ?bool
-    {
-        return $this->roundsUpFinalGrade;
-    }
-
-    public function setRoundsUpFinalGrade(?bool $v): static
-    {
-        $this->roundsUpFinalGrade = $v;
+        $this->wrongAnswerPenalty = $wrongAnswerPenalty;
 
         return $this;
     }
@@ -583,153 +334,81 @@ class Review
         return $this->hasPartialExams;
     }
 
-    public function setHasPartialExams(?bool $v): static
+    public function setHasPartialExams(?bool $hasPartialExams): static
     {
-        $this->hasPartialExams = $v;
+        $this->hasPartialExams = $hasPartialExams;
 
         return $this;
     }
 
-    public function getSavesPartialGrades(): ?bool
+    public function getAllowsMaterialInExam(): ?bool
     {
-        return $this->savesPartialGrades;
+        return $this->allowsMaterialInExam;
     }
 
-    public function setSavesPartialGrades(?bool $v): static
+    public function setAllowsMaterialInExam(?bool $allowsMaterialInExam): static
     {
-        $this->savesPartialGrades = $v;
+        $this->allowsMaterialInExam = $allowsMaterialInExam;
 
         return $this;
     }
 
-    public function getAssignmentsBoostGradeALot(): ?bool
+    public function getSharesSampleExams(): ?bool
     {
-        return $this->assignmentsBoostGradeALot;
+        return $this->sharesSampleExams;
     }
 
-    public function setAssignmentsBoostGradeALot(?bool $v): static
+    public function setSharesSampleExams(?bool $sharesSampleExams): static
     {
-        $this->assignmentsBoostGradeALot = $v;
+        $this->sharesSampleExams = $sharesSampleExams;
 
         return $this;
     }
 
-    public function getHasFinalExam(): ?bool
+    public function getExamMatchesClass(): ?bool
     {
-        return $this->hasFinalExam;
+        return $this->examMatchesClass;
     }
 
-    public function setHasFinalExam(?bool $v): static
+    public function setExamMatchesClass(?bool $examMatchesClass): static
     {
-        $this->hasFinalExam = $v;
+        $this->examMatchesClass = $examMatchesClass;
 
         return $this;
     }
 
-    public function getCanPassWithoutAttending(): ?bool
+    public function getExplainsWell(): ?bool
     {
-        return $this->canPassWithoutAttending;
+        return $this->explainsWell;
     }
 
-    public function setCanPassWithoutAttending(?bool $v): static
+    public function setExplainsWell(?bool $explainsWell): static
     {
-        $this->canPassWithoutAttending = $v;
+        $this->explainsWell = $explainsWell;
 
         return $this;
     }
 
-    public function getExtraPoints(): ?bool
+    public function getAccessible(): ?bool
     {
-        return $this->extraPoints;
+        return $this->accessible;
     }
 
-    public function setExtraPoints(?bool $v): static
+    public function setAccessible(?bool $accessible): static
     {
-        $this->extraPoints = $v;
+        $this->accessible = $accessible;
 
         return $this;
     }
 
-    public function getAveragesEvenIfFail(): ?bool
+    public function getGradesQuickly(): ?bool
     {
-        return $this->averagesEvenIfFail;
+        return $this->gradesQuickly;
     }
 
-    public function setAveragesEvenIfFail(?bool $v): static
+    public function setGradesQuickly(?bool $gradesQuickly): static
     {
-        $this->averagesEvenIfFail = $v;
-
-        return $this;
-    }
-
-    public function getReputationHard(): ?bool
-    {
-        return $this->reputationHard;
-    }
-
-    public function setReputationHard(?bool $v): static
-    {
-        $this->reputationHard = $v;
-
-        return $this;
-    }
-
-    public function getTakesAttendance(): ?bool
-    {
-        return $this->takesAttendance;
-    }
-
-    public function setTakesAttendance(?bool $v): static
-    {
-        $this->takesAttendance = $v;
-
-        return $this;
-    }
-
-    public function getAttendanceFrequency(): ?string
-    {
-        return $this->attendanceFrequency;
-    }
-
-    public function setAttendanceFrequency(?string $v): static
-    {
-        $this->attendanceFrequency = $v;
-
-        return $this;
-    }
-
-    public function getPenalizesSpelling(): ?bool
-    {
-        return $this->penalizesSpelling;
-    }
-
-    public function setPenalizesSpelling(?bool $v): static
-    {
-        $this->penalizesSpelling = $v;
-
-        return $this;
-    }
-
-    public function getAllowsLateSubmissions(): ?bool
-    {
-        return $this->allowsLateSubmissions;
-    }
-
-    public function setAllowsLateSubmissions(?bool $v): static
-    {
-        $this->allowsLateSubmissions = $v;
-
-        return $this;
-    }
-
-    public function getRequiresTutoringSessions(): ?bool
-    {
-        return $this->requiresTutoringSessions;
-    }
-
-    public function setRequiresTutoringSessions(?bool $v): static
-    {
-        $this->requiresTutoringSessions = $v;
+        $this->gradesQuickly = $gradesQuickly;
 
         return $this;
     }
@@ -739,9 +418,9 @@ class Review
         return $this->hasRecordedClassesOrOnlineMaterial;
     }
 
-    public function setHasRecordedClassesOrOnlineMaterial(?bool $v): static
+    public function setHasRecordedClassesOrOnlineMaterial(?bool $hasRecordedClassesOrOnlineMaterial): static
     {
-        $this->hasRecordedClassesOrOnlineMaterial = $v;
+        $this->hasRecordedClassesOrOnlineMaterial = $hasRecordedClassesOrOnlineMaterial;
 
         return $this;
     }

@@ -4,6 +4,7 @@ namespace App\Repository;
 
 use App\Entity\ProfessorSubject;
 use App\Entity\Review;
+use App\Entity\ReviewLike;
 use App\Entity\User;
 use App\Enum\ProfessorStatus;
 use App\Enum\ReviewStatus;
@@ -31,8 +32,7 @@ class ReviewRepository extends ServiceEntityRepository
      * más reciente del usuario para ese (professor, subject), el cooldown
      * de 30 días debe seguir aplicándole.
      *
-     * Deliberadamente NO usa findAllVisible/findVisibleById (Sprint 4,
-     * I4.4): el guard del cooldown no debe depender del status del
+     * Deliberadamente NO usa publicQueryBuilder (Sprint 4, I4.4): el guard del cooldown no debe depender del status del
      * Professor. Si lo hiciera, un Professor Pending/Hidden haría que su
      * propia Review "no se viera" para este guard, y un usuario podría
      * crear una segunda Review para el mismo par saltándose el cooldown.
@@ -77,114 +77,170 @@ class ReviewRepository extends ServiceEntityRepository
     }
 
     /**
-     * Reviews públicamente visibles (Sprint 4, I4.2/I4.4): Published, no
-     * borradas, y cuyo Professor está Published. El JOIN explícito hasta
-     * Professor es necesario porque Review no lo joinea por defecto — un
-     * filtro SQLFilter global no puede expresar esta condición (solo se
-     * dispara sobre entidades que ya aparecen con alias en la query). El
-     * status != Hidden de la propia Review tampoco vive en SoftDeleteFilter
-     * a propósito: ese filtro es global e incondicional, y excluir Hidden
-     * ahí bloquearía también las operaciones de escritura del propio autor
-     * (PUT/DELETE) sobre una Review que un admin ocultó — ver el comentario
-     * en SoftDeleteFilter.
+     * Página de reseñas públicas de un docente, de una de sus asignaturas o de
+     * ambos. Primero las más útiles del último año, luego los cursos más
+     * recientes. El desempate es el publicId, que es aleatorio: ordenar por id o
+     * por fecha diría cuál se escribió antes.
      *
-     * @return list<Review>
+     * @return array{list<Review>, int} [página, total]
      */
-    public function findAllVisible(int $limit, int $offset = 0): array
+    public function findPublicPage(?Uuid $professorId, ?Uuid $professorSubjectId, int $limit, int $offset): array
     {
-        // Siempre acotado: sin LIMIT esto devolvía todas las reseñas
-        // visibles de la base en cada GET /api/reviews anónimo, y encima
-        // ReviewOutputProvider hacía después dos consultas de likes sobre
-        // el conjunto entero. Barato de pedir, caro de servir.
-        return $this->visibleQueryBuilder()
-            ->orderBy('r.createdAt', 'DESC')
+        $qb = $this->publicQueryBuilder();
+        if (null !== $professorId) {
+            $qb->andWhere('p.id = :professorId')->setParameter('professorId', $professorId, 'uuid');
+        }
+        if (null !== $professorSubjectId) {
+            $qb->andWhere('ps.id = :professorSubjectId')->setParameter('professorSubjectId', $professorSubjectId, 'uuid');
+        }
+
+        $total = (int) (clone $qb)->select('COUNT(r.id)')->getQuery()->getSingleScalarResult();
+
+        /** @var list<Review> $reviews */
+        $reviews = $qb
+            ->addSelect('ps', 's')
+            ->addSelect(sprintf('(SELECT COUNT(rl.id) FROM %s rl WHERE rl.review = r AND rl.createdAt >= :oneYearAgo) AS HIDDEN recentLikes', ReviewLike::class))
+            ->setParameter('oneYearAgo', new \DateTimeImmutable('-1 year'))
+            ->orderBy('recentLikes', 'DESC')
+            ->addOrderBy('r.academicYear', 'DESC')
+            ->addOrderBy('r.publicId', 'ASC')
             ->setMaxResults($limit)
             ->setFirstResult($offset)
             ->getQuery()
             ->getResult();
+
+        return [$reviews, $total];
     }
 
-    public function findVisibleById(Uuid $id): ?Review
+    public function findPublicByPublicId(Uuid $publicId): ?Review
     {
-        return $this->visibleQueryBuilder()
-            ->andWhere('r.id = :id')
-            ->setParameter('id', $id)
+        return $this->publicQueryBuilder()
+            ->andWhere('r.publicId = :publicId')
+            ->setParameter('publicId', $publicId, 'uuid')
             ->getQuery()
             ->getOneOrNullResult();
     }
 
     /**
-     * GET /reviews?professor=<id> (Sprint 6, I6.1): la ficha de profesor del
-     * frontend necesita las reviews de un profesor concreto, no el listado
-     * completo que devolvía findAllVisible(). Reutiliza visibleQueryBuilder
-     * para no duplicar las condiciones de visibilidad (status/baneo).
-     *
-     * @return list<Review>
+     * Lo que puede ver cualquiera: reseñas que cuentan, de un docente publicado y
+     * de una pareja con bastantes reseñas que cuentan. El mínimo se comprueba
+     * contando de verdad, no con ProfessorSubject::$reviewCount: un agregado
+     * descuadrado no puede destapar una reseña suelta.
      */
-    public function findAllVisibleByProfessor(Uuid $professorId): array
+    private function publicQueryBuilder(): QueryBuilder
     {
-        $oneYearAgo = new \DateTimeImmutable('-1 year');
-
-        return $this->visibleQueryBuilder()
-            ->leftJoin(
-                'App\Entity\ReviewLike',
-                'rl',
-                'WITH',
-                'rl.review = r AND rl.createdAt >= :oneYearAgo',
-            )
-            ->addSelect('COUNT(rl.id) AS HIDDEN recentLikes')
-            ->andWhere('p.id = :professorId')
-            ->setParameter('professorId', $professorId)
-            ->setParameter('oneYearAgo', $oneYearAgo)
-            ->groupBy('r.id, ps.id, p.id, u.id')
-            ->orderBy('recentLikes', 'DESC')
-            ->addOrderBy('r.createdAt', 'DESC')
-            ->getQuery()
-            ->getResult();
-    }
-
-    private function visibleQueryBuilder(): QueryBuilder
-    {
-        // u.isBanned = false (Sprint 5, I5.1): filtro de visibilidad pública
-        // por query, reversible al desbanear — no toca status/deletedAt de
-        // la Review (ver Review::$excludedFromAggregate). El JOIN a User es
-        // obligatorio porque, a diferencia de Professor (siempre joineado
-        // aquí ya), Review no lo trae por defecto.
         return $this->createQueryBuilder('r')
             ->join('r.professorSubject', 'ps')
             ->join('ps.professor', 'p')
-            ->join('r.user', 'u')
-            ->andWhere('r.status = :reviewStatus')
+            ->join('ps.subject', 's')
+            ->andWhere(self::counting('r'))
             ->andWhere('p.status = :professorStatus')
-            ->andWhere('u.isBanned = false')
-            ->setParameter('reviewStatus', ReviewStatus::Published)
-            ->setParameter('professorStatus', ProfessorStatus::Published);
+            ->andWhere(sprintf('(SELECT COUNT(sibling.id) FROM %s sibling WHERE sibling.professorSubject = ps AND %s) >= :minReviews', Review::class, self::counting('sibling')))
+            ->setParameter('published', ReviewStatus::Published)
+            ->setParameter('professorStatus', ProfessorStatus::Published)
+            ->setParameter('minReviews', ProfessorSubject::MIN_PUBLIC_REVIEWS);
+    }
+
+    /** ReviewAggregate::counts() en DQL. Necesita el parámetro :published. */
+    private static function counting(string $alias): string
+    {
+        return sprintf('%1$s.deletedAt IS NULL AND %1$s.status = :published AND %1$s.excludedFromAggregate = false', $alias);
     }
 
     /**
-     * Reviews de un usuario que SÍ cuentan hoy en el agregado de su
-     * Professor (Sprint 5, I5.1): Published, todavía no excluidas por un
-     * baneo anterior. UserBanProcessor las usa al banear — deliberadamente
-     * NO mira el status del Professor (a diferencia de visibleQueryBuilder):
-     * el agregado interno de un Professor Pending/Hidden también incluye
-     * estas Reviews en sus contadores, aunque no sean visibles públicamente.
+     * Las del usuario, de la editada más recientemente a la más antigua.
      *
      * @return list<Review>
      */
-    public function findScoredByUser(User $user): array
+    public function findByAuthor(User $user): array
     {
-        return $this->createQueryBuilder('r')
+        return $this->withContext()
             ->andWhere('r.user = :user')
-            ->andWhere('r.status = :status')
-            ->andWhere('r.excludedFromAggregate = false')
             ->setParameter('user', $user)
-            ->setParameter('status', ReviewStatus::Published)
+            ->orderBy('r.updatedAt', 'DESC')
+            ->addOrderBy('r.id', 'DESC')
             ->getQuery()
             ->getResult();
     }
 
     /**
-     * Inverso de findScoredByUser (Sprint 5, I5.1): las que un baneo previo
+     * Todas las no borradas de un docente, también ocultas y de cuentas
+     * suspendidas: para la administración.
+     *
+     * @return list<Review>
+     */
+    public function findByProfessor(Uuid $professorId): array
+    {
+        return $this->withContext()
+            ->addSelect('u')
+            ->join('r.user', 'u')
+            ->andWhere('p.id = :professorId')
+            ->setParameter('professorId', $professorId, 'uuid')
+            ->orderBy('r.createdAt', 'DESC')
+            ->addOrderBy('r.id', 'DESC')
+            ->getQuery()
+            ->getResult();
+    }
+
+    private function withContext(): QueryBuilder
+    {
+        return $this->createQueryBuilder('r')
+            ->addSelect('ps', 'p', 's')
+            ->join('r.professorSubject', 'ps')
+            ->join('ps.professor', 'p')
+            ->join('ps.subject', 's')
+            ->andWhere('r.deletedAt IS NULL');
+    }
+
+    /**
+     * Cuántas reseñas no borradas tiene cada autor.
+     *
+     * @param list<User> $users
+     *
+     * @return array<string, int> id de usuario → reseñas
+     */
+    public function countByAuthors(array $users): array
+    {
+        if ([] === $users) {
+            return [];
+        }
+
+        /** @var list<array{uid: string, total: int|string}> $rows */
+        $rows = $this->createQueryBuilder('r')
+            ->select('IDENTITY(r.user) AS uid, COUNT(r.id) AS total')
+            ->andWhere('r.user IN (:users)')
+            ->andWhere('r.deletedAt IS NULL')
+            ->setParameter('users', $users)
+            ->groupBy('r.user')
+            ->getQuery()
+            ->getArrayResult();
+
+        $map = [];
+        foreach ($rows as $row) {
+            $map[(string) $row['uid']] = (int) $row['total'];
+        }
+
+        return $map;
+    }
+
+    /**
+     * Las que UserBanProcessor tiene que excluir al suspender a un usuario. Sin
+     * mirar el status de la reseña ni el de su docente.
+     *
+     * @return list<Review>
+     */
+    public function findNotExcludedByUser(User $user): array
+    {
+        return $this->createQueryBuilder('r')
+            ->andWhere('r.user = :user')
+            ->andWhere('r.excludedFromAggregate = false')
+            ->setParameter('user', $user)
+            ->getQuery()
+            ->getResult();
+    }
+
+    /**
+     * Inverso de findNotExcludedByUser (Sprint 5, I5.1): las que un baneo previo
      * excluyó, para que UserBanProcessor las reincorpore simétricamente al
      * desbanear.
      *

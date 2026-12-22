@@ -13,7 +13,6 @@ use App\Entity\University;
 use App\Enum\ProfessorStatus;
 use App\Enum\ReportStatus;
 use App\Enum\ReviewStatus;
-use App\Repository\ProfessorRepository;
 use App\Repository\ReportRepository;
 use App\Repository\ReviewRepository;
 use Doctrine\ORM\EntityManagerInterface;
@@ -203,8 +202,8 @@ final class ReportApiTest extends ApiTestCase
 
         $review = new Review();
         $review->setUser($author)->setProfessorSubject($ps)
-            ->setScoreGlobal(8)->setScoreDifficulty(7)->setScoreWorkload(7)->setScoreExamDifficulty(7);
-        $ps->getProfessor()->addReviewScore(8);
+            ->setScoreGlobal(8)->setScoreDifficulty(7)->setScoreWorkload(7)->setAcademicYear(2025);
+        $ps->addReviewScore(8);
         $em->persist($review);
 
         $reporter = $this->createVerifiedUser($em, $hasher, 'uphold-reporter@uni.example');
@@ -229,11 +228,7 @@ final class ReportApiTest extends ApiTestCase
         self::assertInstanceOf(Review::class, $reloadedReview);
         self::assertSame(ReviewStatus::Hidden, $reloadedReview->getStatus());
 
-        /** @var ProfessorRepository $professors */
-        $professors = self::getContainer()->get(ProfessorRepository::class);
-        $professor = $professors->find($ps->getProfessor()->getId());
-        self::assertInstanceOf(Professor::class, $professor);
-        self::assertSame(0, $professor->getReviewCount());
+        self::assertSame(0, $em->find(ProfessorSubject::class, $ps->getId())?->getReviewCount());
 
         /** @var ReportRepository $reports */
         $reports = self::getContainer()->get(ReportRepository::class);
@@ -264,8 +259,8 @@ final class ReportApiTest extends ApiTestCase
 
         $review = new Review();
         $review->setUser($author)->setProfessorSubject($ps)
-            ->setScoreGlobal(10)->setScoreDifficulty(7)->setScoreWorkload(7)->setScoreExamDifficulty(7);
-        $ps->getProfessor()->addReviewScore(10);
+            ->setScoreGlobal(10)->setScoreDifficulty(7)->setScoreWorkload(7)->setAcademicYear(2025);
+        $ps->addReviewScore(10);
         $em->persist($review);
         $em->flush();
 
@@ -279,11 +274,7 @@ final class ReportApiTest extends ApiTestCase
         self::assertResponseIsSuccessful();
 
         $em->clear();
-        /** @var ProfessorRepository $professors */
-        $professors = self::getContainer()->get(ProfessorRepository::class);
-        $professor = $professors->find($ps->getProfessor()->getId());
-        self::assertInstanceOf(Professor::class, $professor);
-        self::assertSame(0, $professor->getReviewCount());
+        self::assertSame(0, $em->find(ProfessorSubject::class, $ps->getId())?->getReviewCount());
 
         $client->request('POST', '/api/users/'.$author->getId().'/ban', [
             'auth_bearer' => $adminToken,
@@ -293,10 +284,8 @@ final class ReportApiTest extends ApiTestCase
         self::assertResponseIsSuccessful();
 
         $em->clear();
-        $professor = $professors->find($ps->getProfessor()->getId());
-        self::assertInstanceOf(Professor::class, $professor);
-        self::assertSame(1, $professor->getReviewCount());
-        self::assertSame(10, $professor->getSumScoreGlobal());
+        $pair = $em->find(ProfessorSubject::class, $ps->getId());
+        self::assertSame([1, 10], [$pair?->getReviewCount(), $pair?->getSumScoreGlobal()]);
     }
 
     public function testConfirmingOrRejectingAProfessorClosesItsPendingReports(): void

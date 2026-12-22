@@ -13,8 +13,8 @@ use Symfony\Component\Uid\Uuid;
 
 /**
  * Delete de Review (Sprint 3, I3.1/I3.2/I3.3): soft-delete (deleted_at) en
- * vez de EntityManager::remove(), y resta la review del agregado del
- * Professor en el mismo flush().
+ * vez de EntityManager::remove(), y resta la review del agregado de
+ * su ProfessorSubject en el mismo flush().
  *
  * @implements ProcessorInterface<mixed, null>
  */

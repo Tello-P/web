@@ -6,10 +6,10 @@ use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\ProcessorInterface;
 use App\ApiResource\ReportInput;
 use App\Entity\Report;
+use App\Entity\Review;
 use App\Entity\User;
 use App\Repository\DegreeRepository;
 use App\Repository\ProfessorRepository;
-use App\Repository\ReviewCommentRepository;
 use App\Repository\ReviewRepository;
 use App\Repository\SubjectRepository;
 use App\Repository\UserRepository;
@@ -31,7 +31,6 @@ final class ReportProcessor implements ProcessorInterface
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
         private readonly ReviewRepository $reviews,
-        private readonly ReviewCommentRepository $reviewComments,
         private readonly ProfessorRepository $professors,
         private readonly SubjectRepository $subjects,
         private readonly DegreeRepository $degrees,
@@ -56,9 +55,7 @@ final class ReportProcessor implements ProcessorInterface
         $report->setReporter($user)->setReason($data->reason)->setReasonOtherText($data->reasonOtherText);
 
         if (null !== $data->review && '' !== $data->review) {
-            $report->setReview($this->resolveEntity($data->review, $this->reviews, 'Review'));
-        } elseif (null !== $data->reviewComment && '' !== $data->reviewComment) {
-            $report->setReviewComment($this->resolveEntity($data->reviewComment, $this->reviewComments, 'Comentario'));
+            $report->setReview($this->resolveReview($data->review));
         } elseif (null !== $data->professor && '' !== $data->professor) {
             $report->setProfessor($this->resolveEntity($data->professor, $this->professors, 'Professor'));
         } elseif (null !== $data->subject && '' !== $data->subject) {
@@ -78,6 +75,18 @@ final class ReportProcessor implements ProcessorInterface
         }
 
         return $report;
+    }
+
+    /**
+     * Solo reseñas que el público puede ver: aceptar otras confirmaría que
+     * existen.
+     */
+    private function resolveReview(string $iri): Review
+    {
+        $id = basename($iri);
+
+        return (Uuid::isValid($id) ? $this->reviews->findPublicByPublicId(Uuid::fromString($id)) : null)
+            ?? throw new NotFoundHttpException('Reseña no encontrada.');
     }
 
     /**

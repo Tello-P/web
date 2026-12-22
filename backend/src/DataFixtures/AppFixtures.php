@@ -98,6 +98,7 @@ final class AppFixtures extends Fixture
             ->setUsername('admin')
             ->setPassword($this->passwordHasher->hashPassword($admin, 'admin1234'))
             ->setVerified(true)
+            ->setUniversity($udp)
             ->setRoles(['ROLE_USER', 'ROLE_ADMIN']);
         $manager->persist($admin);
 
@@ -105,6 +106,7 @@ final class AppFixtures extends Fixture
         $student->setEmail('estudiante@udp.test')
             ->setUsername('estudiante1')
             ->setPassword($this->passwordHasher->hashPassword($student, 'estudiante1234'))
+            ->setUniversity($udp)
             ->setVerified(true);
         $manager->persist($student);
 

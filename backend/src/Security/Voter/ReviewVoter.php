@@ -27,11 +27,9 @@ final class ReviewVoter extends Voter
             return false;
         }
 
-        // ADMIN puede todo; el resto solo sobre sus propias reseñas
-        if (in_array('ROLE_ADMIN', $user->getRoles(), true)) {
-            return true;
-        }
-
-        return $subject->getUser() === $user;
+        // Un administrador puede retirar cualquier reseña, pero no cambiar lo que
+        // opina otra persona.
+        return $subject->getUser() === $user
+            || (self::DELETE === $attribute && in_array('ROLE_ADMIN', $user->getRoles(), true));
     }
 }

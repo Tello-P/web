@@ -23,8 +23,8 @@ use Doctrine\ORM\Query\Filter\SQLFilter;
  * ocultase (probado y descartado durante la implementación: rompía
  * ProfessorModerationApiTest::testHideThenAuthorSoftDeleteDoesNotDoubleDecrementAggregate).
  * La exclusión de Hidden (y de Professor no-Published) para el público
- * vive en ReviewRepository::findAllVisible/findVisibleById en su lugar,
- * usadas solo por ReviewOutputProvider — no en este filtro global.
+ * vive en ReviewRepository::publicQueryBuilder en su lugar,
+ * usado solo por la lectura pública — no en este filtro global.
  */
 final class SoftDeleteFilter extends SQLFilter
 {

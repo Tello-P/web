@@ -8,7 +8,7 @@ use Symfony\Component\Uid\Uuid;
 
 // Sprint 3 (I3.4). Deliberadamente SIN #[ApiResource]: la única forma de
 // interactuar con esto es el toggle declarado en Review (POST
-// /api/reviews/{id}/like, ver ReviewLikeToggleProcessor). Sin ningún
+// /api/reviews/{publicId}/like, ver ReviewLikeToggleProcessor). Sin ningún
 // GetCollection/Get no hay ninguna vía para listar qué usuario dio like a
 // qué reseña — el constraint único [review_id, user_id] es la barrera dura
 // contra duplicados, la ausencia de endpoints de lectura es la barrera

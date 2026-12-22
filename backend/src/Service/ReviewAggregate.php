@@ -7,7 +7,7 @@ use App\Enum\ReviewStatus;
 
 /**
  * Único sitio donde se decide si una Review cuenta para el agregado de su
- * Professor, y el único que llama a add/removeReviewScore.
+ * ProfessorSubject, y el único que llama a add/removeReviewScore.
  *
  * Antes la condición estaba copiada en cada processor de escritura y no
  * decía lo mismo en todos: ReviewDeleteProcessor, ReviewModerationProcessor
@@ -20,10 +20,14 @@ use App\Enum\ReviewStatus;
  * profesor podía quedarse por debajo de cero, y el desbaneo la desviaba más.
  *
  * La invariante, en un solo lugar: una Review cuenta si y solo si está
- * Published, no borrada y no excluida por un baneo.
+ * Published, no borrada y no excluida por un baneo. En DQL está en
+ * ReviewRepository::counting().
  */
 final class ReviewAggregate
 {
+    /** La misma condición que counts(), para SQL directo sobre "review r". */
+    public const string COUNTS_SQL = "r.deleted_at IS NULL AND r.status = 'published' AND r.excluded_from_aggregate = false";
+
     public function counts(Review $review): bool
     {
         return ReviewStatus::Published === $review->getStatus()
@@ -42,7 +46,7 @@ final class ReviewAggregate
             return;
         }
 
-        $review->getProfessorSubject()->getProfessor()->removeReviewScore($review->getScoreGlobal());
+        $review->getProfessorSubject()->removeReviewScore($review->getScoreGlobal());
     }
 
     /**
@@ -56,7 +60,7 @@ final class ReviewAggregate
             return;
         }
 
-        $review->getProfessorSubject()->getProfessor()->addReviewScore($review->getScoreGlobal());
+        $review->getProfessorSubject()->addReviewScore($review->getScoreGlobal());
     }
 
     /**
@@ -70,6 +74,6 @@ final class ReviewAggregate
             return;
         }
 
-        $review->getProfessorSubject()->getProfessor()->applyReviewScoreDelta($delta);
+        $review->getProfessorSubject()->applyReviewScoreDelta($delta);
     }
 }

@@ -110,6 +110,13 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     #[ApiProperty(writable: false)]
     private ?\DateTimeImmutable $bannedAt = null;
 
+    // La del dominio de su correo. Solo se puede reseñar en ella; null (cuentas
+    // anteriores a este campo) = no puede reseñar.
+    #[ORM\ManyToOne(targetEntity: University::class)]
+    #[ORM\JoinColumn(name: 'university_id', nullable: true, onDelete: 'NO ACTION')]
+    #[ApiProperty(writable: false)]
+    private ?University $university = null;
+
     // Token de verificación de email de un solo uso (I1.2). Se limpia tras el
     // primer uso correcto o al expirar; null significa "no hay verificación pendiente".
     #[ORM\Column(name: 'verification_token', length: 64, unique: true, nullable: true)]
@@ -126,8 +133,8 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
     #[ORM\Column(name: 'password_reset_token_expires_at', nullable: true)]
     private ?\DateTimeImmutable $passwordResetTokenExpiresAt = null;
 
-    // Baja de la propia cuenta. La fila no se borra: reviews, comentarios y
-    // denuncias la referencian con FK NO ACTION, y borrarla en cascada se
+    // Baja de la propia cuenta. La fila no se borra: reviews y denuncias la
+    // referencian con FK NO ACTION, y borrarla en cascada se
     // llevaría por delante el histórico de moderación. Lo que desaparece es
     // el dato personal (ver anonymize()).
     #[ORM\Column(name: 'deleted_at', nullable: true)]
@@ -260,6 +267,18 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface
         $this->isBanned = false;
         $this->bannedBy = null;
         $this->bannedAt = null;
+
+        return $this;
+    }
+
+    public function getUniversity(): ?University
+    {
+        return $this->university;
+    }
+
+    public function setUniversity(?University $university): static
+    {
+        $this->university = $university;
 
         return $this;
     }

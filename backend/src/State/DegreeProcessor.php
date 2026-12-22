@@ -14,14 +14,12 @@ use Symfony\Component\Uid\Uuid;
 
 /**
  * Post y Put de Degree (Sprint 4, extra). Post fija createdBy desde el
- * token antes de persistir, igual que ReviewCommentProcessor::create() fija
- * el autor del comentario.
+ * token antes de persistir.
  *
  * Put usa este mismo processor en vez del PersistProcessor por defecto: un
  * body que solo envía {"name": "..."} (sin university) hace que
  * PersistProcessor reviente leyendo por reflexión la propiedad no-nullable
- * sin default $university sobre el objeto deserializado — mismo problema
- * documentado en ReviewCommentProcessor para Review::$user/$review. Aquí
+ * sin default $university sobre el objeto deserializado. Aquí
  * solo se toca $data->getName(), nunca university/createdBy.
  *
  * @implements ProcessorInterface<Degree, Degree>

@@ -24,12 +24,8 @@ use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Uid\Uuid;
 use Symfony\Component\Validator\Constraints as Assert;
 
-// Creada en Sprint 2 (I2.2). Agregados incrementales (sum_score_global,
-// review_count, global_rating_cache): los mutadores addReviewScore/
-// removeReviewScore/applyReviewScoreDelta (Sprint 3, I3.2/I3.3) los llaman
-// directamente los write processors de Review (no un listener Doctrine con
-// scheduleExtraUpdate) para que el ajuste viaje en el mismo flush() que la
-// propia Review y comparta su transacción.
+// Las cifras se guardan en ProfessorSubject, no aquí: solo son públicas a
+// partir de MIN_PUBLIC_REVIEWS reseñas de esa pareja. Ver getRating().
 //
 // Sprint 4: I4.1 añade el Assert\Regex anti-inyección + normalización NFC de
 // fullName (ver setFullName), I4.4 añade el endpoint de moderación
@@ -40,19 +36,14 @@ use Symfony\Component\Validator\Constraints as Assert;
 // ProfessorSubject necesitan resolver la IRI de un Professor recién creado
 // por su propio autor (todavía Pending) para poder enlazarle subjects/
 // reviews antes de que un admin lo apruebe — filtrar también el item
-// rompería esa resolución de IRI. El agregado de un Professor oculto queda
-// deliberadamente "stale" (no se recalcula al moderar); ya no puede
-// descubrirse navegando el listado público, aunque sigue siendo legible
-// por quien ya conoce el id exacto (mismo nivel de exposición que antes de
-// Sprint 4, no es una regresión nueva).
+// rompería esa resolución de IRI. Sin publicar, eso sí, no enseña nota.
 //
 // Post abierto a ROLE_USER (es contenido generado por usuarios, nace en
 // 'pending'); Put/Delete solo ROLE_ADMIN (decisión confirmada: la edición
 // de un Professor es siempre una acción de moderación, no del autor).
-// status/sumScoreGlobal/reviewCount/globalRatingCache/isClaimed son
-// readable pero NUNCA writable vía API: sin esto, un ROLE_USER podría
-// enviar "status": "published" en el POST y saltarse la moderación de
-// Sprint 4, o falsear los agregados que solo debe tocar el subscriber.
+// status/isClaimed son readable pero NUNCA writable vía API: sin esto, un
+// ROLE_USER podría enviar "status": "published" en el POST y saltarse la
+// moderación de Sprint 4.
 #[ORM\Entity(repositoryClass: ProfessorRepository::class)]
 #[ORM\Table(name: 'professor')]
 #[ApiFilter(SearchFilter::class, properties: ['professorSubjects.subject.degree.university' => 'exact'])]
@@ -110,28 +101,18 @@ class Professor
     #[ApiProperty(writable: false)]
     private bool $needsReview = false;
 
-    #[ORM\Column(name: 'sum_score_global')]
-    #[ApiProperty(writable: false)]
-    private int $sumScoreGlobal = 0;
-
-    #[ORM\Column(name: 'review_count')]
-    #[ApiProperty(writable: false)]
-    private int $reviewCount = 0;
-
-    #[ORM\Column(name: 'global_rating_cache')]
-    #[ApiProperty(writable: false)]
-    private float $globalRatingCache = 0.0;
-
     #[ORM\Column(name: 'is_claimed')]
     #[ApiProperty(writable: false)]
     private bool $isClaimed = false;
 
     /**
-     * Relación inversa usada únicamente por el ApiFilter de universidad — no se serializa.
+     * Relación inversa: la usan el ApiFilter de universidad y getRating(). No se
+     * serializa. EAGER para que un listado cargue las de todos los docentes en
+     * una sola consulta, no una por docente.
      *
      * @var Collection<int, ProfessorSubject>
      */
-    #[ORM\OneToMany(mappedBy: 'professor', targetEntity: ProfessorSubject::class)]
+    #[ORM\OneToMany(mappedBy: 'professor', targetEntity: ProfessorSubject::class, fetch: 'EAGER')]
     #[ApiProperty(readable: false, writable: false)]
     private Collection $professorSubjects;
 
@@ -177,40 +158,31 @@ class Professor
         return $this;
     }
 
-    public function getSumScoreGlobal(): int
+    /**
+     * Nota pública: suma solo las parejas docente-asignatura que ya enseñan sus
+     * cifras. Con todas, bastaría restar las publicadas para deducir una reseña
+     * suelta de otra asignatura. null si no hay ninguna o si el docente no es
+     * público.
+     *
+     * @return array{average: float, reviewCount: int}|null
+     */
+    #[ApiProperty(writable: false)]
+    public function getRating(): ?array
     {
-        return $this->sumScoreGlobal;
-    }
+        if (ProfessorStatus::Published !== $this->status) {
+            return null;
+        }
 
-    public function setSumScoreGlobal(int $sumScoreGlobal): static
-    {
-        $this->sumScoreGlobal = $sumScoreGlobal;
+        $sum = 0;
+        $count = 0;
+        foreach ($this->professorSubjects as $professorSubject) {
+            if ($professorSubject->hasPublicFigures()) {
+                $sum += $professorSubject->getSumScoreGlobal();
+                $count += $professorSubject->getReviewCount();
+            }
+        }
 
-        return $this;
-    }
-
-    public function getReviewCount(): int
-    {
-        return $this->reviewCount;
-    }
-
-    public function setReviewCount(int $reviewCount): static
-    {
-        $this->reviewCount = $reviewCount;
-
-        return $this;
-    }
-
-    public function getGlobalRatingCache(): float
-    {
-        return $this->globalRatingCache;
-    }
-
-    public function setGlobalRatingCache(float $globalRatingCache): static
-    {
-        $this->globalRatingCache = $globalRatingCache;
-
-        return $this;
+        return $count > 0 ? ['average' => round($sum / $count, 1), 'reviewCount' => $count] : null;
     }
 
     /** @return Collection<int, ProfessorSubject> */
@@ -239,66 +211,6 @@ class Professor
     public function setNeedsReview(bool $needsReview): static
     {
         $this->needsReview = $needsReview;
-
-        return $this;
-    }
-
-    /**
-     * Registra una reseña nueva en el agregado (Sprint 3, I3.2/I3.3): suma su
-     * score y cuenta, luego recalcula la media cacheada. O(1), nunca un AVG()
-     * sobre todas las reseñas — ver razonamiento en el plan de Sprint 3.
-     */
-    public function addReviewScore(int $score): static
-    {
-        $this->sumScoreGlobal += $score;
-        ++$this->reviewCount;
-
-        return $this->recomputeRatingCache();
-    }
-
-    /**
-     * Quita una reseña del agregado (soft-delete de Review). Simétrico a
-     * addReviewScore: resta score y cuenta, recalcula la media.
-     */
-    public function removeReviewScore(int $score): static
-    {
-        $this->sumScoreGlobal -= $score;
-        --$this->reviewCount;
-
-        return $this->recomputeRatingCache();
-    }
-
-    /**
-     * Ajusta el agregado cuando una reseña existente cambia de score (edición
-     * vía PUT, o upsert tras expirar el cooldown de 30 días): solo la suma se
-     * mueve, el recuento no cambia.
-     */
-    public function applyReviewScoreDelta(int $delta): static
-    {
-        $this->sumScoreGlobal += $delta;
-
-        return $this->recomputeRatingCache();
-    }
-
-    /**
-     * Fija el agregado a un valor calculado desde cero. Solo para el comando
-     * de reconciliación (app:professors:recalculate-aggregates): el camino
-     * normal es siempre incremental, y usar esto en una petición HTTP sería
-     * recorrer todas las reseñas del profesor por cada escritura.
-     */
-    public function resetAggregate(int $sumScoreGlobal, int $reviewCount): static
-    {
-        $this->sumScoreGlobal = $sumScoreGlobal;
-        $this->reviewCount = $reviewCount;
-
-        return $this->recomputeRatingCache();
-    }
-
-    private function recomputeRatingCache(): static
-    {
-        $this->globalRatingCache = $this->reviewCount > 0
-            ? $this->sumScoreGlobal / $this->reviewCount
-            : 0.0;
 
         return $this;
     }

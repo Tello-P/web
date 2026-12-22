@@ -18,8 +18,7 @@ use Symfony\Component\Uid\Uuid;
  * primero, seguido de la cola normal de Professor pendiente de revisión. No
  * usa el Paginator automático de API Platform (paginationEnabled: false en
  * ModerationQueueItem): es un array PHP plano construido a mano a partir de
- * dos fuentes distintas (Report + Professor), igual que ReviewOutputProvider
- * nunca pasó por el Paginator (ver su comentario).
+ * dos fuentes distintas (Report + Professor).
  *
  * La parte de denuncias había desaparecido del provider —quedaban los
  * métodos del repositorio sin usar y el docblock describiendo un orden que

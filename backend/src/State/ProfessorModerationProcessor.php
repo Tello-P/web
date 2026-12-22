@@ -19,15 +19,15 @@ use Symfony\Component\Uid\Uuid;
 
 /**
  * POST /professors/{id}/moderate (Sprint 4, I4.4): approve/reject/hide/
- * restore, restringido a ROLE_ADMIN. No toca sumScoreGlobal/reviewCount/
- * globalRatingCache: esos agregados ya reflejan las Reviews no-hidden y
+ * restore, restringido a ROLE_ADMIN. No toca los agregados de
+ * ProfessorSubject: ya reflejan las Reviews no-hidden y
  * no-deleted con independencia del status del Professor (Sprint 3 + I4.2),
  * así que cambiar el status del Professor no requiere recalcular nada.
  *
  * La visibilidad pública de las Reviews ligadas a este Professor (y del
  * propio Professor) no se cascada aquí tampoco: es una condición calculada
- * en tiempo de lectura (ver ReviewRepository::findAllVisible/
- * findVisibleById y ProfessorVisibilityExtension), no un campo mutado.
+ * en tiempo de lectura (ver ReviewRepository::
+ * publicQueryBuilder y ProfessorVisibilityExtension), no un campo mutado.
  *
  * @implements ProcessorInterface<ProfessorModerationInput, Professor>
  */

@@ -43,8 +43,7 @@ use Symfony\Component\Validator\Constraints as Assert;
         // defecto): un PUT que solo envía {"name": "..."} (sin university)
         // hace que PersistProcessor reviente leyendo por reflexión la
         // propiedad no-nullable sin default $university sobre el objeto
-        // deserializado — mismo problema que ReviewComment::$review/$user
-        // en Sprint 3, ver ReviewCommentProcessor. DegreeProcessor solo
+        // deserializado. DegreeProcessor solo
         // toca $data->getName() en el camino de edición.
         new Put(security: "is_granted('EDIT', object)", processor: DegreeProcessor::class),
         new Delete(security: "is_granted('ROLE_ADMIN')"),

@@ -21,7 +21,7 @@ use Symfony\Component\Uid\Uuid;
  *
  * Consistencia con el agregado (ver comentario en Review::$excludedFromAggregate):
  * no hay un subscriber de Doctrine reutilizable para esto — los agregados de
- * Professor se ajustan con llamadas explícitas a addReviewScore/
+ * ProfessorSubject se ajustan con llamadas explícitas a addReviewScore/
  * removeReviewScore desde los write processors de Review (Sprint 3, I3.2/
  * I3.3; confirmado en la auditoría de Tarea 0 del plan de Sprint 5), nunca
  * un listener Doctrine. Banear/desbanear hace exactamente lo mismo a mano,
@@ -71,7 +71,9 @@ final class UserBanProcessor implements ProcessorInterface
         \assert($admin instanceof User); // security: is_granted('ROLE_ADMIN') ya lo garantiza
         $user->ban($admin);
 
-        foreach ($this->reviews->findScoredByUser($user) as $review) {
+        // También las que ya estaban ocultas: si se excluyeran solo las
+        // publicadas, restaurar una durante la suspensión la devolvería a la media.
+        foreach ($this->reviews->findNotExcludedByUser($user) as $review) {
             $this->aggregate->removeIfCounted($review);
             $review->setExcludedFromAggregate(true);
         }

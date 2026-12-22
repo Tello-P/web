@@ -9,6 +9,9 @@ final class ProfessorSearchResult
     public string $status = '';
     public float $similarity = 0.0;
 
+    /** @var array{average: float, reviewCount: int}|null Igual que Professor::getRating(). */
+    public ?array $rating = null;
+
     /** @var list<string> */
     public array $universityAcronyms = [];
 

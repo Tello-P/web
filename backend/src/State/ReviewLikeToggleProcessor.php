@@ -16,7 +16,7 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Uid\Uuid;
 
 /**
- * POST /api/reviews/{id}/like (Sprint 3, I3.4): toggle idempotente, nunca un
+ * POST /api/reviews/{publicId}/like (Sprint 3, I3.4): toggle idempotente, nunca un
  * 409 — la segunda llamada del mismo usuario quita el like en vez de
  * rechazarlo. El constraint único [review_id, user_id] sigue siendo la
  * barrera dura contra duplicados; el catch de abajo solo absorbe la carrera
@@ -40,9 +40,11 @@ final class ReviewLikeToggleProcessor implements ProcessorInterface
         $user = $this->security->getUser();
         \assert($user instanceof User);
 
-        $id = $uriVariables['id'] ?? null;
-        $uuid = $id instanceof Uuid ? $id : (\is_string($id) && Uuid::isValid($id) ? Uuid::fromString($id) : null);
-        $review = null !== $uuid ? $this->reviews->find($uuid) : null;
+        // Solo sobre reseñas que el público puede ver: responder otra cosa que 404
+        // a las demás confirmaría que existen.
+        $publicId = $uriVariables['publicId'] ?? null;
+        $uuid = $publicId instanceof Uuid ? $publicId : (\is_string($publicId) && Uuid::isValid($publicId) ? Uuid::fromString($publicId) : null);
+        $review = null !== $uuid ? $this->reviews->findPublicByPublicId($uuid) : null;
 
         if (null === $review) {
             throw new NotFoundHttpException();

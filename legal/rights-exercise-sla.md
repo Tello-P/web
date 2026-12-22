@@ -52,9 +52,7 @@ controladas (no se puede resolver saltándose la revisión, ni reabrir un caso c
 solicitud nueva).
 
 Al resolver una **supresión**, el sistema borra lógicamente las reseñas del profesor, las retira de
-su nota media, elimina los comentarios asociados —que son el único texto libre— y sustituye el
-nombre del profesor. La supresión alcanza también a las reseñas ya borradas con anterioridad, cuyos
-comentarios seguirían siendo públicos de otro modo.
+su nota media, elimina sus réplicas publicadas y sustituye el nombre del profesor.
 
 ---
 

@@ -26,7 +26,6 @@ services:
             $registerLimiter: '@limiter.register'
             $passwordResetLimiter: '@limiter.password_reset'
             $reviewCreateLimiter: '@limiter.review_create'
-            $commentCreateLimiter: '@limiter.comment_create'
             $reportCreateLimiter: '@limiter.report_create'
             $dataRequestCreateLimiter: '@limiter.data_request_create'
 

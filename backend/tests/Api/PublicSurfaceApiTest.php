@@ -111,16 +111,4 @@ final class PublicSurfaceApiTest extends ApiTestCase
 
         self::assertResponseIsSuccessful('Un usuario debe poder enlazar asignaturas y reseñas a su propia propuesta.');
     }
-
-    public function testReviewCollectionIsCappedEvenIfTheClientAsksForMore(): void
-    {
-        $client = self::createClient();
-
-        $response = $client->request('GET', '/api/reviews?itemsPerPage=100000', [
-            'headers' => ['Accept' => 'application/ld+json'],
-        ]);
-
-        self::assertResponseIsSuccessful();
-        self::assertLessThanOrEqual(100, \count($response->toArray()['member']));
-    }
 }

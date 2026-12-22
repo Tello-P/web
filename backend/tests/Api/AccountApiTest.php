@@ -7,12 +7,10 @@ use App\Entity\Degree;
 use App\Entity\Professor;
 use App\Entity\ProfessorSubject;
 use App\Entity\Review;
-use App\Entity\ReviewComment;
 use App\Entity\Subject;
 use App\Entity\University;
 use App\Entity\User;
 use App\Enum\ProfessorStatus;
-use App\Repository\ProfessorRepository;
 use App\Repository\UserRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\MailerAssertionsTrait;
@@ -202,18 +200,13 @@ final class AccountApiTest extends ApiTestCase
 
         $review = new Review();
         $review->setUser($user)->setProfessorSubject($ps)
-            ->setScoreGlobal(8)->setScoreDifficulty(5)->setScoreWorkload(5)->setScoreExamDifficulty(5);
-        $professor->addReviewScore(8);
+            ->setScoreGlobal(8)->setScoreDifficulty(5)->setScoreWorkload(5)->setAcademicYear(2025);
+        $ps->addReviewScore(8);
         $em->persist($review);
-
-        $comment = new ReviewComment();
-        $comment->setReview($review)->setUser($user)->setContent('Texto que debe desaparecer.');
-        $em->persist($comment);
         $em->flush();
 
         $userId = (string) $user->getId();
-        $professorId = (string) $professor->getId();
-        $commentId = (string) $comment->getId();
+        $pairId = $ps->getId();
 
         $client->request('DELETE', '/api/users/'.$userId, ['auth_bearer' => $token]);
         self::assertResponseStatusCodeSame(204);
@@ -228,15 +221,7 @@ final class AccountApiTest extends ApiTestCase
         self::assertStringNotContainsString('baja@uni.example', $deleted->getEmail());
         self::assertStringStartsWith('cuenta-eliminada', $deleted->getUsername());
 
-        /** @var ProfessorRepository $professors */
-        $professors = self::getContainer()->get(ProfessorRepository::class);
-        $reloadedProfessor = $professors->find($professorId);
-        self::assertInstanceOf(Professor::class, $reloadedProfessor);
-        self::assertSame(0, $reloadedProfessor->getReviewCount(), 'Sus reseñas salen de la media.');
-
-        /** @var \App\Repository\ReviewCommentRepository $comments */
-        $comments = self::getContainer()->get(\App\Repository\ReviewCommentRepository::class);
-        self::assertNull($comments->find($commentId), 'El texto libre se borra de verdad.');
+        self::assertSame(0, $em->find(ProfessorSubject::class, $pairId)?->getReviewCount(), 'Sus reseñas salen de la media.');
     }
 
     public function testDeletedAccountCannotLogInAgain(): void

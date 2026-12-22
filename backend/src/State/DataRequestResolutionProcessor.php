@@ -13,7 +13,6 @@ use App\Enum\DataRequestStatus;
 use App\Enum\DataRequestType;
 use App\Repository\DataRequestRepository;
 use App\Repository\ProfessorRepository;
-use App\Repository\ReviewCommentRepository;
 use App\Repository\ReviewRepository;
 use App\Service\ReviewAggregate;
 use Doctrine\ORM\EntityManagerInterface;
@@ -38,7 +37,6 @@ final class DataRequestResolutionProcessor implements ProcessorInterface
         private readonly DataRequestRepository $dataRequests,
         private readonly ProfessorRepository $professors,
         private readonly ReviewRepository $reviews,
-        private readonly ReviewCommentRepository $reviewComments,
         private readonly Security $security,
         private readonly ReviewAggregate $aggregate,
     ) {
@@ -149,26 +147,11 @@ final class DataRequestResolutionProcessor implements ProcessorInterface
     }
 
     /**
-     * Art. 17 RGPD (Sprint 5, I5.2): el soft-delete por sí solo no basta
-     * (deja PII indefinidamente). Combina soft-delete + borrado del texto
-     * libre + decremento del agregado — reutiliza exactamente el mismo
-     * mecanismo de sprint 3 (Professor::removeReviewScore) que ya usa
-     * cualquier soft-delete normal, no un "agregado congelado" aparte.
-     *
-     * El texto libre ya no vive en Review (sus campos description/tips
-     * desaparecieron al pasar el formulario a puntuaciones + booleanos):
-     * hoy la única prosa sobre el profesor está en ReviewComment, que no
-     * tiene borrado lógico, así que se elimina de verdad. Sin esto la
-     * supresión dejaba visibles los comentarios de las reseñas suprimidas
-     * —justo el contenido con más PII de todo el recurso—.
-     *
-     * El barrido desactiva SoftDeleteFilter mientras dura: una supresión
-     * tiene que alcanzar TODAS las reseñas del profesor, también las ya
-     * borradas lógicamente. Con el filtro activo (lo enciende
-     * SoftDeleteFilterListener en cada petición HTTP) esas reseñas ni
-     * siquiera se ven aquí, y sus comentarios —que se listan por su propia
-     * entidad, sin mirar el deleted_at de la reseña— seguirían siendo
-     * públicos después de una supresión "completada".
+     * Art. 17 RGPD (Sprint 5, I5.2): borra lógicamente las reseñas del docente,
+     * las saca de su nota con el mismo mecanismo que cualquier otro borrado,
+     * elimina sus réplicas (el único texto que hay sobre él) y sustituye su
+     * nombre. El barrido desactiva SoftDeleteFilter para no depender de él: las
+     * reseñas ya borradas se reconocen por su deletedAt.
      */
     private function applySupresion(Professor $professor): void
     {
@@ -202,8 +185,8 @@ final class DataRequestResolutionProcessor implements ProcessorInterface
             }
         }
 
-        foreach ($this->reviewComments->findByReviews($reviews) as $comment) {
-            $this->entityManager->remove($comment);
+        foreach ($professor->getProfessorSubjects() as $professorSubject) {
+            $professorSubject->clearReply();
         }
     }
 

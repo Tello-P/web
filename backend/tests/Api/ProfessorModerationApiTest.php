@@ -7,11 +7,10 @@ use ApiPlatform\Symfony\Bundle\Test\Client;
 use App\Entity\Degree;
 use App\Entity\Professor;
 use App\Entity\ProfessorSubject;
-use App\Entity\Review;
 use App\Entity\Subject;
 use App\Entity\University;
-use App\Entity\User;
 use App\Enum\ProfessorStatus;
+use App\Service\AcademicYear;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 use Symfony\Contracts\HttpClient\ResponseInterface;
@@ -20,7 +19,7 @@ use Symfony\Contracts\HttpClient\ResponseInterface;
  * Sprint 4 (I4.4): POST /professors/{id}/moderate (approve/reject/hide/
  * restore, ROLE_ADMIN), visibilidad encadenada de las Reviews de un
  * Professor (calculada en lectura, no cascada de escritura — ver
- * ReviewRepository::findAllVisible/findVisibleById), y restricción del
+ * PublicReviewApiTest), y restricción del
  * listado público de Professor a status=Published (ProfessorVisibilityExtension).
  */
 final class ProfessorModerationApiTest extends ApiTestCase
@@ -38,36 +37,6 @@ final class ProfessorModerationApiTest extends ApiTestCase
         return $professor;
     }
 
-    private function persistReviewFor(EntityManagerInterface $em, Professor $professor, string $domain, string $authorEmail): Review
-    {
-        $university = new University();
-        $university->setName('Universidad de Pruebas')->setAcronym('UDP')->setEmailDomain($domain);
-        $em->persist($university);
-
-        $degree = new Degree();
-        $degree->setName('Grado de Pruebas')->setUniversity($university);
-        $em->persist($degree);
-
-        $subject = new Subject();
-        $subject->setName('Asignatura de Pruebas')->setYear(1)->setDegree($degree);
-        $em->persist($subject);
-
-        $ps = new ProfessorSubject();
-        $ps->setProfessor($professor)->setSubject($subject);
-        $em->persist($ps);
-
-        $author = new User();
-        $author->setEmail($authorEmail)->setUsername(str_replace(['@', '.'], '-', $authorEmail))->setPassword('irrelevant-hash');
-        $em->persist($author);
-
-        $review = new Review();
-        $review->setUser($author)->setProfessorSubject($ps)
-            ->setScoreGlobal(8)->setScoreDifficulty(7)->setScoreWorkload(7)->setScoreExamDifficulty(7);
-        $em->persist($review);
-
-        return $review;
-    }
-
     private function moderateReview(Client $client, string $id, string $action, string $token): ResponseInterface
     {
         return $client->request('POST', '/api/reviews/'.$id.'/moderate', [
@@ -77,12 +46,11 @@ final class ProfessorModerationApiTest extends ApiTestCase
         ]);
     }
 
-    private function reloadProfessor(EntityManagerInterface $em, Professor $professor): Professor
+    private function assertAggregate(EntityManagerInterface $em, ProfessorSubject $ps, int $count, int $sum): void
     {
-        $reloaded = $em->getRepository(Professor::class)->find($professor->getId());
-        self::assertInstanceOf(Professor::class, $reloaded);
-
-        return $reloaded;
+        $em->clear();
+        $pair = $em->find(ProfessorSubject::class, $ps->getId());
+        self::assertSame([$count, $sum], [$pair?->getReviewCount(), $pair?->getSumScoreGlobal()]);
     }
 
     private function moderate(Client $client, string $id, string $action, string $token): ResponseInterface
@@ -189,39 +157,6 @@ final class ProfessorModerationApiTest extends ApiTestCase
         self::assertResponseStatusCodeSame(401);
     }
 
-    public function testReviewVisibilityIsChainedToProfessorStatusWithoutTouchingTheReview(): void
-    {
-        $client = self::createClient();
-        $client->disableReboot();
-        /** @var EntityManagerInterface $em */
-        $em = self::getContainer()->get(EntityManagerInterface::class);
-        /** @var UserPasswordHasherInterface $hasher */
-        $hasher = self::getContainer()->get(UserPasswordHasherInterface::class);
-
-        $professor = $this->persistProfessor($em, ProfessorStatus::Published);
-        $review = $this->persistReviewFor($em, $professor, 'uni-chained-visibility.example', 'author-chained-visibility@uni.example');
-        $em->flush();
-
-        $client->request('GET', '/api/reviews/'.$review->getId(), ['headers' => ['Accept' => 'application/ld+json']]);
-        self::assertResponseIsSuccessful();
-
-        $adminToken = $this->jwtFor($client, $em, $hasher, 'admin-chained-visibility@uni.example', ['ROLE_ADMIN']);
-
-        $this->moderate($client, (string) $professor->getId(), 'hide', $adminToken);
-        self::assertResponseIsSuccessful();
-
-        // La Review en sí sigue Published — nadie la tocó. Solo deja de ser
-        // visible porque su Professor ya no lo es.
-        $client->request('GET', '/api/reviews/'.$review->getId(), ['headers' => ['Accept' => 'application/ld+json']]);
-        self::assertResponseStatusCodeSame(404);
-
-        $this->moderate($client, (string) $professor->getId(), 'restore', $adminToken);
-        self::assertResponseIsSuccessful();
-
-        $client->request('GET', '/api/reviews/'.$review->getId(), ['headers' => ['Accept' => 'application/ld+json']]);
-        self::assertResponseIsSuccessful();
-    }
-
     public function testNonPublishedProfessorNeverAppearsInPublicCollectionButAdminSeesIt(): void
     {
         $client = self::createClient();
@@ -278,12 +213,12 @@ final class ProfessorModerationApiTest extends ApiTestCase
         $em->persist($ps);
         $em->flush();
 
-        $token = $this->jwtFor($client, $em, $hasher, 'cooldown-pending-prof@uni.example');
+        $token = $this->jwtFor($client, $em, $hasher, 'cooldown-pending-prof@uni.example', university: $university);
 
         $body = json_encode([
             'professorSubject' => '/api/professor_subjects/'.$ps->getId(),
             'scoreGlobal' => 8, 'scoreDifficulty' => 7, 'scoreWorkload' => 9,
-            'scoreExamDifficulty' => 9,
+            'academicYear' => AcademicYear::current(), 'attested' => true,
         ], \JSON_THROW_ON_ERROR);
 
         $client->request('POST', '/api/reviews', [
@@ -302,7 +237,7 @@ final class ProfessorModerationApiTest extends ApiTestCase
             'body' => $body,
         ]);
         self::assertResponseStatusCodeSame(409);
-        self::assertStringContainsString('30 día', $response->getContent(false));
+        self::assertArrayHasKey('reviewId', $response->toArray(false));
     }
 
     public function testHideThenAuthorSoftDeleteDoesNotDoubleDecrementAggregate(): void
@@ -333,7 +268,7 @@ final class ProfessorModerationApiTest extends ApiTestCase
         $em->persist($ps);
         $em->flush();
 
-        $token = $this->jwtFor($client, $em, $hasher, 'double-decrement-author@uni.example');
+        $token = $this->jwtFor($client, $em, $hasher, 'double-decrement-author@uni.example', university: $university);
 
         $createResponse = $client->request('POST', '/api/reviews', [
             'auth_bearer' => $token,
@@ -341,34 +276,25 @@ final class ProfessorModerationApiTest extends ApiTestCase
             'body' => json_encode([
                 'professorSubject' => '/api/professor_subjects/'.$ps->getId(),
                 'scoreGlobal' => 8, 'scoreDifficulty' => 7, 'scoreWorkload' => 9,
-                'scoreExamDifficulty' => 9,
+                'academicYear' => AcademicYear::current(), 'attested' => true,
             ], \JSON_THROW_ON_ERROR),
         ]);
         self::assertResponseStatusCodeSame(201);
         $id = $createResponse->toArray()['id'];
 
-        $em->clear();
-        $professor = $this->reloadProfessor($em, $professor);
-        self::assertSame(1, $professor->getReviewCount());
-        self::assertSame(8, $professor->getSumScoreGlobal());
+        $this->assertAggregate($em, $ps, 1, 8);
 
         $adminToken = $this->jwtFor($client, $em, $hasher, 'admin-double-decrement@uni.example', ['ROLE_ADMIN']);
         $this->moderateReview($client, $id, 'hide', $adminToken);
         self::assertResponseIsSuccessful();
 
-        $em->clear();
-        $professor = $this->reloadProfessor($em, $professor);
-        self::assertSame(0, $professor->getReviewCount());
-        self::assertSame(0, $professor->getSumScoreGlobal());
+        $this->assertAggregate($em, $ps, 0, 0);
 
         $client->request('DELETE', '/api/reviews/'.$id, ['auth_bearer' => $token]);
         self::assertResponseStatusCodeSame(204);
 
-        $em->clear();
-        $professor = $this->reloadProfessor($em, $professor);
         // Si ReviewDeleteProcessor no comprobase el status, esto sería -1 /
         // -8: el doble descuento que este test existe para atrapar.
-        self::assertSame(0, $professor->getReviewCount());
-        self::assertSame(0, $professor->getSumScoreGlobal());
+        $this->assertAggregate($em, $ps, 0, 0);
     }
 }

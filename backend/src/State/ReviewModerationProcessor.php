@@ -10,6 +10,7 @@ use App\Entity\Review;
 use App\Enum\ReviewStatus;
 use App\Repository\ReviewRepository;
 use App\Service\ReviewAggregate;
+use App\Service\ReviewOutputMapper;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -31,7 +32,7 @@ final class ReviewModerationProcessor implements ProcessorInterface
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
         private readonly ReviewRepository $reviews,
-        private readonly ReviewOutputProvider $reviewOutput,
+        private readonly ReviewOutputMapper $reviewOutput,
         private readonly ReviewAggregate $aggregate,
     ) {
     }
@@ -59,7 +60,7 @@ final class ReviewModerationProcessor implements ProcessorInterface
 
         $this->entityManager->flush();
 
-        return $this->reviewOutput->mapWritten($review);
+        return $this->reviewOutput->mapWithAuthor($review);
     }
 
     private function hide(Review $review): void

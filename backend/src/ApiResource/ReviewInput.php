@@ -4,7 +4,9 @@ namespace App\ApiResource;
 
 use App\Entity\ProfessorSubject;
 use App\Entity\ReviewTag;
+use App\Service\AcademicYear;
 use Symfony\Component\Validator\Constraints as Assert;
+use Symfony\Component\Validator\Context\ExecutionContextInterface;
 
 final class ReviewInput
 {
@@ -13,9 +15,9 @@ final class ReviewInput
     #[Assert\NotNull]
     public ?ProfessorSubject $professorSubject = null;
 
-    #[Assert\NotBlank]
+    #[Assert\NotNull]
     #[Assert\Range(min: 1, max: 10)]
-    public int $scoreGlobal = 0;
+    public ?int $scoreGlobal = null;
 
     #[Assert\NotNull]
     #[Assert\Range(min: 1, max: 10)]
@@ -25,57 +27,32 @@ final class ReviewInput
     #[Assert\Range(min: 1, max: 10)]
     public ?int $scoreWorkload = null;
 
+    /** Año de inicio del curso: 2025 = 2025-26. */
     #[Assert\NotNull]
-    #[Assert\Range(min: 1, max: 10)]
-    public ?int $scoreExamDifficulty = null;
+    public ?int $academicYear = null;
 
-    // ── General ───────────────────────────────────────────────────────────────
-    public ?bool $attendanceMandatory = null;
-    public ?bool $attendanceCountsForGrade = null;
-    public ?bool $manyAssignments = null;
-    public ?bool $assignmentsWeightMoreThanExam = null;
-    public ?bool $allowsNotesInExam = null;
-    public ?bool $participationBoostsGrade = null;
+    /**
+     * "He cursado esta asignatura con este docente". No se guarda: sin él no se
+     * acepta la reseña, así que toda reseña guardada lo lleva implícito.
+     */
+    #[Assert\NotNull(message: 'Confirma que has cursado esta asignatura con este docente.')]
+    #[Assert\IsTrue(message: 'Confirma que has cursado esta asignatura con este docente.')]
+    public ?bool $attested = null;
+
+    // ── Preguntas opcionales (null = sin contestar) ───────────────────────────
+
+    #[Assert\Choice(choices: ['essential', 'counts', 'optional'], message: 'Valor no válido para la asistencia.')]
+    public ?string $attendance = null;
+
+    public ?bool $examIsTest = null;
+    public ?bool $wrongAnswerPenalty = null;
+    public ?bool $hasPartialExams = null;
+    public ?bool $allowsMaterialInExam = null;
+    public ?bool $sharesSampleExams = null;
+    public ?bool $examMatchesClass = null;
     public ?bool $explainsWell = null;
     public ?bool $accessible = null;
-    public ?bool $examIsTest = null;
-    public ?bool $givesSecondChances = null;
-    public ?bool $followsFixedSyllabus = null;
     public ?bool $gradesQuickly = null;
-
-    // ── Exámenes ──────────────────────────────────────────────────────────────
-    public ?bool $repeatsOldExams = null;
-    public ?bool $wrongAnswerPenalty = null;
-
-    #[Assert\Choice(choices: ['1/4', '1/3', '1/2'], message: 'Valor no válido para la penalización.')]
-    public ?string $wrongAnswerPenaltyAmount = null;
-
-    public ?bool $reusesOldQuestions = null;
-    public ?bool $givesClosedSyllabus = null;
-    public ?bool $unexpectedExams = null;
-    public ?bool $sharesSampleExams = null;
-    public ?bool $allowsCalculatorFormulaSheet = null;
-    public ?bool $roundsUpFinalGrade = null;
-
-    // ── Trucos para aprobar ───────────────────────────────────────────────────
-    public ?bool $hasPartialExams = null;
-    public ?bool $savesPartialGrades = null;
-    public ?bool $assignmentsBoostGradeALot = null;
-    public ?bool $hasFinalExam = null;
-    public ?bool $canPassWithoutAttending = null;
-    public ?bool $extraPoints = null;
-    public ?bool $averagesEvenIfFail = null;
-    public ?bool $reputationHard = null;
-
-    // ── Logística ─────────────────────────────────────────────────────────────
-    public ?bool $takesAttendance = null;
-
-    #[Assert\Choice(choices: ['siempre', 'a veces', 'raramente'], message: 'Valor no válido para la frecuencia de lista.')]
-    public ?string $attendanceFrequency = null;
-
-    public ?bool $penalizesSpelling = null;
-    public ?bool $allowsLateSubmissions = null;
-    public ?bool $requiresTutoringSessions = null;
     public ?bool $hasRecordedClassesOrOnlineMaterial = null;
 
     // ── Etiquetas ─────────────────────────────────────────────────────────────
@@ -97,4 +74,25 @@ final class ReviewInput
         new Assert\Unique(message: 'No repitas etiquetas.'),
     ])]
     public array $tags = [];
+
+    #[Assert\Callback]
+    public function validateAcademicYear(ExecutionContextInterface $context): void
+    {
+        if (null !== $this->academicYear && !AcademicYear::isReviewable($this->academicYear)) {
+            $context->buildViolation('Elige el curso actual o uno de los {{ limit }} anteriores.')
+                ->setParameter('{{ limit }}', (string) AcademicYear::MAX_AGE)
+                ->atPath('academicYear')
+                ->addViolation();
+        }
+    }
+
+    #[Assert\Callback]
+    public function validateWrongAnswerPenalty(ExecutionContextInterface $context): void
+    {
+        if (null !== $this->wrongAnswerPenalty && true !== $this->examIsTest) {
+            $context->buildViolation('Solo se puede indicar si los fallos restan cuando el examen es tipo test.')
+                ->atPath('wrongAnswerPenalty')
+                ->addViolation();
+        }
+    }
 }

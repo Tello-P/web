@@ -7,7 +7,6 @@ use App\Entity\Degree;
 use App\Entity\Professor;
 use App\Entity\ProfessorSubject;
 use App\Entity\Review;
-use App\Entity\ReviewComment;
 use App\Entity\ReviewTag;
 use App\Entity\Subject;
 use App\Entity\University;
@@ -208,20 +207,16 @@ final class DataRequestApiTest extends ApiTestCase
 
         $review = new Review();
         $review->setUser($author)->setProfessorSubject($ps)->setTags([$tag])
-            ->setScoreGlobal(7)->setScoreDifficulty(7)->setScoreWorkload(7)->setScoreExamDifficulty(7);
-        $ps->getProfessor()->addReviewScore(7);
+            ->setScoreGlobal(7)->setScoreDifficulty(7)->setScoreWorkload(7)->setAcademicYear(2025);
+        $ps->addReviewScore(7);
         $em->persist($review);
 
-        // El texto libre sobre el profesor vive aquí, no en Review: es lo que
-        // la supresión tiene que hacer desaparecer.
-        $comment = new ReviewComment();
-        $comment->setReview($review)->setUser($author)->setContent('Comentario identificable sobre el profesor.');
-        $em->persist($comment);
+        $ps->publishReply('Réplica identificable del docente.', $author);
         $em->flush();
 
         $professorId = (string) $ps->getProfessor()->getId();
         $reviewId = (string) $review->getId();
-        $commentId = (string) $comment->getId();
+        $pairId = $ps->getId();
 
         $response = $client->request('POST', '/api/data_requests', [
             'headers' => ['Content-Type' => 'application/ld+json'],
@@ -247,7 +242,9 @@ final class DataRequestApiTest extends ApiTestCase
         $professors = self::getContainer()->get(ProfessorRepository::class);
         $professor = $professors->find($professorId);
         self::assertInstanceOf(Professor::class, $professor);
-        self::assertSame(0, $professor->getReviewCount());
+        $pair = $em->find(ProfessorSubject::class, $pairId);
+        self::assertSame(0, $pair?->getReviewCount());
+        self::assertNull($pair->getReplyText(), 'La réplica también desaparece.');
         self::assertSame('Datos suprimidos por solicitud RGPD', $professor->getFullName());
 
         // SoftDeleteFilter (Sprint 3) excluye deleted_at IS NOT NULL de
@@ -259,13 +256,6 @@ final class DataRequestApiTest extends ApiTestCase
         $reloadedReview = $reviews->find($reviewId);
         self::assertInstanceOf(Review::class, $reloadedReview);
         self::assertNotNull($reloadedReview->getDeletedAt());
-
-        // Art. 17: el comentario desaparece de verdad (ReviewComment no tiene
-        // borrado lógico, y su colección pública no mira el deleted_at de la
-        // reseña — dejarlo ahí sería una supresión solo de cara a la galería).
-        /** @var \App\Repository\ReviewCommentRepository $comments */
-        $comments = self::getContainer()->get(\App\Repository\ReviewCommentRepository::class);
-        self::assertNull($comments->find($commentId));
 
         /** @var DataRequestRepository $dataRequests */
         $dataRequests = self::getContainer()->get(DataRequestRepository::class);

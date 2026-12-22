@@ -6,15 +6,21 @@ use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\ProcessorInterface;
 use App\ApiResource\ReviewInput;
 use App\ApiResource\ReviewOutput;
+use App\Entity\ProfessorSubject;
 use App\Entity\Review;
 use App\Entity\ReviewTag;
 use App\Entity\User;
+use App\Enum\Attendance;
+use App\Enum\ProfessorStatus;
+use App\Exception\ReviewAlreadyExistsException;
 use App\Repository\ReviewRepository;
 use App\Repository\ReviewTagRepository;
 use App\Service\ReviewAggregate;
+use App\Service\ReviewOutputMapper;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\SecurityBundle\Security;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
@@ -35,7 +41,7 @@ final class ReviewProcessor implements ProcessorInterface
         private readonly ReviewTagRepository $reviewTags,
         private readonly Security $security,
         private readonly RateLimiterFactory $reviewCreateLimiter,
-        private readonly ReviewOutputProvider $reviewOutput,
+        private readonly ReviewOutputMapper $reviewOutput,
         private readonly ReviewAggregate $aggregate,
     ) {
     }
@@ -88,12 +94,14 @@ final class ReviewProcessor implements ProcessorInterface
         $professorSubject = $input->professorSubject;
         \assert(null !== $professorSubject);
 
+        $this->assertCanReview($user, $professorSubject);
+
         $existing = $this->reviews->findOneForPair($user, $professorSubject);
 
         if (null !== $existing) {
             $daysSinceUpdate = $existing->getUpdatedAt()->diff(new \DateTime())->days;
             if ($daysSinceUpdate < self::COOLDOWN_DAYS) {
-                throw new ConflictHttpException(sprintf('Ya reseñaste a este profesor en esta asignatura. Edita la reseña existente (PUT /api/reviews/%s). Podrás reemplazarla en %d día(s).', $existing->getId(), self::COOLDOWN_DAYS - $daysSinceUpdate));
+                throw new ReviewAlreadyExistsException($existing->getId());
             }
 
             return $this->update($existing, $input);
@@ -110,7 +118,7 @@ final class ReviewProcessor implements ProcessorInterface
         $review->setTags($this->resolveTags($input, $review));
         $this->applyInput($review, $input);
 
-        $professorSubject->getProfessor()->addReviewScore($input->scoreGlobal);
+        $this->aggregate->addIfCounts($review);
 
         $this->entityManager->persist($review);
 
@@ -120,7 +128,20 @@ final class ReviewProcessor implements ProcessorInterface
             throw new ConflictHttpException('Reseña ya existente, recarga e inténtalo de nuevo.');
         }
 
-        return $this->reviewOutput->mapWritten($review);
+        return $this->reviewOutput->map($review);
+    }
+
+    private function assertCanReview(User $user, ProfessorSubject $professorSubject): void
+    {
+        // Mismo 404 para todos los motivos: no se dice por qué un docente ya no está.
+        if (\in_array($professorSubject->getProfessor()->getStatus(), [ProfessorStatus::Hidden, ProfessorStatus::Rejected], true)) {
+            throw new NotFoundHttpException('Este docente no está disponible.');
+        }
+
+        $university = $professorSubject->getSubject()->getDegree()->getUniversity();
+        if (true !== $user->getUniversity()?->getId()->equals($university->getId())) {
+            throw new AccessDeniedHttpException('Solo puedes reseñar a docentes de tu universidad.');
+        }
     }
 
     private function update(Review $review, ReviewInput $input): ReviewOutput
@@ -128,17 +149,16 @@ final class ReviewProcessor implements ProcessorInterface
         // Antes que nada: un 422 no puede dejar la reseña ni la media a medias.
         $tags = $this->resolveTags($input, $review);
 
-        $scoreDelta = $input->scoreGlobal - $review->getScoreGlobal();
-
+        $previousScore = $review->getScoreGlobal();
         $this->applyInput($review, $input);
         $review->setTags($tags);
         $review->setUpdatedAt(new \DateTime());
 
-        $this->aggregate->applyDeltaIfCounts($review, $scoreDelta);
+        $this->aggregate->applyDeltaIfCounts($review, $review->getScoreGlobal() - $previousScore);
 
         $this->entityManager->flush();
 
-        return $this->reviewOutput->mapWritten($review);
+        return $this->reviewOutput->map($review);
     }
 
     /**
@@ -176,44 +196,23 @@ final class ReviewProcessor implements ProcessorInterface
 
     private function applyInput(Review $review, ReviewInput $input): void
     {
+        // Obligatorias: ya validadas por ReviewInput.
+        \assert(null !== $input->scoreGlobal && null !== $input->scoreDifficulty && null !== $input->scoreWorkload && null !== $input->academicYear);
+
         $review->setScoreGlobal($input->scoreGlobal)
             ->setScoreDifficulty($input->scoreDifficulty)
             ->setScoreWorkload($input->scoreWorkload)
-            ->setScoreExamDifficulty($input->scoreExamDifficulty)
-            ->setAttendanceMandatory($input->attendanceMandatory)
-            ->setAttendanceCountsForGrade($input->attendanceCountsForGrade)
-            ->setManyAssignments($input->manyAssignments)
-            ->setAssignmentsWeightMoreThanExam($input->assignmentsWeightMoreThanExam)
-            ->setAllowsNotesInExam($input->allowsNotesInExam)
-            ->setParticipationBoostsGrade($input->participationBoostsGrade)
+            ->setAcademicYear($input->academicYear)
+            ->setAttendance(null !== $input->attendance ? Attendance::from($input->attendance) : null)
+            ->setExamIsTest($input->examIsTest)
+            ->setWrongAnswerPenalty($input->wrongAnswerPenalty)
+            ->setHasPartialExams($input->hasPartialExams)
+            ->setAllowsMaterialInExam($input->allowsMaterialInExam)
+            ->setSharesSampleExams($input->sharesSampleExams)
+            ->setExamMatchesClass($input->examMatchesClass)
             ->setExplainsWell($input->explainsWell)
             ->setAccessible($input->accessible)
-            ->setExamIsTest($input->examIsTest)
-            ->setGivesSecondChances($input->givesSecondChances)
-            ->setFollowsFixedSyllabus($input->followsFixedSyllabus)
             ->setGradesQuickly($input->gradesQuickly)
-            ->setRepeatsOldExams($input->repeatsOldExams)
-            ->setWrongAnswerPenalty($input->wrongAnswerPenalty)
-            ->setWrongAnswerPenaltyAmount(true === $input->wrongAnswerPenalty ? $input->wrongAnswerPenaltyAmount : null)
-            ->setReusesOldQuestions($input->reusesOldQuestions)
-            ->setGivesClosedSyllabus($input->givesClosedSyllabus)
-            ->setUnexpectedExams($input->unexpectedExams)
-            ->setSharesSampleExams($input->sharesSampleExams)
-            ->setAllowsCalculatorFormulaSheet($input->allowsCalculatorFormulaSheet)
-            ->setRoundsUpFinalGrade($input->roundsUpFinalGrade)
-            ->setHasPartialExams($input->hasPartialExams)
-            ->setSavesPartialGrades($input->savesPartialGrades)
-            ->setAssignmentsBoostGradeALot($input->assignmentsBoostGradeALot)
-            ->setHasFinalExam($input->hasFinalExam)
-            ->setCanPassWithoutAttending($input->canPassWithoutAttending)
-            ->setExtraPoints($input->extraPoints)
-            ->setAveragesEvenIfFail($input->averagesEvenIfFail)
-            ->setReputationHard($input->reputationHard)
-            ->setTakesAttendance($input->takesAttendance)
-            ->setAttendanceFrequency(true === $input->takesAttendance ? $input->attendanceFrequency : null)
-            ->setPenalizesSpelling($input->penalizesSpelling)
-            ->setAllowsLateSubmissions($input->allowsLateSubmissions)
-            ->setRequiresTutoringSessions($input->requiresTutoringSessions)
             ->setHasRecordedClassesOrOnlineMaterial($input->hasRecordedClassesOrOnlineMaterial);
     }
 }

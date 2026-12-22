@@ -13,10 +13,10 @@ use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 
 /**
- * Sprint 3 (I3.3): los mutadores de agregado de Professor (addReviewScore/
+ * Sprint 3 (I3.3): los mutadores de agregado de ProfessorSubject (addReviewScore/
  * applyReviewScoreDelta/removeReviewScore), llamados por ReviewProcessor/
  * ReviewDeleteProcessor en create/edit/soft-delete, deben dejar
- * sumScoreGlobal/reviewCount/globalRatingCache exactos frente a una consulta
+ * sumScoreGlobal/reviewCount exactos frente a una consulta
  * de control hecha a mano con SQL crudo y WHERE deleted_at IS NULL explícito
  * — no se apoya en el SoftDeleteFilter de Doctrine, que no aplica a SQL
  * crudo en absoluto.
@@ -27,7 +27,7 @@ final class ReviewAggregateTest extends KernelTestCase
     {
         $review = new Review();
         $review->setUser($user)->setProfessorSubject($ps)
-            ->setScoreGlobal($score)->setScoreDifficulty($score)->setScoreWorkload($score)->setScoreExamDifficulty($score);
+            ->setScoreGlobal($score)->setScoreDifficulty($score)->setScoreWorkload($score)->setAcademicYear(2025);
         $em->persist($review);
 
         return $review;
@@ -96,39 +96,36 @@ final class ReviewAggregateTest extends KernelTestCase
         // Tres altas, como haría ReviewProcessor::createOrCooldown en el
         // camino "none found -> create".
         $r1 = $this->newReview($em, $author1, $ps, 8);
-        $professor->addReviewScore(8);
+        $ps->addReviewScore(8);
 
         $r2 = $this->newReview($em, $author2, $ps, 6);
-        $professor->addReviewScore(6);
+        $ps->addReviewScore(6);
 
         $r3 = $this->newReview($em, $author3, $ps, 10);
-        $professor->addReviewScore(10);
+        $ps->addReviewScore(10);
 
         $em->flush();
 
-        self::assertSame(3, $professor->getReviewCount());
-        self::assertSame(24, $professor->getSumScoreGlobal());
-        self::assertEqualsWithDelta(8.0, $professor->getGlobalRatingCache(), 0.001);
+        self::assertSame(3, $ps->getReviewCount());
+        self::assertSame(24, $ps->getSumScoreGlobal());
         self::assertSame([3, 24], $this->controlAggregate($em, $professor));
 
         // Edición de r2 (6 -> 9), como ReviewProcessor::update.
         $r2->setScoreGlobal(9);
-        $professor->applyReviewScoreDelta(9 - 6);
+        $ps->applyReviewScoreDelta(9 - 6);
         $em->flush();
 
-        self::assertSame(3, $professor->getReviewCount());
-        self::assertSame(27, $professor->getSumScoreGlobal());
-        self::assertEqualsWithDelta(9.0, $professor->getGlobalRatingCache(), 0.001);
+        self::assertSame(3, $ps->getReviewCount());
+        self::assertSame(27, $ps->getSumScoreGlobal());
         self::assertSame([3, 27], $this->controlAggregate($em, $professor));
 
         // Soft-delete de r3, como ReviewDeleteProcessor.
-        $professor->removeReviewScore($r3->getScoreGlobal());
+        $ps->removeReviewScore($r3->getScoreGlobal());
         $r3->setDeletedAt(new \DateTime());
         $em->flush();
 
-        self::assertSame(2, $professor->getReviewCount());
-        self::assertSame(17, $professor->getSumScoreGlobal());
-        self::assertEqualsWithDelta(8.5, $professor->getGlobalRatingCache(), 0.001);
+        self::assertSame(2, $ps->getReviewCount());
+        self::assertSame(17, $ps->getSumScoreGlobal());
         self::assertSame([2, 17], $this->controlAggregate($em, $professor));
 
         // r1 sigue intacta y activa.

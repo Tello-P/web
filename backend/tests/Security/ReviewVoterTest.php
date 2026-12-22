@@ -49,7 +49,7 @@ final class ReviewVoterTest extends TestCase
         self::assertSame(ReviewVoter::ACCESS_DENIED, $voter->vote($token, $review, [ReviewVoter::DELETE]));
     }
 
-    public function testAdminCanEditAndDeleteAnyReview(): void
+    public function testAdminCanDeleteButNotRewriteSomeoneElsesReview(): void
     {
         $owner = $this->makeUser('owner@uni.example', 'owner');
         $admin = $this->makeUser('admin@uni.example', 'admin', 'ROLE_ADMIN');
@@ -57,7 +57,7 @@ final class ReviewVoterTest extends TestCase
         $voter = new ReviewVoter();
         $token = new UsernamePasswordToken($admin, 'main', $admin->getRoles());
 
-        self::assertSame(ReviewVoter::ACCESS_GRANTED, $voter->vote($token, $review, [ReviewVoter::EDIT]));
+        self::assertSame(ReviewVoter::ACCESS_DENIED, $voter->vote($token, $review, [ReviewVoter::EDIT]));
         self::assertSame(ReviewVoter::ACCESS_GRANTED, $voter->vote($token, $review, [ReviewVoter::DELETE]));
     }
 }

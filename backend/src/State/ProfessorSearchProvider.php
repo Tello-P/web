@@ -5,6 +5,7 @@ namespace App\State;
 use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\ProviderInterface;
 use App\ApiResource\ProfessorSearchResult;
+use App\Entity\ProfessorSubject;
 use App\Enum\ProfessorStatus;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\ParameterType;
@@ -69,6 +70,10 @@ final class ProfessorSearchProvider implements ProviderInterface
                p.full_name,
                p.status,
                word_similarity(unaccent(:name), unaccent(p.full_name)) AS sim,
+               -- Mismo criterio que Professor::getRating(). Ninguna unión multiplica
+               -- las filas de ps, así que se puede sumar directamente.
+               SUM(ps.review_count) FILTER (WHERE ps.review_count >= :min_reviews)     AS review_count,
+               SUM(ps.sum_score_global) FILTER (WHERE ps.review_count >= :min_reviews) AS sum_score,
                array_remove(array_agg(DISTINCT u.acronym), NULL) AS university_acronyms,
                array_remove(array_agg(DISTINCT d.name), NULL)    AS degree_names,
                array_remove(array_agg(DISTINCT s.name), NULL)    AS subject_names
@@ -90,6 +95,7 @@ final class ProfessorSearchProvider implements ProviderInterface
                 'threshold' => self::WORD_SIM_THRESHOLD,
                 'pattern' => '%'.$name.'%',
                 'limit' => self::MAX_RESULTS,
+                'min_reviews' => ProfessorSubject::MIN_PUBLIC_REVIEWS,
                 'all_statuses' => $this->security->isGranted('ROLE_USER'),
                 'published' => ProfessorStatus::Published->value,
             ],
@@ -98,6 +104,7 @@ final class ProfessorSearchProvider implements ProviderInterface
                 'threshold' => ParameterType::STRING,
                 'pattern' => ParameterType::STRING,
                 'limit' => ParameterType::INTEGER,
+                'min_reviews' => ParameterType::INTEGER,
                 'all_statuses' => ParameterType::BOOLEAN,
                 'published' => ParameterType::STRING,
             ],
@@ -116,6 +123,11 @@ final class ProfessorSearchProvider implements ProviderInterface
         $result->fullName = (string) $row['full_name'];
         $result->status = (string) $row['status'];
         $result->similarity = (float) $row['sim'];
+
+        $reviewCount = (int) $row['review_count'];
+        if ($reviewCount > 0 && ProfessorStatus::Published->value === $result->status) {
+            $result->rating = ['average' => round((int) $row['sum_score'] / $reviewCount, 1), 'reviewCount' => $reviewCount];
+        }
 
         // PostgreSQL devuelve los arrays como "{val1,val2}" — los parseamos
         // en PHP para no añadir una dependencia de extensión DBAL.
