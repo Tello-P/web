@@ -30,7 +30,7 @@ echo "  DocentRate arrancando..."
 echo ""
 
 # Esperar a que ambos estén listos
-for i in $(seq 1 20); do
+for _ in $(seq 1 20); do
   sleep 0.5
   BACK_OK=false
   FRONT_OK=false

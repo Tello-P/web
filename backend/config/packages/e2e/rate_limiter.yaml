@@ -1,0 +1,12 @@
+framework:
+    rate_limiter:
+        # Solo para la suite de navegador (APP_ENV=e2e): cientos de altas y
+        # logins desde la misma IP. Los límites reales se prueban aparte, en CI,
+        # contra APP_ENV=prod.
+        login:               { policy: 'sliding_window', limit: 100000, interval: '1 minute' }
+        register:            { policy: 'sliding_window', limit: 100000, interval: '10 minutes' }
+        password_reset:      { policy: 'sliding_window', limit: 100000, interval: '1 hour' }
+        review_create:       { policy: 'sliding_window', limit: 100000, interval: '1 hour' }
+        comment_create:      { policy: 'sliding_window', limit: 100000, interval: '1 hour' }
+        report_create:       { policy: 'sliding_window', limit: 100000, interval: '10 minutes' }
+        data_request_create: { policy: 'sliding_window', limit: 100000, interval: '1 day' }

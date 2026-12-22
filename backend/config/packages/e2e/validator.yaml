@@ -1,0 +1,4 @@
+framework:
+    validation:
+        # Sin depender de HaveIBeenPwned, igual que en test.
+        not_compromised_password: false
