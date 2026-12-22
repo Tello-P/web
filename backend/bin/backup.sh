@@ -13,7 +13,9 @@
 # la práctica, una segunda superficie de exposición sin ninguna de las
 # defensas de la primera.
 #
-# Requiere: pg_dump, pg_restore, psql y gpg (salvo con --plain).
+# Requiere: pg_dump, pg_restore, psql y gpg (salvo con --plain). El cliente
+# debe ser de la misma versión que el servidor (16): uno más nuevo escribe
+# parámetros que el servidor no reconoce y la restauración da error.
 
 set -euo pipefail
 
