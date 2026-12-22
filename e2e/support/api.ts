@@ -1,5 +1,5 @@
 import { expect, type APIRequestContext, type APIResponse } from '@playwright/test'
-import { ADMIN, API_URL, EMAIL_DOMAIN, PASSWORD } from './env'
+import { ADMIN, API_URL, PASSWORD } from './env'
 import { waitForLink } from './mailpit'
 import { letters, professorName, uid } from './unique'
 
@@ -16,15 +16,38 @@ export type Named = Resource & { name: string }
 export type Professor = Resource & {
   fullName: string
   status: string
-  reviewCount: number
-  globalRatingCache: number
+  /** Nota pública: solo con alguna asignatura que llegue a 5. */
+  rating?: { average: number; reviewCount: number }
 }
-export type Review = Resource & {
-  username: string
-  userId: string
+/** La reseña como la ven su autor y los administradores. */
+export type OwnReview = Resource & { publicId: string; status: string; scoreGlobal: number; updatedAt: string }
+export interface PublicReview {
+  publicId: string
   scoreGlobal: number
   likeCount: number
+  reported: boolean
   tags: { id: string; name: string }[]
+}
+export interface SubjectSummary {
+  professorSubject: string
+  reviewCount: number
+  missing: number
+  published: boolean
+  reported: boolean
+  scores: { global: { average: number; distribution: number[] } } | null
+  reply: { text: string; date: string } | null
+}
+export interface Summary {
+  minReviews: number
+  reported: boolean
+  overall: { reviewCount: number; scores: NonNullable<SubjectSummary['scores']> } | null
+  subjects: SubjectSummary[]
+}
+export interface QueueItem {
+  type: string
+  id: string
+  reported: boolean
+  reports: { id: string; reason: string; text?: string }[]
 }
 
 export type Method = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE'
@@ -48,6 +71,11 @@ export class Api {
       res = await this.send(method, path, data)
     }
     return res
+  }
+
+  /** Con el token que ya tiene, sin volver a entrar si caduca. */
+  withoutRetry(method: Method, path: string, data?: unknown): Promise<APIResponse> {
+    return this.send(method, path, data)
   }
 
   async json<T>(method: Method, path: string, data?: unknown): Promise<T> {
@@ -87,87 +115,108 @@ export class Api {
 }
 
 export interface Student extends Credentials {
-  username: string
   id: string
   api: Api
+}
+
+/** Universidad propia de cada worker, con sus tres tipos de dominio. */
+export interface Campus {
+  university: Named & { acronym: string }
+  domain: string
+  alumni: string
+  staff: string
 }
 
 export interface Course {
   professor: Professor
   subject: Named
   degree: Named
-  university: Named
-  /** IRI de la pareja profesor-asignatura. */
-  link: string
+  university: Campus['university']
+  /** Vínculo docente-asignatura, del que cuelgan las reseñas. */
+  link: Resource
 }
 
-export const REVIEW_SCORES = { scoreGlobal: 8, scoreDifficulty: 5, scoreWorkload: 6, scoreExamDifficulty: 7 }
+/** Igual que ProfessorSubject::MIN_PUBLIC_REVIEWS. */
+export const MIN_REVIEWS = 5
+export const SCORES = { scoreGlobal: 8, scoreDifficulty: 5, scoreWorkload: 6 }
 
-// Universidades de AppFixtures sin grados propios.
-const SPARE_UNIVERSITIES = 'UCM UAM UPM UB UPC US UV UGR USAL UNIZAR UPV UM UMA UA UC3M'.split(' ')
+/** Año en que empezó el curso actual (en septiembre). */
+export function currentYear(): number {
+  const now = new Date()
+  return now.getMonth() >= 8 ? now.getFullYear() : now.getFullYear() - 1
+}
 
-/** Fábrica de datos únicos por test. */
+const capital = (word: string) => word[0].toUpperCase() + word.slice(1)
+
+/** Fábrica de datos únicos. */
 export class Factory {
   readonly anonymous: Api
   readonly admin: Api
+  private ownCampus?: Promise<Campus>
+  private ownReviewers?: Promise<Student[]>
 
   constructor(readonly request: APIRequestContext) {
     this.anonymous = new Api(request)
     this.admin = new Api(request, ADMIN)
   }
 
-  newCredentials() {
-    const username = `e2e-${uid()}`
-    return { username, email: `${username}@${EMAIL_DOMAIN}`, password: PASSWORD }
+  campus(): Promise<Campus> {
+    return (this.ownCampus ??= this.newCampus())
+  }
+
+  async newCampus(): Promise<Campus> {
+    const word = letters(8)
+    const university = await this.admin.json<Campus['university']>('POST', '/api/universities', {
+      name: `Universidad ${capital(word)}`,
+      acronym: word.toUpperCase(),
+    })
+    const domain = async (name: string, kind: string) => {
+      await this.admin.json('POST', '/api/university_domains', { domain: name, kind, university: university['@id'] })
+      return name
+    }
+    return {
+      university,
+      domain: await domain(`${word}.test`, 'student'),
+      alumni: await domain(`alumni.${word}.test`, 'alumni'),
+      staff: await domain(`docentes.${word}.test`, 'staff'),
+    }
+  }
+
+  async newCredentials(domain?: string): Promise<Credentials> {
+    return { email: `e2e-${uid()}@${domain ?? (await this.campus()).domain}`, password: PASSWORD }
   }
 
   /** Alta sin verificar. */
-  async registerUnverified() {
-    const user = this.newCredentials()
-    await this.anonymous.json('POST', '/register', {
-      email: user.email,
-      username: user.username,
-      plainPassword: user.password,
-    })
+  async registerUnverified(domain?: string): Promise<Credentials> {
+    const user = await this.newCredentials(domain)
+    await this.anonymous.json('POST', '/register', { email: user.email, plainPassword: user.password })
     return user
   }
 
-  async student(): Promise<Student> {
-    const user = await this.registerUnverified()
+  async student(domain?: string): Promise<Student> {
+    const user = await this.registerUnverified(domain)
     const path = await waitForLink(this.request, user.email, 'verify-email')
     await this.anonymous.json('POST', '/verify-email', { token: new URLSearchParams(path.split('?')[1]).get('token') })
-    const api = new Api(this.request, { email: user.email, password: user.password })
+    const api = new Api(this.request, user)
     const { id } = await api.json<{ id: string }>('GET', '/api/me')
     return { ...user, id, api }
   }
 
-  /**
-   * Universidad de fixtures al azar: repartir los grados de prueba evita que
-   * el desplegable de una sola crezca con cada pasada.
-   */
-  async anyUniversity(): Promise<Named> {
-    const spares = (await this.anonymous.list<Named & { acronym: string }>('/api/universities')).filter((u) =>
-      SPARE_UNIVERSITIES.includes(u.acronym),
-    )
-    expect(spares.length, 'universidades de AppFixtures').toBeGreaterThan(0)
-    return spares[Math.floor(Math.random() * spares.length)]
+  /** Las mismas cinco cuentas para llenar cualquier asignatura. */
+  reviewers(): Promise<Student[]> {
+    return (this.ownReviewers ??= Promise.all(Array.from({ length: MIN_REVIEWS }, () => this.student())))
   }
 
-  async degree(university?: Named): Promise<{ university: Named; degree: Named }> {
-    const parent = university ?? (await this.anyUniversity())
-    const degree = await this.admin.json<Named>('POST', '/api/degrees', {
-      name: `Grado ${letters(10)}`,
+  async degree(by: Api = this.admin, university?: Resource): Promise<Named> {
+    const parent = university ?? (await this.campus()).university
+    return by.json<Named>('POST', '/api/degrees', {
+      name: `Grado en ${capital(letters(10))}`,
       university: parent['@id'],
     })
-    return { university: parent, degree }
   }
 
-  async subject(degree: Named): Promise<Named> {
-    return this.admin.json<Named>('POST', '/api/subjects', {
-      name: `Asignatura ${letters(10)}`,
-      year: 2,
-      degree: degree['@id'],
-    })
+  async subject(degree: Resource, by: Api = this.admin): Promise<Named> {
+    return by.json<Named>('POST', '/api/subjects', { name: capital(letters(12)), year: 2, degree: degree['@id'] })
   }
 
   /** Publicado si lo crea el admin; pendiente si lo crea un estudiante. */
@@ -175,46 +224,87 @@ export class Factory {
     return by.json<Professor>('POST', '/api/professors', { fullName })
   }
 
-  async link(professor: Resource, subject: Resource, by: Api = this.admin): Promise<string> {
-    const created = await by.json<Resource>('POST', '/api/professor_subjects', {
+  async link(professor: Resource, subject: Resource, by: Api = this.admin): Promise<Resource> {
+    return by.json<Resource>('POST', '/api/professor_subjects', {
       professor: professor['@id'],
       subject: subject['@id'],
     })
-    return created['@id']
   }
 
-  /** Profesor publicado con una asignatura propia. */
-  async course(fullName?: string): Promise<Course> {
-    const { university, degree } = await this.degree()
-    const subject = await this.subject(degree)
-    const professor = await this.professor(this.admin, fullName)
+  /** Docente publicado con una asignatura propia y sin reseñas. */
+  async course(fullName?: string, campus?: Campus): Promise<Course> {
+    const { university } = campus ?? (await this.campus())
+    const degree = await this.degree(this.admin, university)
+    const [subject, professor] = await Promise.all([this.subject(degree), this.professor(this.admin, fullName)])
     return { university, degree, subject, professor, link: await this.link(professor, subject) }
   }
 
-  async review(author: Student, link: string, overrides: Record<string, unknown> = {}): Promise<Review> {
-    return author.api.json<Review>('POST', '/api/reviews', { professorSubject: link, ...REVIEW_SCORES, ...overrides })
+  async review(author: Student, link: Resource, overrides: Record<string, unknown> = {}): Promise<OwnReview> {
+    return author.api.json<OwnReview>('POST', '/api/reviews', reviewBody(link, overrides))
   }
 
-  async tag(): Promise<Named> {
-    return this.admin.json<Named>('POST', '/api/review_tags', { name: `Etiqueta ${letters(10)}` })
+  /** Una reseña por nota, cada una de una cuenta distinta. */
+  async fill(link: Resource, scores: number[], overrides: Record<string, unknown> = {}): Promise<OwnReview[]> {
+    const authors = await this.reviewers()
+    expect(scores.length).toBeLessThanOrEqual(authors.length)
+    // De una en una: la nota del listado se suma en PHP y dos a la vez la descuadran (docs, sección 9).
+    const reviews: OwnReview[] = []
+    for (const [i, scoreGlobal] of scores.entries()) {
+      reviews.push(await this.review(authors[i], link, { ...overrides, scoreGlobal }))
+    }
+    return reviews
+  }
+
+  /** Curso con las cinco reseñas que hacen falta para que se publique: media 8,0. */
+  async published(fullName?: string): Promise<Course & { reviews: OwnReview[] }> {
+    const course = await this.course(fullName)
+    return { ...course, reviews: await this.fill(course.link, [7, 8, 9, 8, 8]) }
   }
 
   async getProfessor(id: string): Promise<Professor> {
     return this.admin.json<Professor>('GET', `/api/professors/${id}`)
   }
 
-  async reviewsOf(professor: Resource): Promise<Review[]> {
-    return this.anonymous.list<Review>(`/api/reviews?professor=${professor.id}`)
+  async summary(professor: Resource): Promise<Summary> {
+    return this.anonymous.json<Summary>('GET', `/api/professors/${professor.id}/summary`)
   }
 
-  async dataRequest(professor: Resource | null, type = 'supresion') {
-    return this.anonymous.json<Resource & { requesterName: string; status: string }>('POST', '/api/data_requests', {
+  async reviewsOf(professor: Resource, api: Api = this.anonymous): Promise<PublicReview[]> {
+    return api.list<PublicReview>(`/api/reviews?professor=${professor.id}`)
+  }
+
+  async report(target: Record<string, string>, extra: Record<string, unknown> = {}, by: Api = this.anonymous) {
+    return by.json<Resource>('POST', '/api/reports', { reason: 'wrong_data', honeypot: '', ...target, ...extra })
+  }
+
+  /** Lo que hay en la cola de moderación sobre ese contenido. */
+  async queued(id: string): Promise<QueueItem | undefined> {
+    return (await this.admin.list<QueueItem>('/api/admin/moderation')).find((i) => i.id === id && i.type !== 'spike')
+  }
+
+  async moderate(kind: string, id: string, action: string): Promise<void> {
+    await this.admin.json('POST', `/api/${kind}/${id}/moderate`, { action })
+  }
+
+  async dataRequest(type: string, professor: Resource | null) {
+    const requesterEmail = `docente-${uid()}@correo.test`
+    const requesterName = `Solicitante ${capital(letters(10))}`
+    const { id } = await this.anonymous.json<Resource>('POST', '/api/data_requests', {
       type,
-      requesterName: `Solicitante ${letters(8)}`,
-      requesterEmail: `${uid()}@${EMAIL_DOMAIN}`,
-      message: 'Solicitud creada por la suite E2E',
-      professor: professor?.['@id'] ?? null,
+      requesterName,
+      requesterEmail,
+      message: 'Solicitud de la suite E2E',
+      ...(professor && { professor: professor['@id'] }),
       honeypot: '',
     })
+    return { id, requesterEmail, requesterName }
   }
 }
+
+export const reviewBody = (link: Resource, overrides: Record<string, unknown> = {}) => ({
+  professorSubject: link['@id'],
+  ...SCORES,
+  academicYear: currentYear(),
+  attested: true,
+  ...overrides,
+})

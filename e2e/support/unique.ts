@@ -9,7 +9,9 @@ export function uid(): string {
   return randomBytes(6).toString('hex')
 }
 
-export function professorName(prefix = 'Docente'): string {
-  const word = letters(12)
-  return `${prefix} ${word[0].toUpperCase()}${word.slice(1)}`
+const word = () => letters(9).replace(/^./, (c) => c.toUpperCase())
+
+/** Dos palabras al azar: con una común, la búsqueda por parecido mezclaría los de otros tests. */
+export function professorName(): string {
+  return `${word()} ${word()}`
 }

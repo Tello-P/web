@@ -13,13 +13,8 @@ async function findMessages(request: APIRequestContext, to: string, subject: str
   return messages.filter((m) => m.Subject.includes(subject))
 }
 
-/** Espera el correo y devuelve la ruta (con token) del enlace que contiene. */
-export async function waitForLink(
-  request: APIRequestContext,
-  to: string,
-  kind: 'verify-email' | 'reset-password',
-): Promise<string> {
-  const subject = kind === 'verify-email' ? 'Verifica tu cuenta' : 'Recupera tu contraseña'
+/** Espera el correo y devuelve su texto. */
+export async function waitForMail(request: APIRequestContext, to: string, subject: string): Promise<string> {
   let id = ''
   await expect
     .poll(async () => (id = (await findMessages(request, to, subject))[0]?.ID ?? ''), {
@@ -27,8 +22,18 @@ export async function waitForLink(
       timeout: 15_000,
     })
     .not.toBe('')
-  const { Text } = (await (await request.get(`${MAILPIT_URL}/api/v1/message/${id}`)).json()) as { Text: string }
-  const link = Text.match(new RegExp(`https?://\\S+/${kind}\\?token=\\S+`))?.[0]
+  const res = await request.get(`${MAILPIT_URL}/api/v1/message/${id}`)
+  return ((await res.json()) as { Text: string }).Text
+}
+
+/** Espera el correo y devuelve la ruta (con token) del enlace que contiene. */
+export async function waitForLink(
+  request: APIRequestContext,
+  to: string,
+  kind: 'verify-email' | 'reset-password',
+): Promise<string> {
+  const text = await waitForMail(request, to, kind === 'verify-email' ? 'Verifica tu cuenta' : 'Recupera tu contraseña')
+  const link = text.match(new RegExp(`https?://\\S+/${kind}\\?token=\\S+`))?.[0]
   expect(link, 'enlace en el correo').toBeTruthy()
   const url = new URL(link!)
   return url.pathname + url.search

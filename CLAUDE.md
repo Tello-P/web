@@ -114,9 +114,7 @@ No adelantar trabajo de una fase posterior sin que lo pida.
 
 ## Estado (22-12-2026)
 
-- **Servidor nuevo: hecho.** 235 tests PHPUnit.
-- **Diseño nuevo: aprobado** por el propietario. Componentes y pantallas de muestra en `/_diseno` (solo `npm run dev`). Reglas en la skill `docentrate-diseno`.
-- **Vistas reales: sin migrar.** Siguen usando la API antigua, así que la web y los E2E fallan hasta migrarlas.
+Fases 1 y 2 hechas: servidor, diseño y todas las pantallas nuevas. Tests: PHPUnit 244, Vitest 593, Playwright 208 por navegador.
 
 ### Bloquea el lanzamiento
 
@@ -124,14 +122,15 @@ No adelantar trabajo de una fase posterior sin que lo pida.
 - [ ] Limpiar `APP_SECRET` y `JWT_PASSPHRASE` antiguos del historial (repositorio **público**) con `git filter-repo`. Exige push forzado: pedir permiso expreso antes.
 - [ ] SMTP real sin probar.
 
+- [ ] **Datos del propietario** en `frontend/src/config/legal.ts`: titular, contacto, proveedores, plazos y cómo se acredita la identidad. Sale como «Pendiente» en la web. `validated: true` solo tras la revisión jurídica.
+- [ ] Universidad y grado del piloto, con sus dominios de correo. Precargar el catálogo.
+
 ### Pendiente
 
-- [ ] Migrar las vistas al diseño y a la API nuevos, y adaptar los E2E.
-- [ ] Páginas nuevas: «Mis reseñas», «Para docentes», cómo calculamos, cómo moderamos, normas, contacto y textos legales.
-- [ ] Pantallas de administración: dominios, propuestas pendientes, réplicas, reseñas por docente y suspender cuentas.
-- [ ] `noindex` en las fichas, título por pestaña, borrador de reseña y vista previa neutra al compartir.
 - [ ] Al pasar de 5 a 6 reseñas se puede deducir cuál es la nueva. Se evitaría publicando por tandas.
 - [ ] Revisar las etiquetas sembradas por `Version20260623082657`: sin acentos y repiten preguntas del formulario.
+- [ ] Imagen de vista previa al compartir: necesita el dominio definitivo.
+- [ ] Probar con lector de pantalla y móviles reales.
 
 ## Skills
 

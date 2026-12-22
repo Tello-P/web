@@ -263,7 +263,7 @@ final class ProfessorSummaryProvider implements ProviderInterface
             'attendance' => $attendance,
             'tags' => null !== $figures ? $tags : null,
             'academicYears' => null !== $figures ? ['from' => $figures['year_from'], 'to' => $figures['year_to']] : null,
-            'reply' => null !== $reply ? ['text' => $reply->text, 'date' => $reply->date] : null,
+            'reply' => null !== $reply?->text && null !== $reply->date ? ['text' => $reply->text, 'date' => $reply->date] : null,
         ];
     }
 

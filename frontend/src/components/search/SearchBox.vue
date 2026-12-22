@@ -4,7 +4,7 @@ export interface SearchGroup { title: string; hits: SearchHit[] }
 </script>
 
 <script setup lang="ts">
-import { computed, ref, useId } from 'vue'
+import { computed, ref, useId, watch } from 'vue'
 import { ComboboxAnchor, ComboboxContent, ComboboxGroup, ComboboxInput, ComboboxItem, ComboboxLabel, ComboboxRoot, ComboboxViewport } from 'reka-ui'
 import IconSearch from '~icons/ph/magnifying-glass-bold'
 
@@ -14,6 +14,9 @@ const emit = defineEmits<{ select: [SearchHit]; submit: [string] }>()
 const query = defineModel<string>('query', { default: '' })
 const id = useId()
 const active = ref(false)
+// Reka resalta siempre la primera opción. Solo cuenta si se ha ido a ella con las flechas.
+const navigated = ref(false)
+watch(query, () => { navigated.value = false })
 const text = computed(() => query.value.trim())
 const open = computed({ get: () => active.value && text.value !== '', set: (v) => { active.value = v } })
 const count = computed(() => groups.reduce((n, g) => n + g.hits.length, 0))
@@ -33,10 +36,22 @@ function submit() {
   active.value = false
   emit('submit', text.value)
 }
+/** Intro sin haber elegido nada es buscar, no abrir la primera sugerencia. */
+function keydown(e: KeyboardEvent) {
+  if (!(e.target instanceof HTMLInputElement)) return
+  if (navigated.value) return
+  // La primera ya está marcada por dentro: la primera flecha solo la enseña.
+  const shows = e.key === 'ArrowDown' && open.value && count.value > 0
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') navigated.value = true
+  if (!shows && e.key !== 'Enter') return
+  e.preventDefault()
+  e.stopPropagation()
+  if (e.key === 'Enter') submit()
+}
 </script>
 
 <template>
-  <form role="search" @submit.prevent="submit">
+  <form role="search" @submit.prevent="submit" @keydown.capture="keydown">
     <label :for="id" class="block text-body font-semibold">{{ label }}</label>
     <ComboboxRoot
       v-model:open="open" class="relative mt-2" ignore-filter :model-value="null"
@@ -63,7 +78,7 @@ function submit() {
               <ComboboxLabel class="px-3 pt-2 pb-1 text-note font-semibold text-ink-soft">{{ g.title }}</ComboboxLabel>
               <ComboboxItem
                 v-for="h in g.hits" :key="h.id" :value="h" :text-value="h.text"
-                class="min-h-11 cursor-pointer rounded-control px-3 py-2 data-highlighted:bg-petrol-wash"
+                class="min-h-11 cursor-pointer rounded-control px-3 py-2 hover:bg-petrol-wash" :class="navigated && 'data-highlighted:bg-petrol-wash'"
               >
                 <span class="block font-semibold">{{ h.text }}</span>
                 <span v-if="h.detail" class="block text-note text-ink-soft">{{ h.detail }}</span>

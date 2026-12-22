@@ -254,4 +254,19 @@ final class CatalogModerationApiTest extends PilotTestCase
         $this->api(200, 'POST', '/api/subjects/'.$subject.'/moderate', ['action' => 'approve'], $this->admin());
         self::assertSame(['professor'], array_column($this->api(200, 'GET', '/api/me/proposals', null, $author)['member'], 'type'));
     }
+
+    public function testADegreeOrSubjectThatAlreadyExistsCannotBeProposedAgain(): void
+    {
+        $subject = $this->pair()->getSubject();
+        $degree = $subject->getDegree();
+        $degreeIri = '/api/degrees/'.$degree->getId();
+        $universityIri = '/api/universities/'.$degree->getUniversity()->getId();
+        $elsewhere = '/api/universities/'.$this->university('Otra universidad')->getId();
+
+        foreach ([$this->login('alumna'), $this->admin()] as $token) {
+            $this->api(409, 'POST', '/api/degrees', ['name' => ' GRADO de pruebás ', 'university' => $universityIri], $token);
+            $this->api(409, 'POST', '/api/subjects', ['name' => 'asignatura de pruebas', 'year' => 1, 'degree' => $degreeIri], $token);
+        }
+        $this->api(201, 'POST', '/api/degrees', ['name' => 'Grado de Pruebas', 'university' => $elsewhere], $token);
+    }
 }

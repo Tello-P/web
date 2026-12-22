@@ -1,12 +1,18 @@
 import { test as base, expect, request as requestFactory, type BrowserContext, type Page } from '@playwright/test'
-import { Factory, type Course, type Review, type Student } from './api'
+import { Factory, type Course, type OwnReview, type Resource, type Student } from './api'
 
 export interface Seed {
-  course: Course
-  review: Review
-  author: Student
-  /** Otra cuenta, sin reseñas. */
+  /** Docente con dos asignaturas publicadas, una sin llegar a 5 y una respuesta. */
+  course: Course & { reviews: OwnReview[] }
+  second: { subject: Resource & { name: string }; link: Resource }
+  short: { subject: Resource & { name: string }; link: Resource }
+  /** Docente con la ficha, una asignatura y una reseña denunciadas. */
+  reported: Course & { reviews: OwnReview[] }
+  /** Cuenta sin reseñas ni propuestas. */
   reader: Student
+  /** Cuenta con reseñas y con una propuesta pendiente. */
+  author: Student
+  pending: Course
 }
 
 /** Errores de consola y excepciones: hacen fallar cualquier test que no los declare. */
@@ -42,8 +48,8 @@ export class ErrorGuard {
 interface TestFixtures {
   guard: ErrorGuard
   make: Factory
-  /** Segunda ventana, en otro contexto, para el administrador. */
-  adminPage: Page
+  /** Segunda ventana, en otro contexto. */
+  otherPage: Page
 }
 interface WorkerFixtures {
   workerMake: Factory
@@ -64,36 +70,48 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
     await use(workerMake)
   },
 
-  /** Datos de solo lectura compartidos por los barridos de páginas. */
+  /** Datos de solo lectura para los barridos de páginas: todos los estados. */
   seed: [
     async ({ workerMake: make }, use) => {
-      const [author, reader, course] = await Promise.all([make.student(), make.student(), make.course()])
-      const review = await make.review(author, course.link, {
+      const [reader, [author]] = await Promise.all([make.student(), make.reviewers()])
+      const course = await make.published()
+      const extra = async () => {
+        const subject = await make.subject(course.degree)
+        return { subject, link: await make.link(course.professor, subject) }
+      }
+      const [second, short] = [await extra(), await extra()]
+      const answers = {
         explainsWell: true,
-        examIsTest: false,
-        repeatsOldExams: true,
+        accessible: false,
+        examIsTest: true,
         wrongAnswerPenalty: true,
-        wrongAnswerPenaltyAmount: '1/3',
-        extraPoints: true,
-        reputationHard: true,
-        takesAttendance: true,
-        attendanceFrequency: 'a veces',
-        allowsLateSubmissions: false,
+        attendance: 'essential',
+        tags: (await make.anonymous.list<Resource>('/api/review_tags')).slice(0, 3).map((t) => t['@id']),
+      }
+      await make.fill(second.link, [3, 10, 6, 7, 1], answers)
+      await make.fill(short.link, [5, 6])
+      await make.admin.json('PUT', `/api/admin/professor_subjects/${course.link.id}/reply`, {
+        text: 'Gracias por las reseñas.\nEste curso cambio las prácticas.',
       })
-      // Que los paneles de administración no salgan vacíos: todos los estados.
-      const [, rejected] = await Promise.all([
-        make.professor(author.api),
-        make.professor(author.api),
-        make.dataRequest(course.professor),
-        reader.api.json('POST', '/api/reports', { reason: 'spam', review: `/api/reviews/${review.id}` }),
-      ])
-      await make.admin.json('POST', `/api/professors/${rejected.id}/moderate`, { action: 'reject' })
-      await use({ author, reader, course, review })
+
+      const reported = await make.published()
+      await make.report({ professor: reported.professor['@id'] })
+      await make.report({ subject: reported.subject['@id'] })
+      await make.report({ review: reported.reviews[0].publicId }, { reason: 'other', reasonOtherText: 'Texto privado' })
+
+      const degree = await make.degree(author.api)
+      const subject = await make.subject(degree, author.api)
+      const professor = await make.professor(author.api)
+      const link = await make.link(professor, subject, author.api)
+      const pending = { professor, subject, degree, link, university: course.university }
+      await make.dataRequest('replica', course.professor)
+
+      await use({ course, second, short, reported, reader, author, pending })
     },
-    { scope: 'worker', timeout: 60_000 },
+    { scope: 'worker', timeout: 90_000 },
   ],
 
-  adminPage: async ({ browser, guard }, use) => {
+  otherPage: async ({ browser, guard }, use) => {
     const context = await browser.newContext()
     guard.watch(context)
     await use(await context.newPage())

@@ -10,6 +10,7 @@ use App\Enum\CatalogStatus;
 use App\Repository\SubjectRepository;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Bundle\SecurityBundle\Security;
+use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\Uid\Uuid;
 
@@ -44,6 +45,11 @@ final class SubjectProcessor implements ProcessorInterface
     {
         $user = $this->security->getUser();
         \assert($user instanceof User);
+
+        // Mismo mensaje que con un docente: no dice si existe o si está en revisión.
+        if ($this->subjects->nameExists($data->getName(), $data->getDegree())) {
+            throw new ConflictHttpException('No se puede añadir. Puede que ya exista o que se esté revisando.');
+        }
 
         $data->setCreatedBy($user)
             ->setStatus($this->security->isGranted('ROLE_ADMIN') ? CatalogStatus::Published : CatalogStatus::Pending);
