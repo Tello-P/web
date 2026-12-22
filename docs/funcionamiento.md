@@ -57,7 +57,7 @@ crear administradores sería el objetivo más valioso de todo el sistema.
 
 | Acción | Endpoint | Qué ve exactamente |
 |---|---|---|
-| Buscar profesores por nombre | `GET /api/professors/search?name=` | Búsqueda tolerante a erratas y acentos (índice trigram). Solo aprobados; con sesión, también las propias propuestas pendientes. Los nombres de grado y asignatura siguen la misma regla |
+| Buscar profesores | `GET /api/professors/search?q=` (nombre, asignatura o universidad) o `?name=` (solo nombre) | Búsqueda tolerante a erratas y acentos (índice trigram). Solo aprobados; con sesión, también las propias propuestas pendientes. Los nombres de grado y asignatura siguen la misma regla |
 | Listar y filtrar profesores | `GET /api/professors` | **Solo los aprobados** (`published`) |
 | Ver la ficha de un profesor | `GET /api/professors/{id}` | Solo si está aprobado. `rating` es su nota pública, o nada si aún no la tiene |
 | Ver el resumen de un profesor | `GET /api/professors/{id}/summary` | Cifras generales y por asignatura, desde 5 reseñas (ver 3.1) |

@@ -31,7 +31,7 @@ use Symfony\Component\HttpFoundation\Request;
 final class ProfessorSearchProvider implements ProviderInterface
 {
     private const WORD_SIM_THRESHOLD = 0.2;
-    private const MAX_RESULTS = 10;
+    private const MAX_RESULTS = 20;
     /** La nota es pública: no cuenta los vínculos propios aún sin aprobar. */
     private const PUBLIC_PAIR = 'ps.status = :published AND s.status = :published AND d.status = :published';
 
@@ -51,7 +51,10 @@ final class ProfessorSearchProvider implements ProviderInterface
     {
         /** @var Request|null $request */
         $request = $context['request'] ?? null;
-        $name = $request?->query->get('name');
+        // ?q= busca también en asignaturas y universidades (el buscador de la web);
+        // ?name= solo en nombres, para avisar de duplicados al proponer.
+        $everywhere = null !== $request?->query->get('q');
+        $name = $request?->query->get($everywhere ? 'q' : 'name');
 
         if (!\is_string($name)) {
             return [];
@@ -88,18 +91,31 @@ final class ProfessorSearchProvider implements ProviderInterface
                         JOIN university u ON u.id = d.university_id)
                     ON ps.professor_id = p.id AND '.self::visible('ps').'
              WHERE (word_similarity(unaccent(:name), unaccent(p.full_name)) > :threshold
-                OR unaccent(p.full_name) ILIKE unaccent(:pattern))
+                OR unaccent(p.full_name) ILIKE unaccent(:pattern)
+                OR (:everywhere AND EXISTS (
+                      SELECT 1 FROM professor_subject mps
+                        JOIN subject ms    ON ms.id = mps.subject_id AND '.self::visible('ms').'
+                        JOIN degree md     ON md.id = ms.degree_id   AND '.self::visible('md').'
+                        JOIN university mu ON mu.id = md.university_id
+                       WHERE mps.professor_id = p.id AND '.self::visible('mps').'
+                         AND (unaccent(ms.name) ILIKE unaccent(:pattern)
+                           OR unaccent(mu.name) ILIKE unaccent(:pattern)
+                           OR lower(mu.acronym) = lower(:name)))))
                AND '.self::visible('p').'
              GROUP BY p.id, p.full_name, p.status
              ORDER BY
                (unaccent(p.full_name) ILIKE unaccent(:pattern)) DESC,
-               sim DESC
+               sim DESC,
+               -- A igual parecido, antes el que coincide también en los acentos.
+               (p.full_name ILIKE :pattern) DESC,
+               p.full_name, p.id
              LIMIT :limit',
             [
                 'name' => $name,
                 'threshold' => self::WORD_SIM_THRESHOLD,
                 'pattern' => '%'.$name.'%',
                 'limit' => self::MAX_RESULTS,
+                'everywhere' => $everywhere,
                 'min_reviews' => ProfessorSubject::MIN_PUBLIC_REVIEWS,
                 'sees_all' => $this->security->isGranted('ROLE_ADMIN'),
                 'user_id' => $user instanceof User ? (string) $user->getId() : null,
@@ -111,6 +127,7 @@ final class ProfessorSearchProvider implements ProviderInterface
                 'threshold' => ParameterType::STRING,
                 'pattern' => ParameterType::STRING,
                 'limit' => ParameterType::INTEGER,
+                'everywhere' => ParameterType::BOOLEAN,
                 'min_reviews' => ParameterType::INTEGER,
                 'sees_all' => ParameterType::BOOLEAN,
                 'user_id' => ParameterType::STRING,

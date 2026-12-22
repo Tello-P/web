@@ -218,4 +218,40 @@ final class CatalogModerationApiTest extends PilotTestCase
         self::assertArrayNotHasKey('createdBy', $this->api(200, 'GET', $degree, null, $this->login('other')));
         self::assertArrayNotHasKey('createdBy', $this->api(200, 'GET', $degree));
     }
+
+    public function testSearchEverywhereFindsBySubjectAndUniversityButNeverPendingOnes(): void
+    {
+        $pair = $this->pair('Elena Prado Vidal');
+        $pair->getSubject()->setName('Termodinámica Avanzada');
+        $pair->getSubject()->getDegree()->getUniversity()->setName('Universidad del Páramo')->setAcronym('UPAR');
+        $this->em->flush();
+        $names = fn (string $query): array => array_column($this->api(200, 'GET', '/api/professors/search?'.$query)['member'], 'fullName');
+
+        foreach (['termodinamica', 'paramo', 'upar', 'elena prado'] as $text) {
+            self::assertSame(['Elena Prado Vidal'], $names('q='.$text), $text);
+        }
+        self::assertSame([], $names('name=termodinamica'), 'Por nombre no mira las asignaturas.');
+
+        $this->fresh($pair)->setStatus(CatalogStatus::Pending);
+        $this->em->flush();
+        self::assertSame([], $names('q=termodinamica'));
+        self::assertSame(['Elena Prado Vidal'], $names('q=elena prado'));
+    }
+
+    public function testEveryoneSeesOnlyTheirOwnPendingProposals(): void
+    {
+        $degree = $this->pair()->getSubject()->getDegree();
+        $degreeIri = '/api/degrees/'.$degree->getId();
+        $author = $this->login('autora');
+        $this->api(201, 'POST', '/api/professors', ['fullName' => 'Docente Propuesta'], $author);
+        $subject = $this->api(201, 'POST', '/api/subjects', ['name' => 'Asignatura Propuesta', 'year' => 1, 'degree' => $degreeIri], $author)['id'];
+
+        $mine = $this->api(200, 'GET', '/api/me/proposals', null, $author)['member'];
+        self::assertSame([['professor', 'Docente Propuesta', ''], ['subject', 'Asignatura Propuesta', 'Grado de Pruebas']], array_map(static fn (array $p): array => [$p['type'], $p['name'], $p['context']], $mine));
+        self::assertSame([], $this->api(200, 'GET', '/api/me/proposals', null, $this->login('otra'))['member']);
+        $this->api(401, 'GET', '/api/me/proposals');
+
+        $this->api(200, 'POST', '/api/subjects/'.$subject.'/moderate', ['action' => 'approve'], $this->admin());
+        self::assertSame(['professor'], array_column($this->api(200, 'GET', '/api/me/proposals', null, $author)['member'], 'type'));
+    }
 }
