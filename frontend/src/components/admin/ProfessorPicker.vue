@@ -1,44 +1,40 @@
 <script setup lang="ts">
 import { computed, useId, watch } from 'vue'
 import { useProfessorSearch } from '../../composables/useProfessorSearch'
+import type { ProfessorSearchResult } from '../../types/api'
+import { statusLabel } from '../../utils/admin'
+import { formatList } from '../../utils/ratings'
+import FieldError from '../ui/FieldError.vue'
+import TextField from '../ui/TextField.vue'
 
-const uid = useId()
-
-/** Id del profesor elegido, o cadena vacía. */
+const { label = 'Buscar la ficha del docente' } = defineProps<{ label?: string }>()
+/** Id del docente elegido, o cadena vacía. */
 const model = defineModel<string>({ required: true })
 const { query, results, searching, error } = useProfessorSearch()
+const id = useId()
+// Cambiar la búsqueda anula la elección: equivocarse de ficha no tiene vuelta atrás.
 watch(query, () => { model.value = '' })
 
 const empty = computed(() => query.value.trim() !== '' && !searching.value && !error.value && results.value.length === 0)
+const where = (p: ProfessorSearchResult) =>
+  p.subjectNames.length ? `${formatList(p.subjectNames)} (${formatList(p.universityAcronyms)})` : 'Sin asignaturas'
 </script>
 
 <template>
-  <div class="grid gap-2 sm:grid-cols-2">
-    <div class="space-y-1">
-      <label :for="`${uid}-name`" class="block text-xs font-medium text-gray-700">Buscar la ficha del profesor</label>
-      <input
-        :id="`${uid}-name`"
-        v-model="query"
-        type="search"
-        placeholder="Nombre del profesor"
-        class="w-full rounded-lg border border-gray-300 px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500"
-      />
-    </div>
-    <div class="space-y-1">
-      <label :for="`${uid}-choice`" class="block text-xs font-medium text-gray-700">Ficha afectada</label>
-      <select
-        :id="`${uid}-choice`"
-        v-model="model"
-        :disabled="results.length === 0"
-        class="w-full rounded-lg border border-gray-300 px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-purple-500 disabled:bg-gray-100 disabled:text-gray-400"
-      >
-        <option value="">{{ searching ? 'Buscando…' : 'Selecciona…' }}</option>
-        <option v-for="p in results" :key="p.id" :value="p.id">
-          {{ [p.fullName, ...p.universityAcronyms, ...p.subjectNames].join(' · ') }}
-        </option>
-      </select>
-    </div>
-    <p v-if="error" role="alert" class="text-xs text-red-600">{{ error }}</p>
-    <p v-if="empty" class="text-xs text-gray-500">No hay ninguna ficha con ese nombre.</p>
+  <div class="max-w-reading">
+    <TextField v-model="query" type="search" :label="label" autocomplete="off" />
+    <p v-if="searching" role="status" class="mt-2 text-note text-ink-soft">Buscando…</p>
+    <div v-if="error" role="alert"><FieldError :text="error" /></div>
+    <p v-if="empty" role="status" class="mt-2 text-note text-ink-soft">No hay ninguna ficha con ese nombre.</p>
+    <fieldset v-if="results.length" class="mt-2">
+      <legend class="sr-only">Elige la ficha</legend>
+      <label v-for="p in results" :key="p.id" class="flex min-h-11 cursor-pointer items-start gap-3 rounded-control px-2 py-2 hover:bg-petrol-wash">
+        <input v-model="model" type="radio" :name="id" :value="p.id" class="mt-1 size-4 shrink-0 accent-petrol">
+        <span class="min-w-0 break-words">
+          <strong class="font-semibold">{{ p.fullName }}</strong><span v-if="p.status !== 'published'" class="text-note text-ink-soft">, {{ statusLabel(p.status).toLowerCase() }}</span>
+          <span class="block text-note text-ink-soft">{{ where(p) }}</span>
+        </span>
+      </label>
+    </fieldset>
   </div>
 </template>

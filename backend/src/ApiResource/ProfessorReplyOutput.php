@@ -8,8 +8,8 @@ use App\Entity\ProfessorSubject;
 final class ProfessorReplyOutput
 {
     public function __construct(
-        public readonly string $text,
-        public readonly string $date,
+        public readonly ?string $text = null,
+        public readonly ?string $date = null,
     ) {
     }
 

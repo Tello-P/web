@@ -13,6 +13,7 @@ use App\Enum\ProfessorStatus;
 use App\Enum\ReportStatus;
 use App\Enum\ReviewStatus;
 use App\Repository\ReportRepository;
+use App\Repository\ReviewRepository;
 use App\Service\Notifier;
 use App\Service\ReportCloser;
 use App\Service\ReviewAggregate;
@@ -41,6 +42,7 @@ final class ReportResolutionProcessor implements ProcessorInterface
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
         private readonly ReportRepository $reports,
+        private readonly ReviewRepository $reviews,
         private readonly Security $security,
         private readonly ReviewAggregate $aggregate,
         private readonly ReportCloser $reportCloser,
@@ -81,7 +83,12 @@ final class ReportResolutionProcessor implements ProcessorInterface
     private function applyContentAction(Report $report): void
     {
         if (null !== $report->getReview()) {
-            $this->hideReview($report->getReview());
+            // Si su autor ya la borró no hay nada que ocultar, y el filtro de
+            // borrado lógico no la deja cargar: por eso se busca de nuevo.
+            $review = $this->reviews->findOneBy(['id' => $report->getReview()->getId()]);
+            if (null !== $review && null === $review->getDeletedAt()) {
+                $this->hideReview($review);
+            }
 
             return;
         }

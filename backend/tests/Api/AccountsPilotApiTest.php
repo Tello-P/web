@@ -212,7 +212,7 @@ final class AccountsPilotApiTest extends PilotTestCase
         $admin = $this->admin();
         $pair = $this->pair();
         $url = '/api/admin/professor_subjects/'.$pair->getId().'/reply';
-        $this->api(404, 'GET', $url, null, $admin);
+        self::assertArrayNotHasKey('text', $this->api(200, 'GET', $url, null, $admin));
         $this->api(200, 'PUT', $url, ['text' => 'Gracias por leerme.'], $admin);
         $this->api(200, 'POST', '/api/professors/'.$pair->getProfessor()->getId().'/moderate', ['action' => 'hide'], $admin);
 

@@ -1,171 +1,185 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import DataRequestsView from '../../../src/views/admin/DataRequestsView.vue'
+import type { DataRequest } from '../../../src/types/admin'
 import { collection, reply } from '../../support/server'
 import { server } from '../../support/context'
-import { dataRequest, searchResult, withoutNulls } from '../../support/fixtures'
-import { button, buttons, click, field, fill, mountView, options, pageText } from '../../support/mount'
+import { professor, searchResult, withoutNulls } from '../../support/fixtures'
+import { confirmed, dialog, labels, outcome, request, row, stubDialogs } from '../../support/admin'
+import { click, fill, link, mountView, page, pageText } from '../../support/mount'
 
+stubDialogs()
 const LIST = 'GET /api/data_requests'
-const RESOLVE = 'POST /api/data_requests/dr1/resolve'
-const setup = async () => (await mountView(DataRequestsView, { session: 'admin' })).wrapper
-const list = (o: Parameters<typeof dataRequest>[0]) =>
-  server.on(LIST, reply(collection([withoutNulls(dataRequest(o))])))
+const STEP = 'POST /api/data_requests/dr1/resolve'
+const SEARCH = 'GET /api/professors/search'
 const verified = { status: 'in_review', identityVerifiedAt: '2026-05-20T10:00:00+00:00' } as const
-const names = (w: Awaited<ReturnType<typeof setup>>) => buttons(w, /./).map((b) => b.text())
+
+const setup = () => mountView(DataRequestsView, { path: '/admin/data-requests', session: 'admin' })
+const list = (...rs: Partial<DataRequest>[]) => server.on(LIST, reply(collection(rs.map((r) => withoutNulls(request(r))))))
 
 beforeEach(() => {
-  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-06-01T12:00:00Z') })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], now: new Date('2026-06-01T12:00:00Z') })
+  server.on('GET /api/professors/p1', reply(professor())).on(STEP, reply({}))
 })
 
-describe('DataRequestsView', () => {
-  it('carga y lista vacía', async () => {
-    const pending = server.hold(LIST)
-    await setup()
-    expect(pageText()).toContain('Cargando…')
-    pending.resolve(reply(collection([])))
-    await flushPromises()
-    expect(pageText()).not.toContain('Cargando…')
-    expect(pageText()).toContain('Sin solicitudes.')
-  })
-
-  it('muestra solicitante, tipo, estado y mensaje', async () => {
-    server.on(LIST, reply(collection([dataRequest({ requesterMessage: 'No soy yo' })])))
-    await setup()
-    for (const t of ['supresion', 'pending', 'Marta Ruiz', 'marta@udp.test', '"No soy yo"', 'SLA:']) {
-      expect(pageText()).toContain(t)
-    }
-  })
-
-  it.each([
-    ['2026-06-06T12:00:00Z', false], ['2026-06-06T11:59:59Z', true], ['2026-05-01T00:00:00Z', true],
-  ])('plazo %s → urgente: %s', async (slaDeadline, urgent) => {
-    server.on(LIST, reply(collection([dataRequest({ slaDeadline })])))
-    await setup()
-    expect(pageText().includes('Urgente')).toBe(urgent)
-  })
-
-  it.each([
-    ['pendiente', { status: 'pending' }, ['Pasar a revisión', 'Rechazar']],
-    ['en revisión', { status: 'in_review' }, ['Verificar identidad', 'Marcar resuelta', 'Volver a pendiente', 'Rechazar']],
-    ['con identidad verificada', verified, ['Marcar resuelta', 'Volver a pendiente', 'Rechazar']],
-    ['resuelta', { status: 'resolved' }, []], ['rechazada', { status: 'rejected' }, []],
-  ] as const)('acciones: %s', async (_, state, expected) => {
-    list(state)
-    expect(names(await setup())).toEqual(expected)
-  })
-
-  it.each([
-    ['pendiente', { status: 'pending' }, 'Pasar a revisión', 'move_to_in_review'],
-    ['pendiente', { status: 'pending' }, 'Rechazar', 'reject'],
-    ['en revisión', { status: 'in_review' }, 'Verificar identidad', 'verify_identity'],
-    ['en revisión', { status: 'in_review' }, 'Volver a pendiente', 'revert_to_pending'],
-    ['en revisión', { status: 'in_review' }, 'Rechazar', 'reject'],
-    ['verificada', verified, 'Marcar resuelta', 'resolve'],
-  ] as const)('%s: "%s" manda %s y recarga', async (_, state, name, action) => {
-    list(state)
-    server.on(RESOLVE, reply({}))
-    const w = await setup()
-    await click(w, name)
-    expect(server.bodies(RESOLVE)).toEqual([{ action }])
-    expect(server.callsTo(LIST)).toHaveLength(2)
-  })
-
-  // El backend exige acreditarla para resolver cualquier tipo de solicitud.
-  it('sin identidad verificada no deja resolver y dice por qué', async () => {
-    list({ status: 'in_review', type: 'rectificacion' })
-    const w = await setup()
-    expect(pageText()).toContain('Identidad sin verificar')
-    expect(pageText()).toContain('verifica antes la identidad')
-    expect(button(w, 'Marcar resuelta').attributes('disabled')).toBeDefined()
-  })
-
-  it('tras verificarla, lo muestra y deja resolver', async () => {
-    server.sequence(LIST, reply(collection([dataRequest({ status: 'in_review' })])), reply(collection([dataRequest(verified)])))
-      .on(RESOLVE, reply({}))
-    const w = await setup()
-    await click(w, 'Verificar identidad')
-    expect(pageText()).toContain('Identidad verificada el 20/5/2026')
-    expect(button(w, 'Marcar resuelta').attributes('disabled')).toBeUndefined()
-  })
-
-  it('si la acción falla, muestra el motivo y deja reintentar', async () => {
-    const detail = 'No se puede aplicar la acción en este estado.'
-    list(verified)
-    server.on(RESOLVE, reply({ detail }, 409))
-    const w = await setup()
-    await click(w, 'Marcar resuelta')
-    expect(pageText()).toContain(detail)
-    expect(button(w, 'Marcar resuelta').attributes('disabled')).toBeUndefined()
-  })
-
-  it('si la lista no carga, lo dice y deja reintentar', async () => {
-    server.sequence(LIST, reply(null, 500), reply(collection([])))
-    const w = await setup()
-    expect(pageText()).not.toContain('Cargando…')
-    expect(pageText()).not.toContain('Sin solicitudes.')
-    expect(pageText()).toContain('No se pudieron cargar las solicitudes.')
-    await click(w, 'Reintentar')
-    expect(pageText()).toContain('Sin solicitudes.')
-  })
+it('enseña quién, qué, el mensaje privado y la ficha', async () => {
+  list({ requesterMessage: 'No soy yo' })
+  await setup()
+  const r = row('Supresión, Marta Ruiz')
+  for (const t of ['marta@udp.test', 'No soy yo', 'Mensaje privado: no se publica.', 'Sin empezar']) expect(r.text()).toContain(t)
+  expect(link(r, 'Marta Ruiz').attributes('href')).toBe('/admin/professors/p1')
+  expect(link(r, 'marta@udp.test').attributes('href')).toBe('mailto:marta@udp.test')
 })
 
-describe('supresión sin ficha asociada', () => {
-  const SEARCH = 'GET /api/professors/search'
-  const NAME = 'Buscar la ficha del profesor'
-  const CHOICE = 'Ficha afectada'
+it.each([
+  ['2026-06-11T12:00:00Z', 'Quedan 10 días, hasta el 11 de junio de 2026'], ['2026-06-02T12:00:00Z', 'Queda 1 día'],
+  ['2026-06-01T12:00:00Z', 'Vence hoy'], ['2026-05-01T12:00:00Z', 'Venció el 1 de mayo de 2026'],
+])('plazo %s', async (slaDeadline, text) => {
+  list({ slaDeadline })
+  await setup()
+  expect(pageText().replace(/\u00a0/g, ' ')).toContain(text)
+})
 
-  beforeEach(() => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], now: new Date('2026-06-01T12:00:00Z') })
-    list({ ...verified, professor: null })
-  })
+it.each([
+  ['pending', { status: 'pending' }, ['Asociar otra ficha', 'Pasar a revisión', 'Rechazar']],
+  ['in_review', { status: 'in_review' }, ['Asociar otra ficha', 'Añadir nota interna', 'Verificar identidad', 'Devolver a sin empezar', 'Rechazar']],
+  ['verificada', verified, ['Asociar otra ficha', 'Añadir nota interna', 'Suprimir y resolver', 'Devolver a sin empezar', 'Rechazar']],
+  ['resuelta', { status: 'resolved', resolvedAt: '2026-05-30T10:00:00+00:00', resolutionNote: 'Por teléfono' }, []],
+  ['rechazada', { status: 'rejected', professor: null }, []],
+] as [string, Partial<DataRequest>, string[]][])('acciones: %s', async (_, r, expected) => {
+  list(r)
+  await setup()
+  expect(labels(row('Supresión, Marta Ruiz'))).toEqual(expected)
+  if (r.resolutionNote) expect(pageText()).toContain('Nota interna: Por teléfono')
+})
 
-  async function search(w: Awaited<ReturnType<typeof setup>>, text: string) {
-    await fill(w, NAME, text)
+it.each([
+  ['Pasar a revisión', { status: 'pending' }, 'move_to_in_review', 'está en revisión'],
+  ['Devolver a sin empezar', { status: 'in_review' }, 'revert_to_pending', 'vuelve a estar sin empezar'],
+] as const)('«%s» no pregunta', async (name, r, action, text) => {
+  list(r)
+  await setup()
+  await click(page(), name)
+  await flushPromises()
+  expect(server.bodies(STEP)).toEqual([{ action }])
+  expect(outcome()).toContain(text)
+})
+
+it.each([
+  ['Verificar identidad', { status: 'in_review' }, 'verify_identity', 'No se puede retirar'],
+  ['Rechazar', { status: 'pending' }, 'reject', 'la nota interna no se le envía'],
+  ['Suprimir y resolver', verified, 'resolve', 'Se va a borrar la ficha de Marta Ruiz. No se puede deshacer.'],
+  ['Retirar y resolver', { ...verified, type: 'oposicion' }, 'resolve', 'No se podrá volver a publicar'],
+  ['Cerrar la petición', { ...verified, type: 'replica' }, 'resolve', 'No publica ningún texto'],
+  ['Marcar resuelta', { ...verified, type: 'rectificacion' }, 'resolve', '¿Has corregido ya los datos?'],
+  ['Marcar resuelta', { ...verified, type: 'acceso', professor: null }, 'resolve', '¿Le has enviado ya sus datos?'],
+] as [string, Partial<DataRequest>, string, string][])('«%s» pregunta y dice la consecuencia', async (name, r, action, warning) => {
+  list(r)
+  await setup()
+  expect(await confirmed(page(), name)).toContain(warning)
+  expect(server.bodies(STEP)).toEqual([{ action }])
+  expect(server.callsTo(LIST)).toHaveLength(2)
+})
+
+it('sin identidad verificada no ofrece resolver y dice por qué', async () => {
+  list({ status: 'in_review', type: 'rectificacion' })
+  await setup()
+  expect(labels(page())).not.toContain('Marcar resuelta')
+  expect(pageText()).toContain('Antes de resolverla tienes que verificar su identidad.')
+})
+
+it('una réplica lleva a donde se publica', async () => {
+  list({ ...verified, type: 'replica' })
+  await setup()
+  expect(link(page(), 'Marta Ruiz').attributes('href')).toBe('/admin/professors/p1#respuestas')
+})
+
+it('la nota se manda solo si cambia', async () => {
+  list({ status: 'in_review', resolutionNote: 'Antes' })
+  await setup()
+  await click(page(), 'Devolver a sin empezar')
+  await fill(page(), /^Nota interna/, 'Ahora')
+  await click(page(), 'Devolver a sin empezar')
+  expect(server.bodies(STEP)).toEqual([{ action: 'revert_to_pending' }, { action: 'revert_to_pending', resolutionNote: 'Ahora' }])
+})
+
+describe('elegir la ficha', () => {
+  const PICK = 'Buscar la ficha del docente'
+  async function search(text: string) {
+    await fill(page(), PICK, text)
     vi.advanceTimersByTime(250)
     await flushPromises()
   }
-  const blocked = (w: Awaited<ReturnType<typeof setup>>) => button(w, 'Marcar resuelta').attributes('disabled') !== undefined
 
-  it('pide la ficha y la manda al resolver', async () => {
-    server.on(SEARCH, reply(collection([searchResult(), searchResult({ id: 'p2', fullName: 'Marta Rey', subjectNames: [] })])))
-      .on(RESOLVE, reply({}))
-    const w = await setup()
-    expect(pageText()).toContain('indica antes qué ficha')
-    expect(blocked(w)).toBe(true)
-
-    await search(w, 'marta')
-    expect(options(field(w, CHOICE))).toEqual(['Selecciona…', 'Marta Ruiz · UDP · Cálculo', 'Marta Rey · UDP'])
-    await fill(w, CHOICE, 'p2')
-    await click(w, 'Marcar resuelta')
-    expect(server.bodies(RESOLVE)).toEqual([{ action: 'resolve', professorId: 'p2' }])
+  it('hace falta para una supresión u oposición sin ficha, y se manda al resolver', async () => {
+    list({ ...verified, professor: null })
+    server.on(SEARCH, reply(collection([searchResult(), searchResult({ id: 'p2', fullName: 'Marta Rey', status: 'hidden', subjectNames: [] })])))
+    await setup()
+    expect(pageText()).toContain('Elige antes la ficha que hay que retirar.')
+    await search('marta')
+    expect(page().findAll('fieldset label').map((l) => l.text().replace(/\s+/g, ' '))).toEqual(['Marta RuizCálculo (UDP)', 'Marta Rey, ocultoSin asignaturas'])
+    await page().findAll('input[type=radio]')[1].setValue()
+    expect(await confirmed(page(), 'Suprimir y resolver')).toContain('la ficha que has elegido')
+    expect(server.bodies(STEP)).toEqual([{ action: 'resolve', professorId: 'p2' }])
   })
 
   // Suprimir la ficha equivocada no tiene vuelta atrás.
-  it('cambiar la búsqueda anula la ficha elegida', async () => {
+  it('cambiar la búsqueda anula la elegida', async () => {
+    list({ ...verified, professor: null })
     server.on(SEARCH, reply(collection([searchResult()])))
-    const w = await setup()
-    await search(w, 'marta')
-    await fill(w, CHOICE, 'p1')
-    expect(blocked(w)).toBe(false)
-    await fill(w, NAME, 'eva')
-    expect(blocked(w)).toBe(true)
+    await setup()
+    await search('marta')
+    await page().find('input[type=radio]').setValue()
+    expect(labels(page())).toContain('Suprimir y resolver')
+    await fill(page(), PICK, 'eva')
+    expect(labels(page())).not.toContain('Suprimir y resolver')
   })
 
-  it.each([
-    ['sin resultados', reply(collection([])), 'No hay ninguna ficha con ese nombre.'],
-    ['con un error', reply(null, 500), 'No se pudo buscar.'],
-  ])('%s lo dice', async (_, r, message) => {
+  it('se puede cambiar la que indicó', async () => {
+    list({ status: 'pending' })
+    server.on(SEARCH, reply(collection([searchResult({ id: 'p2' })])))
+    await setup()
+    await click(page(), 'Asociar otra ficha')
+    await search('marta')
+    await page().find('input[type=radio]').setValue()
+    await click(page(), 'Pasar a revisión')
+    expect(server.bodies(STEP)).toEqual([{ action: 'move_to_in_review', professorId: 'p2' }])
+  })
+
+  it.each([['sin resultados', reply(collection([])), 'No hay ninguna ficha con ese nombre.'], ['con un error', reply(null, 500), 'No se pudo buscar.']])('%s lo dice', async (_, r, text) => {
+    list({ status: 'in_review', professor: null })
     server.on(SEARCH, r)
-    const w = await setup()
-    await search(w, 'marta')
-    expect(pageText()).toContain(message)
+    await setup()
+    await search('marta')
+    expect(pageText()).toContain(text)
   })
+})
 
-  it.each(['oposicion', 'rectificacion'] as const)('una %s no la necesita', async (type) => {
-    list({ ...verified, type, professor: null })
-    const w = await setup()
-    expect(w.findAll('input')).toHaveLength(0)
-    expect(blocked(w)).toBe(false)
-  })
+it('si el paso falla, dice por qué dentro del diálogo', async () => {
+  list(verified)
+  server.on(STEP, reply({ detail: 'Esta solicitud ya está cerrada.' }, 409))
+  await setup()
+  await confirmed(page(), 'Suprimir y resolver')
+  expect(dialog().find('[role=alert]').text()).toBe('Esta solicitud ya está cerrada.')
+})
+
+it('una ficha que no carga no bloquea la solicitud', async () => {
+  list({})
+  server.on('GET /api/professors/p1', reply(null, 500))
+  await setup()
+  expect(pageText()).toContain('Ficha: no se ha podido cargar.')
+})
+
+it('abiertas y cerradas van aparte; ninguna, vacía; un fallo, reintento', async () => {
+  server.sequence(LIST, reply(null, 500), reply(collection([])))
+  const { wrapper } = await setup()
+  await click(page(), 'Volver a intentarlo')
+  expect(pageText()).toContain('No ha llegado ninguna solicitud')
+  wrapper.unmount()
+
+  list({ id: 'a', status: 'resolved', professor: null, resolvedAt: '2026-05-01T00:00:00Z', requesterName: 'Vieja' }, { id: 'b', status: 'rejected', professor: null, resolvedAt: '2026-05-09T00:00:00Z', requesterName: 'Nueva' })
+  await setup()
+  expect(pageText()).toContain('No hay ninguna esperando.')
+  expect(page().findAll('h2').at(-1)!.text()).toContain('Cerradas')
+  expect(pageText().indexOf('Nueva')).toBeLessThan(pageText().indexOf('Vieja'))
 })

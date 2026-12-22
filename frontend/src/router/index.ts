@@ -12,12 +12,10 @@ declare module 'vue-router' {
     requiresRole?: string
     /** Fuera de los buscadores: fichas de personas y pantallas de uso personal. */
     noindex?: boolean
-    /** Vista aún sin migrar: App.vue le pone el margen que ella no trae. */
-    legacy?: boolean
   }
 }
 
-const admin = { requiresAuth: true, requiresRole: 'ROLE_ADMIN', noindex: true, legacy: true }
+const admin = { requiresAuth: true, requiresRole: 'ROLE_ADMIN', noindex: true }
 const mine = { requiresAuth: true, noindex: true }
 
 // Hoja de componentes y ficha con datos inventados. En producción la rama desaparece.
@@ -54,6 +52,8 @@ const router = createRouter({
     { path: '/admin/moderation', name: 'admin-moderation', component: () => import('../views/admin/ModerationQueueView.vue'), meta: { ...admin, title: 'Moderación' } },
     { path: '/admin/reports', name: 'admin-reports', component: () => import('../views/admin/ReportsView.vue'), meta: { ...admin, title: 'Denuncias' } },
     { path: '/admin/data-requests', name: 'admin-data-requests', component: () => import('../views/admin/DataRequestsView.vue'), meta: { ...admin, title: 'Solicitudes de datos' } },
+    { path: '/admin/professors/:id', name: 'admin-professor', component: () => import('../views/admin/ProfessorView.vue'), props: true, meta: { ...admin, title: 'Docente' } },
+    { path: '/admin/people', name: 'admin-people', component: () => import('../views/admin/PeopleView.vue'), meta: { ...admin, title: 'Personas' } },
     { path: '/403', name: 'forbidden', component: () => import('../views/public/ForbiddenView.vue'), meta: { title: 'Sin acceso', noindex: true } },
     ...designRoutes,
     { path: '/:pathMatch(.*)*', name: 'not-found', component: () => import('../views/public/NotFoundView.vue'), meta: { title: 'Página no encontrada', noindex: true } },

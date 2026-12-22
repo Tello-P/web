@@ -2,8 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
-const NEW = ['src/components/ui', 'src/components/ratings', 'src/components/layout', 'src/components/review', 'src/components/professor', 'src/components/search', 'src/dev']
-const files = NEW.flatMap((dir) => readdirSync(dir, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.vue')).map((f) => join(dir, f)))
+const files = readdirSync('src', { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.vue')).map((f) => join('src', f))
 const css = readFileSync('src/styles/tokens.css', 'utf8')
 
 // OKLCH → luminancia relativa de sRGB, para medir contraste sin navegador.
@@ -32,13 +31,13 @@ describe('tokens', () => {
     expect(contrast(a, b)).toBeGreaterThanOrEqual(3)
   })
 
-  it('lo nuevo no usa la paleta, los tamaños ni las sombras de serie de Tailwind', () => {
+  it('nada usa la paleta, los tamaños ni las sombras de serie de Tailwind', () => {
     const stock = /(?:^|[\s"'`:])(?:[a-z-]+:)*(?:(?:bg|text|border|outline|fill|stroke|ring|from|to|decoration|accent)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose|black|white)(?:-\d+)?|text-(?:xs|sm|base|lg|[2-9]?xl)|shadow(?:-\w+)?)(?=[\s"'`/])/
     const offenders = files.filter((f) => stock.test(readFileSync(f, 'utf8')))
     expect(offenders).toEqual([])
   })
 
-  it('nada nuevo inyecta HTML', () => {
+  it('nada inyecta HTML', () => {
     expect(files.filter((f) => /<[^>]*\sv-html=/.test(readFileSync(f, 'utf8')))).toEqual([])
   })
 })

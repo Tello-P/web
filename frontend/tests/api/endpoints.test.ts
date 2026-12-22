@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import * as auth from '../../src/api/auth'
-import * as moderation from '../../src/api/moderation'
 import * as professors from '../../src/api/professors'
 import * as reviewTags from '../../src/api/reviewTags'
 import * as reviews from '../../src/api/reviews'
@@ -59,21 +58,6 @@ const suites: Record<string, { module: object; cases: Case[] }> = {
     module: reviewTags,
     cases: [
       { name: 'listReviewTags', run: () => reviewTags.listReviewTags(), route: 'GET /api/review_tags', returns: 'member' },
-      { name: 'createReviewTag', run: () => reviewTags.createReviewTag('Amena'), route: 'POST /api/review_tags', body: { name: 'Amena' }, returns: 'data' },
-      { name: 'updateReviewTag', run: () => reviewTags.updateReviewTag('/api/review_tags/t1', { name: 'Amena', active: false }), route: 'PUT /api/review_tags/t1', body: { name: 'Amena', active: false }, returns: 'data' },
-      { name: 'deleteReviewTag', run: () => reviewTags.deleteReviewTag('/api/review_tags/t1'), route: 'DELETE /api/review_tags/t1', returns: 'void' },
-    ],
-  },
-  moderation: {
-    module: moderation,
-    cases: [
-      { name: 'listModerationQueue', run: () => moderation.listModerationQueue(), route: 'GET /api/admin/moderation', returns: 'member' },
-      { name: 'moderateReview', run: () => moderation.moderateReview('r1', 'hide'), route: 'POST /api/reviews/r1/moderate', body: { action: 'hide' }, returns: 'response' },
-      { name: 'moderateProfessor', run: () => moderation.moderateProfessor('p1', 'approve'), route: 'POST /api/professors/p1/moderate', body: { action: 'approve' }, returns: 'response' },
-      { name: 'listReports', run: () => moderation.listReports(), route: 'GET /api/reports', returns: 'member' },
-      { name: 'resolveReport', run: () => moderation.resolveReport('rep1', { action: 'uphold', resolutionNote: 'n' }), route: 'POST /api/reports/rep1/resolve', body: { action: 'uphold', resolutionNote: 'n' }, returns: 'data' },
-      { name: 'listDataRequests', run: () => moderation.listDataRequests(), route: 'GET /api/data_requests', returns: 'member' },
-      { name: 'resolveDataRequest', run: () => moderation.resolveDataRequest('dr1', { action: 'verify_identity' }), route: 'POST /api/data_requests/dr1/resolve', body: { action: 'verify_identity' }, returns: 'response' },
     ],
   },
   professors: {
@@ -85,24 +69,13 @@ const suites: Record<string, { module: object; cases: Case[] }> = {
       { name: 'listProfessorSubjects', run: () => professors.listProfessorSubjects('p1'), route: 'GET /api/professor_subjects', params: { professor: 'p1' }, returns: 'member' },
       { name: 'getByIri', run: () => professors.getByIri('/api/subjects/s1'), route: 'GET /api/subjects/s1', returns: 'data' },
       { name: 'getProfessorSummary', run: () => professors.getProfessorSummary('p1'), route: 'GET /api/professors/p1/summary', returns: 'data' },
+      { name: 'listProfessorsByUniversity', run: () => professors.listProfessorsByUniversity('/api/universities/u1'), route: 'GET /api/professors', params: { 'professorSubjects.subject.degree.university': '/api/universities/u1' }, returns: 'member' },
       { name: 'listDegreesByUniversity', run: () => professors.listDegreesByUniversity('u1'), route: 'GET /api/degrees', params: { university: 'u1' }, returns: 'member' },
       { name: 'listSubjectsByDegree', run: () => professors.listSubjectsByDegree('d1'), route: 'GET /api/subjects', params: { degree: 'd1' }, returns: 'member' },
       { name: 'listProfessorSubjectsBySubject', run: () => professors.listProfessorSubjectsBySubject('s1'), route: 'GET /api/professor_subjects', params: { subject: 's1' }, returns: 'member' },
-      { name: 'createUniversity', run: () => professors.createUniversity({ name: 'U', acronym: 'U' }), route: 'POST /api/universities', body: { name: 'U', acronym: 'U' }, returns: 'data' },
-      { name: 'updateUniversity', run: () => professors.updateUniversity('u1', { name: 'V' }), route: 'PUT /api/universities/u1', body: { name: 'V' }, returns: 'data' },
-      { name: 'deleteUniversity', run: () => professors.deleteUniversity('u1'), route: 'DELETE /api/universities/u1', returns: 'void' },
       { name: 'createDegree', run: () => professors.createDegree({ name: 'D', university: '/api/universities/u1' }), route: 'POST /api/degrees', body: { name: 'D', university: '/api/universities/u1' }, returns: 'data' },
-      { name: 'updateDegree', run: () => professors.updateDegree('/api/degrees/d1', { name: 'D' }), route: 'PUT /api/degrees/d1', body: { name: 'D' }, returns: 'data' },
-      { name: 'deleteDegree', run: () => professors.deleteDegree('/api/degrees/d1'), route: 'DELETE /api/degrees/d1', returns: 'void' },
       { name: 'createSubject', run: () => professors.createSubject({ name: 'S', year: 2, degree: '/api/degrees/d1' }), route: 'POST /api/subjects', body: { name: 'S', year: 2, degree: '/api/degrees/d1' }, returns: 'data' },
-      { name: 'updateSubject', run: () => professors.updateSubject('/api/subjects/s1', { name: 'S', year: 3 }), route: 'PUT /api/subjects/s1', body: { name: 'S', year: 3 }, returns: 'data' },
-      { name: 'deleteSubject', run: () => professors.deleteSubject('/api/subjects/s1'), route: 'DELETE /api/subjects/s1', returns: 'void' },
-      { name: 'deleteProfessorSubject', run: () => professors.deleteProfessorSubject('/api/professor_subjects/ps1'), route: 'DELETE /api/professor_subjects/ps1', returns: 'void' },
-      { name: 'listProfessors', run: () => professors.listProfessors(), route: 'GET /api/professors', returns: 'member' },
-      { name: 'listProfessorsByUniversity', run: () => professors.listProfessorsByUniversity('/api/universities/u1'), route: 'GET /api/professors', params: { 'professorSubjects.subject.degree.university': '/api/universities/u1' }, returns: 'member' },
       { name: 'createProfessor', run: () => professors.createProfessor({ fullName: 'P' }), route: 'POST /api/professors', body: { fullName: 'P' }, returns: 'data' },
-      { name: 'updateProfessor', run: () => professors.updateProfessor('p1', { fullName: 'P' }), route: 'PUT /api/professors/p1', body: { fullName: 'P' }, returns: 'data' },
-      { name: 'deleteProfessor', run: () => professors.deleteProfessor('p1'), route: 'DELETE /api/professors/p1', returns: 'void' },
       { name: 'createProfessorSubject', run: () => professors.createProfessorSubject({ professor: '/api/professors/p1', subject: '/api/subjects/s1' }), route: 'POST /api/professor_subjects', body: { professor: '/api/professors/p1', subject: '/api/subjects/s1' }, returns: 'data' },
     ],
   },
@@ -151,10 +124,6 @@ it.each([
   ['asignaturas', 'GET /api/subjects', () => professors.listSubjectsByDegree('d1')],
   ['asignaturas de un profesor', 'GET /api/professor_subjects', () => professors.listProfessorSubjects('p1')],
   ['profesores de una asignatura', 'GET /api/professor_subjects', () => professors.listProfessorSubjectsBySubject('s1')],
-  ['profesores', 'GET /api/professors', () => professors.listProfessors()],
-  ['profesores de una universidad', 'GET /api/professors', () => professors.listProfessorsByUniversity('/api/universities/u1')],
-  ['denuncias', 'GET /api/reports', () => moderation.listReports()],
-  ['solicitudes RGPD', 'GET /api/data_requests', () => moderation.listDataRequests()],
 ] as const)('la lista de %s incluye lo que pasa de la primera página', async (_, route, run) => {
   const all = Array.from({ length: 31 }, (_, i) => ({ id: String(i) }))
   const url = route.replace('GET ', '')

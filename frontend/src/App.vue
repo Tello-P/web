@@ -37,7 +37,6 @@ async function leave() {
 <template>
   <div v-if="restoring" class="dr page py-10"><LoadingNote /></div>
   <AppShell v-else :role="role" @leave="leave">
-    <div v-if="route.meta.legacy" class="page py-10"><RouterView /></div>
-    <RouterView v-else />
+    <RouterView />
   </AppShell>
 </template>

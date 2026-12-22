@@ -1,10 +1,10 @@
 /*
- * Tokens de «Expediente claro». Se suman a los de Tailwind mientras queden
- * vistas antiguas. Al migrar la última, añadir `--color-*: initial;` y
- * `--text-*: initial;` al principio del bloque para retirar los de serie.
- * Hasta entonces, tests/design/tokens.test.ts impide usarlos en lo nuevo.
+ * Tokens de «Expediente claro». La paleta y los tamaños de serie de Tailwind
+ * están retirados: solo existe lo que se declara aquí.
  */
 @theme {
+  --color-*: initial;
+  --text-*: initial;
   --font-ui: "Schibsted Grotesk Variable", "Helvetica Neue", Arial, sans-serif;
   --font-reading: "Source Serif 4 Variable", Georgia, serif;
 

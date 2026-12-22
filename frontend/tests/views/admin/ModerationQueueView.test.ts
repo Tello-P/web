@@ -1,102 +1,228 @@
 import { describe, expect, it } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import ModerationQueueView from '../../../src/views/admin/ModerationQueueView.vue'
+import type { ModerationQueueItem } from '../../../src/types/api'
 import { collection, reply } from '../../support/server'
 import { server } from '../../support/context'
-import { queueItem } from '../../support/fixtures'
-import { buttons, click, mountView, pageText } from '../../support/mount'
+import { degree, professor, queueItem, subject, withoutNulls } from '../../support/fixtures'
+import { adminReview, confirmed, dialog, labels, outcome, row, stubDialogs } from '../../support/admin'
+import { click, field, fill, link, mountView, page, pageText } from '../../support/mount'
+
+stubDialogs()
 
 const QUEUE = 'GET /api/admin/moderation'
-const setup = async () => (await mountView(ModerationQueueView, { session: 'admin' })).wrapper
-const reviewItem = queueItem({ type: 'review', id: 'r1', summary: 'Reseña de ana', status: 'published', reported: true })
+const reports: ModerationQueueItem['reports'] = [{ id: 'rep1', reason: 'wrong_data', text: 'El apellido es otro.', createdAt: '2026-05-01T10:00:00+00:00' }]
+const reported = (o: Partial<ModerationQueueItem>) => queueItem({ status: 'published', reported: true, reports, ...o })
+const review = reported({ type: 'review', id: 'r1', summary: 'Reseña sobre Marta Ruiz', context: 'Cálculo · Informática · UDP', professor: { id: 'p1', fullName: 'Marta Ruiz' }, review: withoutNulls(adminReview({ explainsWell: true })) })
 
-describe('ModerationQueueView', () => {
-  it('carga y cola vacía', async () => {
-    const pending = server.hold(QUEUE)
+const setup = () => mountView(ModerationQueueView, { path: '/admin/moderation', session: 'admin' })
+/** Primero la cola con `items`; tras la acción, vacía. */
+const queue = (...items: ModerationQueueItem[]) => server.sequence(QUEUE, reply(collection(items)), reply(collection([])))
+
+it('vacía, y si no carga lo dice y deja reintentar', async () => {
+  server.sequence(QUEUE, reply(null, 500), reply(collection([])))
+  await setup()
+  expect(pageText()).toContain('No se ha podido cargar la cola.')
+  expect(pageText()).not.toContain('No hay nada que revisar')
+  await click(page(), 'Volver a intentarlo')
+  expect(pageText()).toContain('No hay nada que revisar')
+})
+
+it('separa lo denunciado, los picos y lo propuesto', async () => {
+  queue(reported({}), queueItem({ type: 'spike', summary: 'Eva Sanz', context: '17 reseñas', status: 'published', professor: { id: 'p2', fullName: 'Eva Sanz' } }), queueItem({ type: 'degree', id: 'd1', summary: 'Física', proposedBy: { id: 'a1' } }))
+  await setup()
+  expect(page().findAll('h2').map((h) => h.text().replace(/\s+/g, ' '))).toEqual(['Denunciado 1', 'Picos de reseñas 1', 'Propuesto por estudiantes 1'])
+  expect(link(row('Pico de reseñas: Eva Sanz'), 'Ver sus reseñas').attributes('href')).toBe('/admin/professors/p2#resenas')
+  expect(link(row('Grado: Física'), 'esta cuenta').attributes('href')).toBe('/admin/people?cuenta=a1')
+  expect(row('Docente: Marta Ruiz').text()).toContain('El apellido es otro.')
+})
+
+describe('acciones según tipo y estado', () => {
+  const REPORT = ['Dar la razón', 'Desestimar', 'Añadir nota interna']
+  const DATA = ['Ya lo he corregido', ...REPORT]
+  it.each([
+    ['Docente: Marta Ruiz', queueItem(), ['Aprobar', 'Rechazar', 'Corregir datos']],
+    ['Docente: Marta Ruiz', reported({}), [...DATA, 'Dejar como está', 'Ocultar la ficha', 'Rechazar', 'Corregir datos']],
+    ['Docente: Marta Ruiz', reported({ status: 'hidden' }), [...DATA, 'Restaurar la ficha', 'Corregir datos']],
+    ['Asignatura: Marta Ruiz', reported({ type: 'subject' }), ['Ya lo he corregido', 'Desestimar', 'Añadir nota interna', 'Retirar', 'Corregir datos']],
+    ['Vínculo: Marta Ruiz', queueItem({ type: 'professor_subject' }), ['Aprobar', 'Rechazar']],
+    ['Reseña: Reseña sobre Marta Ruiz', review, [...REPORT, 'Ocultar la reseña']],
+    ['Reseña: Reseña sobre Marta Ruiz', { ...review, status: 'hidden' }, REPORT],
+    ['Pico de reseñas: Marta Ruiz', queueItem({ type: 'spike' }), []],
+  ] as [string, ModerationQueueItem, string[]][])('%s', async (name, item, expected) => {
+    queue(item)
     await setup()
-    expect(pageText()).toContain('Cargando…')
-    pending.resolve(reply(collection([])))
-    await flushPromises()
-    expect(pageText()).not.toContain('Cargando…')
-    expect(pageText()).toContain('Cola vacía.')
-  })
-
-  it('distingue tipo, estado y si está denunciado', async () => {
-    server.on(QUEUE, reply(collection([queueItem()])))
-    const w = await setup()
-    for (const t of ['Profesor', 'pending', 'Marta Ruiz']) expect(pageText()).toContain(t)
-    expect(pageText()).not.toContain('Denunciado')
-    w.unmount()
-
-    server.on(QUEUE, reply(collection([reviewItem])))
-    await setup()
-    for (const t of ['Denunciado', 'Reseña', 'Reseña de ana']) expect(pageText()).toContain(t)
+    expect(labels(row(name))).toEqual(expected)
   })
 
   it.each([
-    ['profesor pendiente', 'Aprobar', queueItem(), 'POST /api/professors/p1/moderate', 'approve'],
-    ['profesor pendiente', 'Rechazar', queueItem(), 'POST /api/professors/p1/moderate', 'reject'],
-    ['profesor publicado', 'Confirmar', queueItem({ status: 'published' }), 'POST /api/professors/p1/moderate', 'dismiss'],
-    ['profesor publicado', 'Rechazar', queueItem({ status: 'published' }), 'POST /api/professors/p1/moderate', 'reject'],
-    ['profesor oculto', 'Restaurar', queueItem({ status: 'hidden' }), 'POST /api/professors/p1/moderate', 'restore'],
-    ['reseña', 'Ocultar', reviewItem, 'POST /api/reviews/r1/moderate', 'hide'],
-    ['reseña oculta', 'Restaurar', { ...reviewItem, status: 'hidden' as const }, 'POST /api/reviews/r1/moderate', 'restore'],
-  ])('%s: "%s"', async (_, name, item, route, action) => {
-    server.sequence(QUEUE, reply(collection([item])), reply(collection([]))).on(route, reply({}))
-    const w = await setup()
-    await click(w, name)
-    expect(server.bodies(route)).toEqual([{ action }])
-    expect(server.callsTo(QUEUE)).toHaveLength(2)
-    expect(pageText()).toContain('Cola vacía.')
-  })
-
-  it('actúa sobre el elemento pulsado', async () => {
-    server.on(QUEUE, reply(collection([queueItem(), queueItem({ id: 'p2', summary: 'Otro' })])))
-      .on('POST /api/professors/p2/moderate', reply({}))
-    const w = await setup()
-    await buttons(w, 'Aprobar')[1].trigger('click')
+    ['Aprobar', queueItem(), 'professors/p1', 'approve', 'Aprobado: Marta Ruiz.'],
+    ['Aprobar', queueItem({ type: 'professor_subject' }), 'professor_subjects/p1', 'approve', 'Aprobado: Marta Ruiz.'],
+    ['Dejar como está', reported({}), 'professors/p1', 'dismiss', 'se queda como estaba'],
+    ['Ocultar la ficha', reported({}), 'professors/p1', 'hide', 'está oculta'],
+    ['Restaurar la ficha', reported({ status: 'hidden' }), 'professors/p1', 'restore', 'vuelve a ser pública'],
+    ['Ocultar la reseña', review, 'reviews/r1', 'hide', 'Reseña oculta'],
+  ] as const)('«%s» no pregunta y cuenta en qué queda', async (name, item, path, action, text) => {
+    queue(item)
+    server.on(`POST /api/${path}/moderate`, reply({}))
+    await setup()
+    await click(page(), name)
     await flushPromises()
-    expect(server.callsTo('POST /api/professors/p2/moderate')).toHaveLength(1)
+    expect(dialog().exists()).toBe(false)
+    expect(server.bodies(`POST /api/${path}/moderate`)).toEqual([{ action }])
+    expect(outcome()).toContain(text)
+    expect(pageText()).toContain('No hay nada que revisar')
+    await page().find('[aria-label="Cerrar aviso"]').trigger('click')
+    expect(outcome()).not.toContain(text)
   })
 
-  it('si la cola no carga, lo dice y deja reintentar', async () => {
-    server.sequence(QUEUE, reply(null, 500), reply(collection([])))
-    const w = await setup()
-    expect(pageText()).not.toContain('Cargando…')
-    expect(pageText()).not.toContain('Cola vacía.')
-    expect(pageText()).toContain('No se pudo cargar la cola de moderación.')
-    await click(w, 'Reintentar')
-    expect(pageText()).toContain('Cola vacía.')
-  })
-
-  it('si la acción falla, muestra el motivo', async () => {
-    server.on(QUEUE, reply(collection([queueItem()])))
-      .on('POST /api/professors/p1/moderate', reply({ detail: 'No se puede aplicar la acción.' }, 409))
-    const w = await setup()
-    await click(w, 'Aprobar')
-    expect(pageText()).toContain('No se puede aplicar la acción.')
-    expect(buttons(w, 'Aprobar')[0].attributes('disabled')).toBeUndefined()
-  })
-
-  // La acción que no corresponde al estado devuelve 409.
   it.each([
-    ['profesor pendiente', queueItem(), ['Aprobar', 'Rechazar']],
-    ['profesor publicado', queueItem({ status: 'published' }), ['Confirmar', 'Rechazar']],
-    ['profesor oculto', queueItem({ status: 'hidden' }), ['Restaurar']],
-    ['reseña publicada', reviewItem, ['Ocultar']],
-    ['reseña oculta', { ...reviewItem, status: 'hidden' as const }, ['Restaurar']],
-  ])('%s: solo ofrece lo que admite su estado', async (_, item, expected) => {
-    server.on(QUEUE, reply(collection([item])))
-    expect(buttons(await setup(), /./).map((b) => b.text())).toEqual(expected)
+    ['professor', 'professors', 'Rechazar', { proposedBy: { id: 'a1' } }, ['No se puede deshacer', 'Le avisaremos por correo']],
+    ['degree', 'degrees', 'Rechazar', {}, ['También se rechazan las asignaturas']],
+    ['subject', 'subjects', 'Retirar', { status: 'published', reported: true, reports }, ['Deja de verse', 'Se cierran sus denuncias']],
+    ['professor', 'professors', 'Rechazar', { status: 'published', reported: true, reports }, ['No se puede deshacer', 'ocúltala']],
+  ] as const)('rechazar (%s) avisa de la consecuencia', async (type, path, name, o, warnings) => {
+    queue(queueItem({ type, ...(o as Partial<ModerationQueueItem>) }))
+    server.on(`POST /api/${path}/p1/moderate`, reply({}))
+    await setup()
+    await click(page(), name)
+    expect(server.callsTo(`POST /api/${path}/p1/moderate`)).toHaveLength(0)
+    await click(dialog(), 'Cancelar')
+    const text = await confirmed(page(), name)
+    for (const w of warnings) expect(text).toContain(w)
+    expect(server.bodies(`POST /api/${path}/p1/moderate`)).toEqual([{ action: 'reject' }])
   })
+})
 
-  it('mientras actúa, bloquea los botones', async () => {
-    server.on(QUEUE, reply(collection([queueItem()])))
-    const pending = server.hold('POST /api/professors/p1/moderate')
-    const w = await setup()
-    await click(w, 'Aprobar')
-    expect(buttons(w, /./).every((b) => b.attributes('disabled') !== undefined)).toBe(true)
-    pending.resolve(reply({}))
+it('si la acción falla, dice por qué en su sitio; el error se quita cuando otra sale bien', async () => {
+  server.on(QUEUE, reply(collection([queueItem({ type: 'subject', id: 's1', summary: 'Topología' }), queueItem({ type: 'degree', id: 'd1', summary: 'Física' })])))
+    .on('POST /api/subjects/s1/moderate', reply({ detail: 'Aprueba antes el grado.' }, 409)).on('POST /api/degrees/d1/moderate', reply({}))
+  await setup()
+  await click(row('Asignatura: Topología'), 'Aprobar')
+  expect(row('Asignatura: Topología').find('[role=alert]').text()).toBe('Aprueba antes el grado.')
+  await click(row('Grado: Física'), 'Aprobar')
+  await flushPromises()
+  expect(row('Asignatura: Topología').find('[role=alert]').exists()).toBe(false)
+})
+
+it('un fallo dentro del diálogo se ve ahí y no lo cierra', async () => {
+  queue(queueItem())
+  server.on('POST /api/professors/p1/moderate', reply(null, 500))
+  await setup()
+  await confirmed(page(), 'Rechazar')
+  expect(dialog().find('[role=alert]').text()).toBe('No se ha podido hacer. Inténtalo de nuevo.')
+})
+
+it('tras decidir, el foco pasa a la fila siguiente', async () => {
+  const [a, b] = [queueItem({ type: 'degree', id: 'd1', summary: 'A' }), queueItem({ type: 'degree', id: 'd2', summary: 'B' })]
+  server.sequence(QUEUE, reply(collection([a, b])), reply(collection([b]))).on('POST /api/degrees/d1/moderate', reply({}))
+  await setup()
+  const target = row('Grado: A').findAll('button')[0]
+  ;(target.element as HTMLElement).focus()
+  await target.trigger('click')
+  await flushPromises()
+  await flushPromises()
+  expect(document.activeElement?.getAttribute('aria-label')).toBe('Grado: B')
+})
+
+it('dos clics seguidos son una sola petición', async () => {
+  queue(queueItem())
+  const pending = server.hold('POST /api/professors/p1/moderate')
+  await setup()
+  const approve = row('Docente: Marta Ruiz').findAll('button')[0]
+  await approve.trigger('click')
+  await approve.trigger('click')
+  expect(server.callsTo('POST /api/professors/p1/moderate')).toHaveLength(1)
+  pending.resolve(reply({}))
+  await flushPromises()
+})
+
+describe('denuncias', () => {
+  const RESOLVE = 'POST /api/reports/rep1/resolve'
+  it('dar la razón sobre un docente retira la ficha: pregunta antes', async () => {
+    queue(reported({}))
+    server.on(RESOLVE, reply({}))
+    await setup()
+    expect(await confirmed(page(), 'Dar la razón')).toContain('Dar la razón retira la ficha entera')
+    expect(server.bodies(RESOLVE)).toEqual([{ action: 'uphold' }])
+    expect(outcome()).toContain('La ficha del docente está oculta')
+  })
+  it.each([[{}], [{ type: 'subject' as const }], [{ type: 'degree' as const }]])('con el dato ya corregido da la razón sin retirar nada', async (o) => {
+    queue(reported(o))
+    server.on(RESOLVE, reply({}))
+    await setup()
+    await click(page(), 'Ya lo he corregido')
     await flushPromises()
+    expect(server.bodies(RESOLVE)).toEqual([{ action: 'correct' }])
+    expect(outcome()).toContain('no se retira nada')
+  })
+  it.each([[review, 'La reseña está oculta'], [reported({ status: 'hidden' }), 'La ficha del docente está oculta']])('si no se retira una ficha pública, dar la razón no pregunta', async (item, text) => {
+    queue(item)
+    server.on(RESOLVE, reply({}))
+    await setup()
+    await click(page(), 'Dar la razón')
+    await flushPromises()
+    expect(dialog().exists()).toBe(false)
+    expect(outcome()).toContain(text)
+  })
+  it('desestimar, con nota interna', async () => {
+    queue(reported({}))
+    server.on(RESOLVE, reply({}))
+    await setup()
+    await click(page(), 'Añadir nota interna')
+    await field(page(), /^Nota interna/).setValue('Corregido')
+    await click(page(), 'Desestimar')
+    await flushPromises()
+    expect(server.bodies(RESOLVE)).toEqual([{ action: 'dismiss', resolutionNote: 'Corregido' }])
+    expect(outcome()).toContain('Denuncia desestimada.')
+  })
+  it('sin explicación lo dice', async () => {
+    queue(reported({ reports: [{ ...reports[0], text: undefined }] }))
+    await setup()
+    expect(pageText()).toContain('Sin explicación.')
+  })
+})
+
+it('la reseña denunciada enseña lo que dice y quién la escribió, sin salir de la cola', async () => {
+  queue(review)
+  await setup()
+  const text = row('Reseña: Reseña sobre Marta Ruiz').text()
+  expect(text).toContain('Curso 2025‑26')
+  expect(text).toContain('explica bien')
+  expect(link(page(), 'Reseña sobre Marta Ruiz').attributes('href')).toBe('/admin/professors/p1')
+  expect(link(page(), 'cuenta con 4 reseñas').attributes('href')).toBe('/admin/people?cuenta=a1')
+  expect(server.calls).toHaveLength(1)
+})
+
+describe('corregir datos', () => {
+  it.each([
+    ['professor', 'professors/p1', professor(), 'Nombre y apellidos', { fullName: 'Nuevo' }],
+    ['degree', 'degrees/p1', degree(), 'Nombre', { name: 'Nuevo' }],
+    ['subject', 'subjects/p1', subject(), 'Nombre', { name: 'Nuevo', year: 1 }],
+  ] as const)('%s', async (type, path, current, label, body) => {
+    server.on(QUEUE, reply(collection([queueItem({ type })]))).on(`GET /api/${path}`, reply(current)).on(`PUT /api/${path}`, reply({}))
+    await setup()
+    await click(page(), 'Corregir datos')
+    await fill(page(), label, ' ')
+    await click(page(), 'Guardar')
+    expect(pageText()).toContain('Escribe el nombre.')
+    await fill(page(), label, ' Nuevo ')
+    await click(page(), 'Guardar')
+    await flushPromises()
+    expect(server.bodies(`PUT /api/${path}`)).toEqual([body])
+    expect(outcome()).toContain('Guardado: Nuevo.')
+    expect(labels(page())).toContain('Corregir datos')
+  })
+  it('Escape o cancelar lo dejan como estaba; si no carga, lo dice', async () => {
+    server.on(QUEUE, reply(collection([queueItem()]))).sequence('GET /api/professors/p1', reply(null, 500), reply(professor()))
+    await setup()
+    await click(page(), 'Corregir datos')
+    expect(pageText()).toContain('No se han podido cargar los datos.')
+    await click(page(), 'Corregir datos')
+    await page().find('form').trigger('keydown', { key: 'Escape' })
+    expect(page().find('form').exists()).toBe(false)
+    await click(page(), 'Corregir datos')
+    await click(page(), 'Cancelar')
+    expect(page().find('form').exists()).toBe(false)
   })
 })

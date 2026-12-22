@@ -1,111 +1,63 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
-import { listReports, resolveReport } from '../../api/moderation'
-import { errorMessage } from '../../utils/errors'
-import type { Report } from '../../types/api'
+import { onMounted, ref } from 'vue'
+import { listReports } from '../../api/admin'
+import AdminPage from '../../components/admin/AdminPage.vue'
+import LoadState from '../../components/admin/LoadState.vue'
+import ReportEntry from '../../components/admin/ReportEntry.vue'
+import ReportedItem from '../../components/admin/ReportedItem.vue'
+import BaseButton from '../../components/ui/BaseButton.vue'
+import { useLoad } from '../../composables/useLoad'
+import { formatMoment, REASONS } from '../../utils/admin'
 
-const reports = ref<Report[]>([])
-const loading = ref(true)
-const resolving = ref<string | null>(null)
-const loadError = ref('')
-const actionError = ref<{ id: string; message: string } | null>(null)
-
-async function load() {
-  loading.value = true
-  loadError.value = ''
-  try {
-    reports.value = await listReports()
-  } catch (e) {
-    loadError.value = errorMessage(e, 'No se pudieron cargar las denuncias.')
-  } finally {
-    loading.value = false
-  }
-}
-
-onMounted(load)
-
-async function resolve(report: Report, action: 'uphold' | 'dismiss') {
-  resolving.value = report.id
-  actionError.value = null
-  try {
-    const updated = await resolveReport(report.id, { action }) as Report
-    const idx = reports.value.findIndex(r => r.id === report.id)
-    if (idx !== -1) reports.value[idx] = updated
-  } catch (e) {
-    actionError.value = { id: report.id, message: errorMessage(e, 'No se pudo resolver la denuncia.') }
-  } finally {
-    resolving.value = null
-  }
-}
-
-const reasonLabels: Record<Report['reason'], string> = {
-  wrong_data: 'Dato incorrecto',
-  inappropriate: 'Contenido inapropiado',
-  illegal: 'Contenido ilegal',
-  other: 'Otro',
-}
-
-function targetLabel(r: Report): { type: string; iri: string } | null {
-  if (r.professor) return { type: 'Profesor', iri: r.professor }
-  if (r.subject) return { type: 'Asignatura', iri: r.subject }
-  if (r.degree) return { type: 'Grado', iri: r.degree }
-  if (r.review) return { type: 'Reseña', iri: r.review }
-  return null
-}
-
-function targetId(iri: string) {
-  return iri.split('/').pop() ?? iri
-}
+const PAGE = 20
+// Aparte: un historial largo, o que falle, no estorba a lo que hay que decidir.
+const { data: pending, loading, error, reload: reloadPending } = useLoad(() => listReports('pending'), 'No se han podido cargar las denuncias pendientes.')
+const { data: closed, loading: loadingClosed, error: closedError, reload: reloadClosed } = useLoad(async () => {
+  const [resolved, dismissed] = await Promise.all([listReports('resolved'), listReports('dismissed')])
+  return [...resolved, ...dismissed].sort((a, b) => (b.resolvedAt ?? '').localeCompare(a.resolvedAt ?? ''))
+}, 'No se ha podido cargar el historial.')
+const reload = async () => { await Promise.all([reloadPending(), reloadClosed()]) }
+onMounted(reload)
+const shown = ref(PAGE)
 </script>
 
 <template>
-  <div class="space-y-4">
-    <h1 class="text-xl font-semibold text-gray-800">Denuncias</h1>
-    <p v-if="loading" class="text-gray-500">Cargando…</p>
-    <p v-if="loadError" role="alert" class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">
-      {{ loadError }}
-      <button type="button" class="font-medium underline" @click="load">Reintentar</button>
-    </p>
-
-    <ul v-if="!loadError" class="divide-y rounded-xl border border-gray-200 bg-white shadow-sm">
-      <li v-for="r in reports" :key="r.id" class="p-4 space-y-2">
-        <div class="flex items-start justify-between gap-4">
-          <div class="space-y-1 min-w-0">
-            <div class="flex flex-wrap items-center gap-2">
-              <span class="font-medium text-gray-800">{{ reasonLabels[r.reason] }}</span>
-              <template v-if="targetLabel(r)">
-                <span class="rounded-full bg-purple-100 px-2 py-0.5 text-xs font-medium text-purple-700">
-                  {{ targetLabel(r)!.type }}
-                </span>
-                <span class="truncate text-xs text-gray-400 font-mono">{{ targetId(targetLabel(r)!.iri) }}</span>
-              </template>
-              <span :class="['rounded-full px-2 py-0.5 text-xs font-medium',
-                r.status === 'pending' ? 'bg-yellow-100 text-yellow-700' :
-                r.status === 'resolved' ? 'bg-green-100 text-green-700' : 'bg-gray-100 text-gray-500']">
-                {{ r.status === 'pending' ? 'Pendiente' : r.status === 'resolved' ? 'Resuelto' : 'Desestimado' }}
-              </span>
+  <AdminPage title="Denuncias">
+    <section aria-labelledby="pendientes" class="mt-8">
+      <h2 id="pendientes" class="text-heading font-bold">Pendientes <span v-if="pending" class="font-normal text-ink-soft tabular-nums">{{ pending.length }}</span></h2>
+      <LoadState :loading="loading" :error="error" :ready="!!pending" @retry="reloadPending">
+        <p class="text-ink-soft">
+          <template v-if="pending!.length">De la más antigua a la más reciente. El contenido denunciado se ve en <RouterLink class="link" :to="{ name: 'admin-moderation' }">la cola de moderación</RouterLink>.</template>
+          <template v-else>No hay ninguna denuncia esperando.</template>
+        </p>
+        <ul class="mt-4">
+          <li v-for="r in pending" :key="r.id" data-row tabindex="-1" class="border-t border-line py-5">
+            <ReportedItem :report="r" />
+            <ul class="mt-3"><ReportEntry :report="{ ...r, text: r.reasonOtherText }" :target="r.target?.type ?? 'review'" :gone="r.target?.type === 'review' && !r.target.professorId" :reload="reload" /></ul>
+          </li>
+        </ul>
+      </LoadState>
+    </section>
+    <section aria-labelledby="historial" class="mt-12">
+      <h2 id="historial" class="text-heading font-bold">Historial <span v-if="closed" class="font-normal text-ink-soft tabular-nums">{{ closed.length }}</span></h2>
+      <LoadState :loading="loadingClosed" :error="closedError" :ready="!!closed" @retry="reloadClosed">
+        <p v-if="!closed!.length" class="text-ink-soft">Todavía no se ha cerrado ninguna.</p>
+        <ul class="mt-4">
+          <li v-for="r in closed!.slice(0, shown)" :key="r.id" class="grid gap-x-8 gap-y-1 border-t border-line py-4 lg:grid-cols-[1fr_17rem]">
+            <div class="min-w-0">
+              <ReportedItem :report="r" />
+              <p>{{ REASONS[r.reason] }}<span class="text-note text-ink-soft">, {{ formatMoment(r.createdAt) }}</span></p>
+              <p v-if="r.reasonOtherText" class="mt-1 max-w-[70ch] break-words whitespace-pre-line">{{ r.reasonOtherText }}</p>
             </div>
-
-            <p v-if="r.reasonOtherText" class="text-sm text-gray-600 italic">{{ r.reasonOtherText }}</p>
-            <p class="text-xs text-gray-400">{{ new Date(r.createdAt).toLocaleString('es-ES') }}</p>
-            <p v-if="actionError?.id === r.id" role="alert" class="text-sm text-red-600">{{ actionError.message }}</p>
-          </div>
-
-          <div v-if="r.status === 'pending'" class="flex gap-2 shrink-0">
-            <button
-              :disabled="resolving === r.id"
-              class="rounded-lg bg-red-600 px-3 py-1.5 text-xs text-white font-medium hover:bg-red-700 transition disabled:opacity-50"
-              @click="resolve(r, 'uphold')"
-            >{{ resolving === r.id ? '…' : 'Confirmar' }}</button>
-            <button
-              :disabled="resolving === r.id"
-              class="rounded-lg border border-gray-300 px-3 py-1.5 text-xs text-gray-600 hover:bg-gray-50 transition disabled:opacity-50"
-              @click="resolve(r, 'dismiss')"
-            >Desestimar</button>
-          </div>
-        </div>
-      </li>
-      <li v-if="!loading && reports.length === 0" class="p-4 text-center text-gray-400">Sin denuncias.</li>
-    </ul>
-  </div>
+            <div class="min-w-0">
+              <p class="font-semibold">{{ r.status === 'resolved' ? 'Aceptada' : 'Desestimada' }}</p>
+              <p v-if="r.resolvedAt" class="text-note text-ink-soft">{{ formatMoment(r.resolvedAt) }}</p>
+              <p v-if="r.resolutionNote" class="mt-1 text-note break-words whitespace-pre-line">Nota interna: {{ r.resolutionNote }}</p>
+            </div>
+          </li>
+        </ul>
+        <BaseButton v-if="closed!.length > shown" variant="secondary" class="mt-4" @click="shown += PAGE">Ver más</BaseButton>
+      </LoadState>
+    </section>
+  </AdminPage>
 </template>

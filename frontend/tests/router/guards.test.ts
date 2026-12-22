@@ -5,7 +5,7 @@ import { server } from '../support/context'
 import { signIn } from '../support/session'
 
 const PRIVATE = ['/contribute', '/settings', '/mis-resenas', '/mis-resenas/r1/editar', '/resenar/ps1']
-const ADMIN = ['/admin/catalog', '/admin/moderation', '/admin/reports', '/admin/data-requests']
+const ADMIN = ['/admin/catalog', '/admin/moderation', '/admin/reports', '/admin/data-requests', '/admin/people', '/admin/professors/:id']
 const PUBLIC = [
   ['/', 'home'], ['/buscar', 'search'], ['/browse', 'browse'], ['/login', 'login'], ['/register', 'register'],
   ['/reset-password', 'reset-password'], ['/verify-email', 'verify-email'],

@@ -329,4 +329,18 @@ final class PublicReportApiTest extends PilotTestCase
         self::assertStringContainsString('Tenías razón', $this->mails()[0]['text']);
         self::assertFalse($this->api(200, 'GET', $professor)['reported']);
     }
+
+    public function testAReportOnAReviewItsAuthorDeletedCanStillBeResolved(): void
+    {
+        $admin = $this->admin();
+        $pair = $this->pair();
+        $this->publish($pair);
+        $review = $this->review($pair);
+        $id = $this->api(201, 'POST', '/api/reports', ['review' => (string) $review->getPublicId(), 'reason' => 'inappropriate'])['id'];
+        $this->fresh($review)->setDeletedAt(new \DateTime());
+        $this->em->flush();
+        $this->em->clear();
+
+        self::assertSame('resolved', $this->api(200, 'POST', '/api/reports/'.$id.'/resolve', ['action' => 'uphold'], $admin)['status']);
+    }
 }

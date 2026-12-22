@@ -50,7 +50,7 @@ export function withoutNulls<T extends object>(o: T): T {
 }
 
 export const report = (o: Partial<Report> = {}): Report => ({
-  '@id': '/api/reports/rep1', id: 'rep1', review: null, professor: '/api/professors/p1', subject: null, degree: null,
+  '@id': '/api/reports/rep1', id: 'rep1', target: { type: 'professor', id: 'p1', label: 'Marta Ruiz', professorId: 'p1' },
   reason: 'wrong_data', reasonOtherText: null, status: 'pending', resolutionNote: null,
   createdAt: '2026-05-01T10:00:00+00:00', resolvedAt: null, ...o,
 })

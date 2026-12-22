@@ -26,6 +26,8 @@ final class ProfessorReplyProvider implements ProviderInterface
         $uuid = $id instanceof Uuid ? $id : (\is_string($id) && Uuid::isValid($id) ? Uuid::fromString($id) : null);
         $professorSubject = null !== $uuid ? $this->professorSubjects->find($uuid) : null;
 
-        return null !== $professorSubject ? ProfessorReplyOutput::of($professorSubject) : null;
+        // Sin réplica, un 200 vacío: que un docente no haya contestado no es un
+        // error, y el 404 queda para un vínculo que no existe.
+        return null !== $professorSubject ? ProfessorReplyOutput::of($professorSubject) ?? new ProfessorReplyOutput() : null;
     }
 }

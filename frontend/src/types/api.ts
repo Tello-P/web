@@ -130,30 +130,23 @@ export interface ModerationQueueItem {
   status: string
   reported: boolean
   reports: { id: string; reason: ReportReason; text?: string | null; createdAt: string }[]
+  professor?: { id: string; fullName: string } | null
+  /** Solo en las de tipo `review`: su contenido completo. */
+  review?: OwnReview | null
   proposedBy?: { id: string } | null
 }
 
 export interface Report {
   '@id': string
   id: string
-  review?: string | null
-  professor?: string | null
-  subject?: string | null
-  degree?: string | null
+  /** Qué se denunció, aunque ya no sea público. */
+  target?: { type: 'professor' | 'degree' | 'subject' | 'review'; id: string; label: string; professorId?: string } | null
   reason: ReportReason
   reasonOtherText?: string | null
   status: 'pending' | 'resolved' | 'dismissed'
   resolutionNote?: string | null
   createdAt: string
   resolvedAt?: string | null
-}
-
-// action de POST /reports/{id}/resolve: 'uphold' oculta/rechaza el
-// contenido denunciado y marca el Report resolved; 'dismiss' lo deja
-// intacto y marca dismissed.
-export interface ReportResolutionPayload {
-  action: 'uphold' | 'dismiss'
-  resolutionNote?: string
 }
 
 export type DataRequestType = 'acceso' | 'rectificacion' | 'oposicion' | 'supresion' | 'replica'
@@ -181,10 +174,4 @@ export interface DataRequestPayload {
   professor?: string
   /** Campo trampa: una persona siempre lo deja vacío. */
   honeypot: string
-}
-
-export interface DataRequestResolutionPayload {
-  action: 'move_to_in_review' | 'resolve' | 'reject' | 'revert_to_pending' | 'verify_identity'
-  resolutionNote?: string
-  professorId?: string
 }
