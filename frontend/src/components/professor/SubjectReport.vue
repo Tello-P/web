@@ -16,6 +16,8 @@ import BaseButton from '../ui/BaseButton.vue'
 const { data, min } = defineProps<{ data: SubjectSummary; professor: string; min: number; reviewTo: string }>()
 
 const id = useId()
+// La API las da todas, de más a menos repetida.
+const TOP_TAGS = 6
 // En móvil la ficha es muy larga: «En clase» se ve y el resto se abre al tocarlo.
 const open = ref<Record<string, boolean>>({ 'En clase': true })
 const YEARS = ['primer', 'segundo', 'tercer', 'cuarto', 'quinto', 'sexto']
@@ -86,7 +88,7 @@ const attendance = computed(() => {
       <section v-if="data.tags.length" class="mt-12" data-keep>
         <h3 class="text-heading font-bold">Lo que más se repite</h3>
         <ul class="mt-4 flex flex-wrap gap-2">
-          <li v-for="t in data.tags" :key="t.id" class="rounded-full bg-petrol-wash px-4 py-2">{{ t.name }} <strong class="font-bold tabular-nums">{{ t.count }}</strong></li>
+          <li v-for="t in data.tags.slice(0, TOP_TAGS)" :key="t.id" class="rounded-full bg-petrol-wash px-4 py-2">{{ t.name }} <strong class="font-bold tabular-nums">{{ t.count }}</strong></li>
         </ul>
       </section>
 

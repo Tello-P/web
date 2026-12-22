@@ -80,6 +80,15 @@ export interface Professor {
   needsReview?: boolean
 }
 
+/** GET /api/me/proposals: lo propio que sigue sin aprobar. */
+export interface Proposal {
+  type: 'professor' | 'degree' | 'subject' | 'professor_subject'
+  id: string
+  /** En un vínculo, el docente; `context` es entonces la asignatura. */
+  name: string
+  context: string
+}
+
 export interface ReviewTag {
   '@id': string
   id: string

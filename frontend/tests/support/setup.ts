@@ -4,10 +4,11 @@ import { createPinia, setActivePinia } from 'pinia'
 import { http } from '../../src/api/http'
 import { resetContext, server, uncaught } from './context'
 
-// jsdom no trae ResizeObserver, scrollIntoView ni scrollTo, que usan Reka y el router.
+// jsdom no trae ResizeObserver, scrollIntoView, scrollTo ni matchMedia. Por defecto, pantalla ancha.
 globalThis.ResizeObserver = class { observe() {} unobserve() {} disconnect() {} }
 Element.prototype.scrollIntoView = () => {}
 window.scrollTo = () => {}
+window.matchMedia = ((query: string) => ({ matches: true, media: query })) as typeof window.matchMedia
 
 const warnings: string[] = []
 

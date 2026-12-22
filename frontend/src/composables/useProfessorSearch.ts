@@ -4,11 +4,11 @@ import { useLatest } from './useLatest'
 
 const DEBOUNCE_MS = 250
 
-/** Búsqueda por nombre mientras se escribe. `searching` incluye la espera. */
-export function useProfessorSearch() {
+/** Búsqueda mientras se escribe, por nombre si no se dice otra cosa. `searching` incluye la espera. */
+export function useProfessorSearch(search = searchProfessors) {
   const query = ref('')
   const { items: results, loading: searching, error, load, clear } = useLatest(
-    searchProfessors, 'No se pudo buscar. Inténtalo de nuevo.',
+    search, 'No se pudo buscar. Inténtalo de nuevo.',
   )
   let timer: ReturnType<typeof setTimeout> | undefined
 

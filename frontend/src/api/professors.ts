@@ -5,10 +5,17 @@ import type { Degree, Professor, ProfessorSearchResult, ProfessorSubject, Subjec
 // Verificado contra el servidor real: aunque el provider devuelve un array
 // plano y paginationEnabled es false, API Platform sigue envolviendo la
 // respuesta en una colección JSON-LD con 'member' — no es una excepción.
+// Solo por nombre: al proponer un docente, avisa de si ya está.
 export async function searchProfessors(name: string): Promise<ProfessorSearchResult[]> {
   const { data } = await http.get<JsonLdCollection<ProfessorSearchResult>>('/api/professors/search', {
     params: { name },
   })
+  return data.member
+}
+
+/** El buscador de la web: docentes por su nombre, sus asignaturas o su universidad. Hasta 20. */
+export async function searchEverywhere(q: string): Promise<ProfessorSearchResult[]> {
+  const { data } = await http.get<JsonLdCollection<ProfessorSearchResult>>('/api/professors/search', { params: { q } })
   return data.member
 }
 

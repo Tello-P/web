@@ -25,6 +25,7 @@ describe('entrar', () => {
   })
 
   it.each([
+    [reply({ message: 'Credenciales no válidas.' }, 401), 'El correo o la contraseña no son correctos.'],
     [reply({ message: 'Invalid credentials.' }, 401), 'El correo o la contraseña no son correctos.'],
     [reply({ message: 'La cuenta todavía no ha sido verificada.' }, 401), 'La cuenta todavía no ha sido verificada.'],
     [reply(null, 429), 'Espera un minuto'], [reply(null, 503), 'No hemos podido conectar.'], [networkError(), 'No hemos podido conectar.'],

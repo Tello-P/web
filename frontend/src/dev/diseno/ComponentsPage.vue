@@ -93,7 +93,7 @@ const many: ScoreSummary = { average: 6.9, distribution: [2, 4, 7, 13, 24, 38, 5
           <TextField label="Universidad" model-value="Universidad de Ribalta" disabled />
           <SelectField v-model="sort" label="Ordenar por" :options="[{ value: 'useful', text: 'Más útiles' }, { value: 'recent', text: 'Curso más reciente' }]" />
         </div>
-        <SearchBox v-model:query="query" class="mt-8 max-w-xl" label="Docente o universidad" :groups="search(query)" />
+        <SearchBox v-model:query="query" class="mt-8 max-w-xl" label="Docente, asignatura o universidad" :groups="search(query)" />
       </SheetSection>
       <SheetSection title="Nota del 1 al 10">
         <div class="max-w-2xl space-y-9">

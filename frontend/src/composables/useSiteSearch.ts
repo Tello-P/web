@@ -1,25 +1,28 @@
 import { computed, ref, watch } from 'vue'
-import { listUniversities } from '../api/professors'
+import { listUniversities, searchEverywhere } from '../api/professors'
 import type { SearchGroup } from '../components/search/SearchBox.vue'
 import type { ProfessorSearchResult, University } from '../types/api'
+import { formatList } from '../utils/ratings'
 import { useProfessorSearch } from './useProfessorSearch'
 
 export const plain = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim()
 
-/** «UDP: Cálculo I y Álgebra»: distingue a dos docentes con el mismo nombre. */
-export function describeProfessor(p: ProfessorSearchResult): string {
+/**
+ * Segunda línea de un resultado: «UDP: Cálculo I y Álgebra». Si lo buscado no
+ * está en el nombre pero sí en una asignatura, dice cuál: «Imparte Cálculo I (UDP)».
+ */
+export function describeProfessor(p: ProfessorSearchResult, query = ''): string {
   const places = p.universityAcronyms.join(' y ')
+  const text = plain(query)
+  const matched = text && !plain(p.fullName).includes(text) ? p.subjectNames.filter((s) => plain(s).includes(text)) : []
+  if (matched.length) return `Imparte ${formatList(matched.slice(0, 3))}${places && ` (${places})`}`
   const subjects = p.subjectNames.slice(0, 3).join(', ') + (p.subjectNames.length > 3 ? '…' : '')
   return [places, subjects].filter(Boolean).join(': ')
 }
 
-/**
- * Docentes y universidades. La API solo busca docentes por nombre; las
- * universidades, que son pocas, se filtran aquí. Las asignaturas no se pueden
- * buscar todavía, y la etiqueta del buscador lo dice.
- */
+/** Docentes, por nombre, asignatura o universidad (API), y universidades, que son pocas y se filtran aquí. */
 export function useSiteSearch() {
-  const { query, results, searching, error } = useProfessorSearch()
+  const { query, results, searching, error } = useProfessorSearch(searchEverywhere)
   const universities = ref<University[]>([])
   let asked = false
 
@@ -38,7 +41,7 @@ export function useSiteSearch() {
       {
         title: 'Docentes',
         hits: results.value.filter((p) => p.status === 'published')
-          .map((p) => ({ id: p.id, text: p.fullName, detail: describeProfessor(p), to: `/professors/${p.id}` })),
+          .map((p) => ({ id: p.id, text: p.fullName, detail: describeProfessor(p, query.value), to: `/professors/${p.id}` })),
       },
       {
         title: 'Universidades',

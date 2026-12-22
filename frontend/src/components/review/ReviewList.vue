@@ -12,11 +12,13 @@ import SelectField from '../ui/SelectField.vue'
 import ReviewRow from './ReviewRow.vue'
 
 /** Reseñas una a una, debajo del resumen. Solo con 5 o más en la asignatura. */
-const { reviews, total, subjects = [] } = defineProps<{
+const { reviews, total, subjects = [], step = 10 } = defineProps<{
   reviews: PublicReview[]
   total: number
   /** Con varias asignaturas a la vez, permite quedarse con una. */
   subjects?: { id: string; name: string }[]
+  /** Cuántas añade el botón. */
+  step?: number
   loading?: boolean
   /** Ha fallado la última carga. */
   failed?: boolean
@@ -64,7 +66,7 @@ watch(() => reviews.length, () => {
       />
     </ol>
     <div v-if="reviews.length" class="flex flex-wrap items-center gap-x-5 gap-y-3 border-t border-line pt-5">
-      <BaseButton v-if="left > 0" variant="secondary" class="print:hidden" :loading="loading" @click="more">Ver {{ Math.min(left, 10) }} más</BaseButton>
+      <BaseButton v-if="left > 0" variant="secondary" class="print:hidden" :loading="loading" @click="more">Ver {{ Math.min(left, step) }} más</BaseButton>
       <p class="text-note text-ink-soft tabular-nums" aria-live="polite">{{ left > 0 ? `Ves ${reviews.length} de ${total}` : `Has visto las ${total}` }}</p>
       <p v-if="failed" role="alert" class="text-note font-semibold text-fault">No se han podido cargar más. Vuelve a intentarlo.</p>
     </div>

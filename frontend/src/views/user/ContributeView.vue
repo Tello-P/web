@@ -3,6 +3,7 @@ import { computed, nextTick, reactive, ref, useTemplateRef, watch } from 'vue'
 import {
   createDegree, createProfessor, createProfessorSubject, createSubject, listDegreesByUniversity, listSubjectsByDegree, listUniversities,
 } from '../../api/professors'
+import PendingProposals from '../../components/professor/PendingProposals.vue'
 import BaseButton from '../../components/ui/BaseButton.vue'
 import ChoiceField from '../../components/ui/ChoiceField.vue'
 import LoadError from '../../components/ui/LoadError.vue'
@@ -161,8 +162,8 @@ const waiting = computed(() => done.value.some((d) => d.status === 'pending'))
 </script>
 
 <template>
-  <div class="page pt-8 pb-24 sm:pt-12">
-    <template v-if="finished">
+  <div class="page grid items-start gap-x-20 gap-y-16 pt-8 pb-24 sm:pt-12 lg:grid-cols-[minmax(0,38rem)_minmax(0,1fr)]">
+    <div v-if="finished">
       <h1 ref="heading" tabindex="-1" class="text-name font-extrabold tracking-[-0.025em]">{{ waiting ? 'Propuesta enviada' : 'Añadido' }}</h1>
       <p v-if="waiting" class="mt-4 max-w-reading font-reading text-reading">Hasta que la aprobemos solo la ves tú. Te avisaremos por correo cuando la revisemos.</p>
       <dl class="mt-8 max-w-reading space-y-4">
@@ -176,14 +177,14 @@ const waiting = computed(() => done.value.some((d) => d.status === 'pending'))
         <BaseButton v-if="pairId && !isAdmin" :to="`/resenar/${pairId}`">Escribir la reseña</BaseButton>
         <BaseButton variant="secondary" @click="again">Proponer otra cosa</BaseButton>
       </div>
-    </template>
+    </div>
 
-    <template v-else>
+    <div v-else>
       <h1 class="text-name font-extrabold tracking-[-0.025em]">Propón lo que falta</h1>
       <p class="mt-4 max-w-reading font-reading text-reading">Elige lo que ya está en la lista y escribe solo lo que no. {{ isAdmin ? 'Lo que añadas se publica al momento.' : 'Lo revisa una persona antes de publicarse.' }}</p>
       <LoadError v-if="loadFailed" class="mt-10" @retry="start" />
       <LoadingNote v-else-if="!ready" class="mt-10" />
-      <form v-else ref="root" novalidate class="mt-10 max-w-reading space-y-8" @submit.prevent="submit">
+      <form v-else ref="root" novalidate class="mt-10 space-y-8" @submit.prevent="submit">
         <SelectField v-if="isAdmin || !auth.me?.university" v-model="form.university" label="Universidad" :error="errors.university || universities.error.value" :options="[{ value: '', text: 'Elige una' }, ...universities.items.value.map((u) => ({ value: u.id, text: u.name }))]" />
         <p v-else><span class="font-semibold">Universidad:</span> {{ auth.me.university.name }}</p>
 
@@ -209,6 +210,9 @@ const waiting = computed(() => done.value.some((d) => d.status === 'pending'))
         <NoticeBox v-if="failure" tone="error" title="No se ha completado">{{ failure }}</NoticeBox>
         <BaseButton type="submit" :loading="saving">{{ isAdmin ? 'Añadir' : 'Enviar propuesta' }}</BaseButton>
       </form>
-    </template>
+    </div>
+
+    <!-- La clave la recarga al terminar una propuesta. Lo de un administrador se publica al momento. -->
+    <PendingProposals v-if="!isAdmin" :key="String(finished)" class="lg:mt-3" />
   </div>
 </template>

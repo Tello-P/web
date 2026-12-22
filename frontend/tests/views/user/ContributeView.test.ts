@@ -12,7 +12,7 @@ const pending = { status: 'pending' as const }
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  server.on('GET /api/me', reply(me)).on('GET /api/universities', reply(collection([university()])))
+  server.on('GET /api/me', reply(me)).on('GET /api/me/proposals', reply(collection([]))).on('GET /api/universities', reply(collection([university()])))
     .on('GET /api/degrees', reply(collection([degree(), degree({ id: 'd2', name: 'Física', ...pending })])))
     .on('GET /api/subjects', reply(collection([subject()])))
     .on('GET /api/professors/search', reply(collection([searchResult()])))
@@ -50,7 +50,7 @@ it('todo nuevo: cuatro peticiones en orden, y a reseñar', async () => {
   expect(server.bodies('POST /api/professors')).toEqual([{ fullName: 'Ana Gil' }])
   expect(server.bodies('POST /api/professor_subjects')).toEqual([{ professor: '/api/professors/pN', subject: '/api/subjects/sN' }])
   expect(page().find('h1').text()).toBe('Propuesta enviada')
-  expect(pageText().match(/Pendiente de aprobar/g)).toHaveLength(4)
+  expect(page().find('dl').text().match(/Pendiente de aprobar/g)).toHaveLength(4)
   expect(link(page(), 'Escribir la reseña').attributes('href')).toBe('/resenar/psN')
   await click(page(), 'Proponer otra cosa')
   expect(page().find('h1').text()).toBe('Propón lo que falta')
@@ -134,4 +134,34 @@ it('si no carga la cuenta, se reintenta', async () => {
   server.on('GET /api/me', reply(me))
   await click(page(), 'Volver a intentarlo')
   expect(page().find('form').exists()).toBe(true)
+})
+
+describe('pendientes de aprobar', () => {
+  const LIST = 'GET /api/me/proposals'
+  it('las propias, con enlace a la ficha y a reseñar, y se actualizan al proponer', async () => {
+    server.on(LIST, reply(collection([
+      { type: 'professor', id: 'p5', name: 'Ana Gil', context: '' }, { type: 'degree', id: 'd5', name: 'Telemática', context: 'Universidad de Prueba' },
+      { type: 'subject', id: 's5', name: 'Redes', context: 'Telemática' }, { type: 'professor_subject', id: 'ps5', name: 'Ana Gil', context: 'Redes' },
+    ])))
+    await open()
+    expect(page().findAll('section li > span:first-child').map((s) => s.text())).toEqual(['Docente', 'Grado', 'Asignatura', 'Docente en una asignatura'])
+    expect(link(page(), 'Ana Gil').attributes('href')).toBe('/professors/p5')
+    expect(page().find('[aria-label="Reseñar a Ana Gil en Redes"]').attributes('href')).toBe('/resenar/ps5')
+    await fill(page(), 'Grado', 'd1')
+    await fill(page(), 'Asignatura', 'new')
+    await fill(page(), 'Nombre de la asignatura', 'X')
+    await send()
+    expect(server.callsTo(LIST)).toHaveLength(2)
+  })
+  it('sin ninguna lo dice; si falla, se reintenta', async () => {
+    server.on(LIST, networkError())
+    await open()
+    server.on(LIST, reply(collection([])))
+    await click(page(), 'Volver a intentarlo')
+    expect(pageText()).toContain('No tienes nada pendiente.')
+  })
+  it('la administración no la necesita: lo suyo se publica al momento', async () => {
+    await open('admin')
+    expect(server.callsTo(LIST)).toHaveLength(0)
+  })
 })
