@@ -1,0 +1,5 @@
+framework:
+    # Los mensajes de validación que no redactamos nosotros también salen en español.
+    default_locale: es
+    translator:
+        default_path: '%kernel.project_dir%/translations'

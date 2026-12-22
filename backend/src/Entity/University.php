@@ -13,6 +13,7 @@ use App\Repository\UniversityRepository;
 use Doctrine\Common\Collections\ArrayCollection;
 use Doctrine\Common\Collections\Collection;
 use Doctrine\ORM\Mapping as ORM;
+use Symfony\Bridge\Doctrine\Validator\Constraints\UniqueEntity;
 use Symfony\Component\Serializer\Attribute\Groups;
 use Symfony\Component\Uid\Uuid;
 use Symfony\Component\Validator\Constraints as Assert;
@@ -22,6 +23,7 @@ use Symfony\Component\Validator\Constraints as Assert;
 // cualquiera con qué correos se puede entrar.
 #[ORM\Entity(repositoryClass: UniversityRepository::class)]
 #[ORM\Table(name: 'university')]
+#[UniqueEntity('name', message: 'Ya hay una universidad con ese nombre.')]
 #[ApiResource(
     operations: [
         new GetCollection(order: ['name' => 'ASC', 'id' => 'ASC']),

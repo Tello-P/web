@@ -19,6 +19,7 @@ use App\Repository\ProfessorSubjectRepository;
 use App\Repository\ReportRepository;
 use App\Repository\ReviewRepository;
 use App\Repository\SubjectRepository;
+use App\Service\ReviewOutputMapper;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Symfony\Component\Uid\Uuid;
 
@@ -41,6 +42,7 @@ final class ModerationQueueProvider implements ProviderInterface
         private readonly ProfessorSubjectRepository $professorSubjects,
         private readonly ReviewRepository $reviews,
         private readonly ReportRepository $reports,
+        private readonly ReviewOutputMapper $reviewOutput,
     ) {
     }
 
@@ -148,7 +150,7 @@ final class ModerationQueueProvider implements ProviderInterface
                 continue;
             }
 
-            $items[] = self::item('spike', $professor->getId(), $professor->getFullName(), sprintf('%d reseñas en las últimas 24 horas', $count), $professor->getStatus()->value, null);
+            $items[] = self::about($professor, self::item('spike', $professor->getId(), $professor->getFullName(), sprintf('%d reseñas en las últimas 24 horas', $count), $professor->getStatus()->value, null));
         }
 
         return $items;
@@ -161,7 +163,7 @@ final class ModerationQueueProvider implements ProviderInterface
             $places[] = $link->getSubject()->getName().' · '.self::placeOf($link->getSubject()->getDegree());
         }
 
-        return self::item('professor', $professor->getId(), $professor->getFullName(), implode('; ', $places), $professor->getStatus()->value, $professor->getCreatedBy());
+        return self::about($professor, self::item('professor', $professor->getId(), $professor->getFullName(), implode('; ', $places), $professor->getStatus()->value, $professor->getCreatedBy()));
     }
 
     private function degreeItem(Degree $degree): ModerationQueueItem
@@ -176,14 +178,24 @@ final class ModerationQueueProvider implements ProviderInterface
 
     private function linkItem(ProfessorSubject $link): ModerationQueueItem
     {
-        return self::item('professor_subject', $link->getId(), $link->getProfessor()->getFullName().' en '.$link->getSubject()->getName(), self::placeOf($link->getSubject()->getDegree()), $link->getStatus()->value, $link->getCreatedBy());
+        return self::about($link->getProfessor(), self::item('professor_subject', $link->getId(), $link->getProfessor()->getFullName().' en '.$link->getSubject()->getName(), self::placeOf($link->getSubject()->getDegree()), $link->getStatus()->value, $link->getCreatedBy()));
     }
 
     private function reviewItem(Review $review): ModerationQueueItem
     {
         $link = $review->getProfessorSubject();
 
-        return self::item('review', $review->getId(), sprintf('Reseña sobre %s', $link->getProfessor()->getFullName()), $link->getSubject()->getName().' · '.self::placeOf($link->getSubject()->getDegree()), $review->getStatus()->value, null);
+        $item = self::item('review', $review->getId(), sprintf('Reseña sobre %s', $link->getProfessor()->getFullName()), $link->getSubject()->getName().' · '.self::placeOf($link->getSubject()->getDegree()), $review->getStatus()->value, null);
+        $item->review = $this->reviewOutput->mapWithAuthor($review);
+
+        return self::about($link->getProfessor(), $item);
+    }
+
+    private static function about(Professor $professor, ModerationQueueItem $item): ModerationQueueItem
+    {
+        $item->professor = ['id' => (string) $professor->getId(), 'fullName' => $professor->getFullName()];
+
+        return $item;
     }
 
     private static function placeOf(Degree $degree): string

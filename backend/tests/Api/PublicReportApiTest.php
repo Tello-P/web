@@ -290,4 +290,43 @@ final class PublicReportApiTest extends PilotTestCase
         $this->em->getConnection()->executeStatement("UPDATE review SET created_at = created_at - INTERVAL '25 hours'");
         self::assertNull($this->queued($admin, 'spike', $id));
     }
+
+    public function testQueueAndHistoryLetAnAdminDecideWithoutLookingElsewhere(): void
+    {
+        $admin = $this->admin();
+        $pair = $this->pair();
+        $this->publish($pair);
+        $review = $this->review($pair);
+        $professorId = (string) $pair->getProfessor()->getId();
+        $report = $this->api(201, 'POST', '/api/reports', ['review' => (string) $review->getPublicId(), 'reason' => 'wrong_data'])['id'];
+
+        $item = $this->queued($admin, 'review', (string) $review->getId());
+        self::assertSame($professorId, $item['professor']['id'] ?? null);
+        self::assertSame(3, $item['review']['scoreGlobal'] ?? null);
+        self::assertSame((string) $review->getUser()->getId(), $item['review']['author']['id'] ?? null);
+        self::assertStringNotContainsString('@uni.example', json_encode($item, \JSON_THROW_ON_ERROR));
+
+        $this->api(200, 'POST', '/api/reports/'.$report.'/resolve', ['action' => 'uphold'], $admin);
+        self::assertSame([], $this->api(200, 'GET', '/api/reports?status=pending', null, $admin)['member']);
+        $row = $this->api(200, 'GET', '/api/reports?status=resolved', null, $admin)['member'][0];
+        self::assertSame('Reseña sobre Elena Prado Vidal en Asignatura de Pruebas', $row['target']['label']);
+
+        $this->fresh($review)->setDeletedAt(new \DateTime());
+        $this->em->flush();
+        $this->em->clear();
+        $row = $this->api(200, 'GET', '/api/reports?status=resolved', null, $admin)['member'][0];
+        self::assertSame('Reseña borrada por su autor', $row['target']['label']);
+    }
+
+    public function testCorrectingAgreesWithTheReporterAndKeepsTheContent(): void
+    {
+        $admin = $this->admin();
+        $professor = $this->iri($this->pair(), 'professor');
+        $id = $this->api(201, 'POST', '/api/reports', ['professor' => $professor, 'reason' => 'wrong_data', 'contactEmail' => self::CONTACT])['id'];
+
+        self::assertSame('resolved', $this->api(200, 'POST', '/api/reports/'.$id.'/resolve', ['action' => 'correct'], $admin)['status']);
+
+        self::assertStringContainsString('Tenías razón', $this->mails()[0]['text']);
+        self::assertFalse($this->api(200, 'GET', $professor)['reported']);
+    }
 }

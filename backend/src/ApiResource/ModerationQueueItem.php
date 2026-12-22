@@ -45,6 +45,16 @@ final class ModerationQueueItem
     public array $reports = [];
 
     /**
+     * El docente del que trata, si trata de alguno.
+     *
+     * @var array{id: string, fullName: string}|null
+     */
+    public ?array $professor = null;
+
+    /** El contenido de la reseña, para decidir sin salir de la cola. */
+    public ?ReviewOutput $review = null;
+
+    /**
      * Quién lo propuso, si no fue un admin.
      *
      * @var array{id: string}|null
