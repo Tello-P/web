@@ -30,7 +30,12 @@ async function boot(path = '/') {
   return router
 }
 
-const nav = () => page().findAll('nav a, nav button').map((e) => e.text())
+const nav = (name = 'Principal') => page().findAll(`header nav[aria-label="${name}"] a, header nav[aria-label="${name}"] button`).map((e) => e.text())
+
+const STUDENT = ['Explorar', 'Mis reseñas', 'Proponer', 'Mi cuenta', 'Salir']
+const NO_SESSION = reply(null, 401)
+
+beforeEach(() => { server.on('GET /api/universities', reply(collection([]))).on('POST /logout', reply(null, 204)) })
 
 describe('arranque', () => {
   it('espera a restaurar la sesión antes de pintar nada', async () => {
@@ -57,20 +62,24 @@ describe('navegación', () => {
   it('anónimo: explorar, registro y entrada', async () => {
     server.on('POST /token/refresh', reply(null, 401)).on('POST /logout', reply(null, 204))
     await boot()
-    expect(nav()).toEqual(['Explorar', 'Crear cuenta', 'Entrar'])
+    expect(nav()).toEqual(['Explorar', 'Soy docente', 'Entrar', 'Crear cuenta'])
   })
 
-  it('usuario: contribuir, cuenta y salir, sin administración', async () => {
+  it('estudiante: sus reseñas, proponer, cuenta y salir, sin administración', async () => {
     server.on('POST /token/refresh', reply({ token: makeToken() }))
     await boot()
-    expect(nav()).toEqual(['Explorar', 'Contribuir', 'ana@udp.test', 'Salir'])
+    expect(nav()).toEqual(STUDENT)
+    expect(nav('Administración')).toEqual([])
+    // El correo es la llave de la cuenta: no se enseña.
+    expect(pageText()).not.toContain('ana@udp.test')
   })
 
-  it('admin: además, las cuatro secciones de administración', async () => {
+  it('admin: además, las secciones de administración', async () => {
     server.on('POST /token/refresh', reply({ token: makeToken(['ROLE_USER', 'ROLE_ADMIN'], 'admin') }))
     await boot()
-    expect(nav()).toEqual(['Explorar', 'Contribuir', 'Catálogo', 'Moderación', 'Denuncias', 'RGPD', 'admin', 'Salir'])
-    expect(link(page(), 'RGPD').attributes('href')).toBe('/admin/data-requests')
+    expect(nav()).toEqual(STUDENT)
+    expect(nav('Administración')).toEqual(['Moderación', 'Denuncias', 'Solicitudes de datos', 'Catálogo', 'Personas'])
+    expect(link(page(), 'Solicitudes de datos').attributes('href')).toBe('/admin/data-requests')
   })
 
   it('salir cierra la sesión y vuelve al menú anónimo', async () => {
@@ -78,7 +87,7 @@ describe('navegación', () => {
     await boot()
     await click(page(), 'Salir')
     expect(server.callsTo('POST /logout')).toHaveLength(1)
-    expect(nav()).toEqual(['Explorar', 'Crear cuenta', 'Entrar'])
+    expect(nav()).toEqual(['Explorar', 'Soy docente', 'Entrar', 'Crear cuenta'])
   })
 })
 
@@ -87,14 +96,14 @@ describe('rutas y sesión', () => {
     server
       .on('POST /token/refresh', reply({ token: makeToken() }))
       .on('POST /logout', reply(null, 204))
-      .on('GET /api/me', reply({ '@id': '/api/users/1', id: '1', username: 'ana' }))
+      .on('GET /api/me', reply({ id: '1', roles: ['ROLE_USER'] }))
       .on('GET /api/universities', reply(collection([])))
   })
 
   it('arranca y muestra la portada', async () => {
     const router = await boot('/')
-    expect(router.currentRoute.value.name).toBe('search')
-    expect(pageText()).toContain('Descubre cómo son tus profes')
+    expect(router.currentRoute.value.name).toBe('home')
+    expect(pageText()).toContain('Cómo da clase quien te va a dar clase')
   })
 
   it('sin sesión, una ruta privada lleva a login', async () => {
@@ -119,13 +128,69 @@ describe('rutas y sesión', () => {
     const router = await boot('/settings')
     await button(page(), 'Salir').trigger('click')
     await flushPromises()
-    await vi.waitFor(() => expect(pageText()).toContain('Descubre cómo son tus profes'))
-    expect(router.currentRoute.value.name).toBe('search')
+    await vi.waitFor(() => expect(pageText()).toContain('Cómo da clase quien te va a dar clase'))
+    expect(router.currentRoute.value.name).toBe('home')
   })
 
   it('salir desde una ruta pública no mueve de sitio', async () => {
     const router = await boot('/browse')
     await click(page(), 'Salir')
     expect(router.currentRoute.value.name).toBe('browse')
+  })
+})
+
+describe('al cambiar de página', () => {
+  beforeEach(() => { server.on('POST /token/refresh', NO_SESSION) })
+
+  it('el foco va al título de la nueva', async () => {
+    const router = await boot('/')
+    await router.push('/normas')
+    await flushPromises()
+    expect(document.activeElement).toBe(page().find('main h1').element)
+    expect(document.activeElement?.textContent).toBe('Normas')
+  })
+
+  it('cambiar solo los filtros no mueve el foco', async () => {
+    const router = await boot('/buscar')
+    const input = page().find<HTMLInputElement>('main [role=combobox]').element
+    input.focus()
+    await router.push('/buscar?q=')
+    await flushPromises()
+    expect(document.activeElement).toBe(input)
+  })
+
+  it('atrás devuelve a la posición en la que se estaba; un enlace nuevo, arriba', async () => {
+    const router = await start('/')
+    await rendered()
+    const scroll = router.options.scrollBehavior!
+    const [home, rules] = [router.resolve('/'), router.resolve('/normas')] as unknown as Parameters<typeof scroll>[0][]
+    const from = home as unknown as Parameters<typeof scroll>[1]
+    vi.spyOn(document.documentElement, 'scrollHeight', 'get').mockReturnValue(5000)
+    expect(await scroll(rules, from, { left: 0, top: 900 })).toEqual({ left: 0, top: 900 })
+    expect(await scroll(rules, from, null)).toEqual({ top: 0 })
+    expect(await scroll({ ...rules, hash: '#solicitud' }, from, null)).toEqual({ el: '#solicitud' })
+    expect(await scroll(home, from, null)).toBe(false)
+  })
+})
+
+describe('avisos', () => {
+  beforeEach(() => { server.on('POST /token/refresh', NO_SESSION) })
+
+  it('sin conexión se dice, y se retira al volver', async () => {
+    await boot('/')
+    window.dispatchEvent(new Event('offline'))
+    await flushPromises()
+    expect(pageText()).toContain('No tienes conexión.')
+    window.dispatchEvent(new Event('online'))
+    await flushPromises()
+    expect(pageText()).not.toContain('No tienes conexión.')
+  })
+
+  it('si se ha desplegado otra versión, ofrece actualizar', async () => {
+    await boot('/')
+    window.dispatchEvent(new Event('vite:preloadError'))
+    await flushPromises()
+    expect(pageText()).toContain('Hay una versión nueva de la web.')
+    expect(button(page(), 'Actualizar').exists()).toBe(true)
   })
 })

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, useId } from 'vue'
+import { computed, ref, useId } from 'vue'
+import IconCaret from '~icons/ph/caret-down-bold'
 import type { Attendance, SubjectSummary } from '../../types/ratings'
 import { ATTENDANCE, QUESTION_GROUPS } from '../../utils/ratings'
 import AnswerSummary from '../ratings/AnswerSummary.vue'
@@ -15,6 +16,8 @@ import BaseButton from '../ui/BaseButton.vue'
 const { data, min } = defineProps<{ data: SubjectSummary; professor: string; min: number; reviewTo: string }>()
 
 const id = useId()
+// En móvil la ficha es muy larga: «En clase» se ve y el resto se abre al tocarlo.
+const open = ref<Record<string, boolean>>({ 'En clase': true })
 const YEARS = ['primer', 'segundo', 'tercer', 'cuarto', 'quinto', 'sexto']
 const place = computed(() => {
   const year = data.subject.year ? YEARS[data.subject.year - 1] : undefined
@@ -55,14 +58,24 @@ const attendance = computed(() => {
 
       <ReplyNote v-if="data.reply" class="mt-8" :reply="data.reply" :professor="professor" />
 
-      <section v-for="g in groups" :key="g.title" class="mt-12">
-        <h3 class="text-heading font-bold">{{ g.title }}</h3>
-        <ul class="mt-5 space-y-4"><AnswerSummary v-for="a in g.answers" :key="a.key" :answer="a" :min="min" /></ul>
+      <section v-for="(g, i) in groups" :key="g.title" class="mt-6 sm:mt-12">
+        <h3 class="text-heading font-bold">
+          <button type="button" class="flex min-h-11 w-full items-center justify-between gap-3 text-left sm:hidden" :aria-expanded="!!open[g.title]" :aria-controls="`${id}-group${i}`" @click="open[g.title] = !open[g.title]">
+            {{ g.title }}<IconCaret :class="['transition-transform duration-150', { 'rotate-180': open[g.title] }]" aria-hidden="true" />
+          </button>
+          <span class="max-sm:hidden">{{ g.title }}</span>
+        </h3>
+        <ul :id="`${id}-group${i}`" :class="['mt-3 space-y-4 sm:mt-5 print:block', { 'max-sm:hidden': !open[g.title] }]"><AnswerSummary v-for="a in g.answers" :key="a.key" :answer="a" :min="min" /></ul>
       </section>
 
-      <section v-if="attendance" class="mt-12" data-keep>
-        <h3 class="text-heading font-bold">Ir a clase</h3>
-        <ul class="mt-5 space-y-4">
+      <section v-if="attendance" class="mt-6 sm:mt-12" data-keep>
+        <h3 class="text-heading font-bold">
+          <button type="button" class="flex min-h-11 w-full items-center justify-between gap-3 text-left sm:hidden" :aria-expanded="!!open.attendance" :aria-controls="`${id}-attendance`" @click="open.attendance = !open.attendance">
+            Ir a clase<IconCaret :class="['transition-transform duration-150', { 'rotate-180': open.attendance }]" aria-hidden="true" />
+          </button>
+          <span class="max-sm:hidden">Ir a clase</span>
+        </h3>
+        <ul :id="`${id}-attendance`" :class="['mt-3 space-y-4 sm:mt-5 print:block', { 'max-sm:hidden': !open.attendance }]">
           <li v-for="r in attendance.rows" :key="r.text" class="grid items-center gap-x-8 gap-y-2 sm:grid-cols-[1fr_minmax(0,16.25rem)]">
             <p><strong class="font-bold tabular-nums">{{ r.count }}&nbsp;de&nbsp;{{ attendance.total }}</strong>: {{ r.text.toLowerCase() }}</p>
             <DotStrip class="[--dot:10px]" :filled="r.count" />

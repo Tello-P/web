@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, reactive, watch } from 'vue'
 import { TabsContent, TabsList, TabsRoot, TabsTrigger } from 'reka-ui'
 import type { ProfessorSummary } from '../../types/ratings'
 import { plural } from '../../utils/ratings'
@@ -19,7 +19,8 @@ import SubjectReport from './SubjectReport.vue'
 const { summary } = defineProps<{
   professor: { id: string; fullName: string }
   summary: ProfessorSummary
-  reviewTo: string
+  /** Dónde se reseña cada pareja docente-asignatura. */
+  reviewTo: (professorSubject: string) => string
 }>()
 defineEmits<{ report: [] }>()
 defineSlots<{ reviews(props: { professorSubject: string | null }): unknown }>()
@@ -33,6 +34,11 @@ const current = computed({
   get: () => tab.value ?? subjects.value[0]?.professorSubject,
   set: (value) => { tab.value = value },
 })
+// Con «En conjunto» abierto, la primera asignatura.
+const target = computed(() => subjects.value.find((s) => s.professorSubject === current.value) ?? subjects.value[0])
+// Las reseñas de una pestaña se piden al abrirla por primera vez.
+const seen = reactive(new Set<string>())
+watch(current, (value) => { if (value) seen.add(value) }, { immediate: true })
 const trigger = 'group flex w-full cursor-pointer flex-col rounded-panel px-4 py-3.5 text-left transition-colors duration-150 hover:bg-petrol-wash data-[state=active]:bg-petrol data-[state=active]:text-paper data-[state=active]:[--dot-color:var(--color-paper)]'
 const small = 'text-note text-ink-soft group-data-[state=active]:text-paper'
 const panel = 'data-[state=inactive]:hidden print:data-[state=inactive]:mt-12 print:data-[state=inactive]:block'
@@ -45,7 +51,7 @@ const panel = 'data-[state=inactive]:hidden print:data-[state=inactive]:mt-12 pr
         <h1 class="text-name font-extrabold tracking-[-0.025em] break-words">{{ professor.fullName }}</h1>
         <p v-if="universities" class="mt-3 text-lead text-ink-soft">{{ universities }}</p>
       </div>
-      <BaseButton v-if="subjects.length" class="print:hidden" :to="reviewTo">Escribir una reseña</BaseButton>
+      <BaseButton v-if="target" class="print:hidden" :to="reviewTo(target.professorSubject)">Escribir una reseña</BaseButton>
     </header>
     <ReportedNotice v-if="summary.reported" level="page" class="mt-6" />
 
@@ -67,8 +73,8 @@ const panel = 'data-[state=inactive]:hidden print:data-[state=inactive]:mt-12 pr
 
       <div class="min-w-0">
         <TabsContent v-for="s in subjects" :key="s.professorSubject" :value="s.professorSubject" force-mount :class="panel">
-          <SubjectReport :data="s" :professor="professor.fullName" :min="summary.minReviews" :review-to="reviewTo">
-            <slot name="reviews" :professor-subject="s.professorSubject" />
+          <SubjectReport :data="s" :professor="professor.fullName" :min="summary.minReviews" :review-to="reviewTo(s.professorSubject)">
+            <slot v-if="seen.has(s.professorSubject)" name="reviews" :professor-subject="s.professorSubject" />
           </SubjectReport>
         </TabsContent>
         <TabsContent v-if="summary.overall && several" :value="OVERALL" force-mount :class="panel">
@@ -80,7 +86,7 @@ const panel = 'data-[state=inactive]:hidden print:data-[state=inactive]:mt-12 pr
             <ScoreFigure combined measure="workload" :score="summary.overall.scores.workload" :count="summary.overall.reviewCount" />
           </div>
           <div class="mt-8"><CalculationDialog :min="summary.minReviews" /></div>
-          <div class="mt-12 print:hidden"><slot name="reviews" :professor-subject="null" /></div>
+          <div class="mt-12 print:hidden"><slot v-if="seen.has(OVERALL)" name="reviews" :professor-subject="null" /></div>
         </TabsContent>
       </div>
     </TabsRoot>
@@ -91,7 +97,7 @@ const panel = 'data-[state=inactive]:hidden print:data-[state=inactive]:mt-12 pr
 
     <footer class="mt-20 flex flex-wrap items-center gap-x-10 gap-y-2 rounded-panel bg-petrol-wash px-5 py-4 sm:px-7 print:hidden">
       <p>¿Ves un error? <button type="button" class="link min-h-11 font-semibold" @click="$emit('report')">Avísanos</button></p>
-      <p>¿Eres {{ professor.fullName }}? <RouterLink class="link inline-flex min-h-11 items-center font-semibold" to="/para-docentes">Responde o corrige tu ficha</RouterLink></p>
+      <p>¿Eres {{ professor.fullName }}? <RouterLink class="link inline-flex min-h-11 items-center font-semibold" :to="{ path: '/para-docentes', query: { docente: professor.id } }">Responde o corrige tu ficha</RouterLink></p>
     </footer>
   </article>
 </template>

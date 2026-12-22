@@ -7,7 +7,7 @@ description: Usar al crear, migrar o revisar cualquier pantalla, componente, tex
 
 **Idea:** «Expediente claro» con «cada punto es un estudiante». Blanco, tinta azul y petróleo; filas, no tarjetas; bajo cada cifra, de quién sale. Joven y serio: ni formulario de ministerio, ni web de cotilleo, ni plantilla.
 
-Muestra viva: `npm run dev` y abrir `/_diseno` (solo desarrollo, datos inventados). Mirarla antes de crear nada.
+Muestra viva: `npm run dev` y abrir `/_diseno` (solo desarrollo, datos inventados): hoja de componentes y ficha con 3, 12 y 40 reseñas. Mirarla antes de crear nada. Las demás pantallas son ya las reales, en `src/views/`.
 
 ## Tokens
 
@@ -54,6 +54,8 @@ En `frontend/src/styles/tokens.css`; la base, en `base.css`, se activa con la cl
 - Nada preelegido. La nota es `ScaleField`: diez radios, dos filas de cinco en móvil.
 - Primero lo obligatorio; lo opcional va después, con «Sin contestar» a la vista y «Quitar» para deshacer.
 - El botón de enviar no se desactiva: al pulsarlo dice qué falta y lleva el foco al primer fallo.
+- Lo escrito no se pierde: un fallo del servidor deja el formulario como estaba. El borrador de reseña va en `sessionStorage` (`utils/draft.ts`), nunca en `localStorage`.
+- Formulario público sin cuenta: lleva `HoneypotField`.
 - Error = qué hacer: «Elige una nota de dificultad.», no «Campo obligatorio».
 
 ## Tono
@@ -72,13 +74,23 @@ Español de España, de tú, frases cortas y verbos concretos. «Docente», no �
 
 | Carpeta | Piezas |
 |---|---|
-| `layout` | `AppShell` (marco obligatorio), `SiteHeader`, `SiteFooter`, `WordMark`, `EmptyClassroom` |
-| `ui` | `BaseButton`, `TextField`, `SelectField`, `ScaleField`, `YesNoField`, `ChoiceField`, `TagPicker`, `BaseDialog`, `NoticeBox`, `EmptyState`, `FieldError` |
-| `ratings` | `ScoreFigure`, `DotPlot`, `DotStrip`, `ScoreTrack`, `ProvenanceLine`, `AnswerSummary`, `ReviewProgress`, `ReplyNote`, `ReportedNotice`, `CalculationDialog` |
-| `review` | `ReviewForm`, `ReviewList`, `ReviewRow`, `ReportDialog` |
-| `professor`, `search` | `ProfessorReport`, `SubjectReport`; `SearchBox` |
+| `layout` | `AppShell` (lo pone `App.vue`), `SiteHeader`, `SiteFooter`, `StatusBar`, `navigation.ts` (menús), `ErrorPage`, `NarrowPage`, `EmptyClassroom`, `WordMark` |
+| `ui` | `BaseButton`, `TextField`, `SelectField`, `ScaleField`, `YesNoField`, `ChoiceField`, `TagPicker`, `BaseDialog`, `NoticeBox`, `EmptyState`, `LoadError`, `LoadingNote`, `FieldError`, `HoneypotField` |
+| `ratings` | `ScoreFigure`, `DotPlot`, `DotStrip`, `ScoreTrack`, `ProvenanceLine`, `AnswerSummary`, `ReviewProgress`, `ReplyNote`, `ReportedNotice`, `CalculationDialog`, `ThresholdDemo` |
+| `review` | `ReviewForm`, `ReviewList`, `ReviewRow`, `ReviewBody`, `ReportDialog` |
+| `professor` | `ProfessorReport`, `SubjectReport`, `ProfessorRow`; conectados: `ProfessorReviews`, `UnpublishedProfessor` |
+| `search` | `SearchBox`; conectado: `SiteSearch` |
+| `info` | `InfoPage` (texto corrido), `PendingValue`; conectado: `DataRequestForm` |
 
-Tipos en `types/ratings.ts`; textos de preguntas y formatos en `utils/ratings.ts`. No repetirlos en una vista. Diálogos, pestañas y buscador, sobre Reka UI. Los componentes no llaman a la API: reciben datos y emiten eventos.
+Tipos en `types/ratings.ts`; textos de preguntas y formatos en `utils/ratings.ts`. No repetirlos en una vista. Diálogos, pestañas y buscador, sobre Reka UI. Los componentes no llaman a la API: reciben datos y emiten eventos. Las excepciones están marcadas como conectadas.
+
+## Una página nueva
+
+- Ruta con `meta.title`, y `noindex` si es de una persona o de uso personal. El título, el foco en el `<h1>` y la posición al volver los pone el router.
+- `<div class="page pt-8 pb-24 sm:pt-12">` y un solo `<h1>`. Filtros, pestañas y búsquedas van en la dirección.
+- Tres estados además del normal: `LoadingNote`, `LoadError` con reintento y vacío con salida.
+- Un docente que no es público es siempre «Docente no disponible», sin decir por qué.
+- Datos del titular o de un jurista: solo en `src/config/legal.ts`. Lo que falta se enseña con `PendingValue`; no se inventa.
 
 ## Antes de dar algo por hecho
 

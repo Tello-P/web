@@ -42,6 +42,26 @@
   padding-inline: clamp(1rem, 4vw, 2.5rem);
 }
 
+/* Texto corrido de las páginas informativas. */
+@utility prose {
+  max-width: var(--container-reading);
+  font-family: var(--font-reading);
+  font-size: var(--text-reading);
+  line-height: var(--text-reading--line-height);
+  & > h2 {
+    margin-top: 2em;
+    font-family: var(--font-ui);
+    font-size: var(--text-heading);
+    line-height: 1.2;
+    font-weight: 700;
+    &:first-child { margin-top: 0; }
+  }
+  & > p, & > ul { margin-top: 0.75em; }
+  & > ul { padding-left: 1.25em; list-style: disc; }
+  & > ul > li { margin-top: 0.4em; &::marker { color: var(--color-petrol); } }
+  & a { color: var(--color-petrol); text-decoration: underline; text-underline-offset: 0.2em; }
+}
+
 /* Un punto = un estudiante verificado. El tamaño lo fija --dot. */
 @utility dot {
   display: block;

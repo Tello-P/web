@@ -42,7 +42,7 @@ function report(what: string) {
 
 <template>
   <div>
-    <ProfessorReport v-model:tab="tab" :professor="professor" :summary="data" review-to="/browse" @report="report(`la ficha de ${professor.fullName}`)">
+    <ProfessorReport v-model:tab="tab" :professor="professor" :summary="data" :review-to="() => '/browse'" @report="report(`la ficha de ${professor.fullName}`)">
       <template #reviews="{ professorSubject }">
         <ReviewList
           v-model:sort="sort" v-model:subject="subject"

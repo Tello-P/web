@@ -237,14 +237,14 @@ describe('denunciar', () => {
     await field(page(), 'Qué has visto').setValue(' Una cosa ')
     await field(page(), 'Tu correo').setValue('ana@b.es')
     await button(page(), 'Enviar aviso').trigger('submit')
-    expect(w.emitted('submit')).toEqual([[{ reason: 'illegal', honeypot: '', reasonOtherText: 'Una cosa', contactEmail: 'ana@b.es' }]])
+    expect(w.emitted('submit')).toEqual([[{ reason: 'illegal', honeypot: '', reasonOtherText: 'Una cosa', contactEmail: 'ana@b.es' }, null]])
   })
   it('para un dato equivocado basta el motivo; luego confirma y se cierra', async () => {
     const w = await at(ReportDialog, { open: false, about: 'una reseña' })
     await w.setProps({ open: true })
     await page().find('input[value=wrong_data]').setValue()
     await button(page(), 'Enviar aviso').trigger('submit')
-    expect(w.emitted('submit')).toEqual([[{ reason: 'wrong_data', honeypot: '' }]])
+    expect(w.emitted('submit')).toEqual([[{ reason: 'wrong_data', honeypot: '' }, null]])
     await w.setProps({ status: 'error' })
     expect(page().find('[role=alert]').text()).toContain('Lo que has escrito sigue aquí')
     await w.setProps({ status: 'done' })
@@ -256,7 +256,7 @@ describe('denunciar', () => {
 
 describe('ficha', () => {
   const professor = { id: 'p1', fullName: 'Elena Vidal Montoro' }
-  const mount = async (data: ProfessorSummary) => (await mountView(ProfessorReport, { props: { professor, summary: data, reviewTo: '/' } })).wrapper
+  const mount = async (data: ProfessorSummary) => (await mountView(ProfessorReport, { props: { professor, summary: data, reviewTo: () => '/' } })).wrapper
   const panel = (w: DOMWrapper<Element> | Awaited<ReturnType<typeof mount>>) => w.find('[role=tabpanel][data-state=active]')
 
   it('abre la asignatura con más reseñas y deja el conjunto al final', async () => {
@@ -279,6 +279,16 @@ describe('ficha', () => {
   it('avisa de denuncias en la página y en la asignatura', async () => {
     const w = await mount(reportedSummary)
     expect(squash(w.text()).split(NOTICE)).toHaveLength(3)
+  })
+  it('en móvil «En clase» sale abierto y lo demás se despliega', async () => {
+    const w = await mount(summary)
+    const toggles = panel(w).findAll('h3 button[aria-expanded]')
+    expect(toggles.map((t) => [t.text(), t.attributes('aria-expanded')])).toEqual([['En clase', 'true'], ['En la evaluación', 'false'], ['Ir a clase', 'false']])
+    for (const t of toggles) {
+      await t.trigger('click')
+      expect(document.getElementById(t.attributes('aria-controls')!)?.tagName).toBe('UL')
+    }
+    expect(toggles.map((t) => t.attributes('aria-expanded'))).toEqual(['false', 'true', 'true'])
   })
   it('siempre se puede avisar de un error', async () => {
     const w = await mount(summary)
@@ -354,7 +364,7 @@ describe('buscador', () => {
   const hit = { id: 'p1', text: 'Elena Vidal', detail: 'Cálculo I', to: '/professors/p1' }
   const groups = [{ title: 'Docentes', hits: [hit] }, { title: 'Asignaturas', hits: [] }]
   it('lista por grupos, elige y no enseña notas', async () => {
-    const w = await at(SearchBox, { groups })
+    const w = await at(SearchBox, { label: 'Docente o universidad', groups })
     await w.find('input').setValue('vid')
     await flushPromises()
     expect(w.findAll('[role=group]')).toHaveLength(1)
@@ -363,7 +373,7 @@ describe('buscador', () => {
     expect(w.emitted('select')).toEqual([[hit]])
   })
   it('sin resultados propone qué probar; cargando lo dice; vacío no envía', async () => {
-    const w = await at(SearchBox, { groups: [] })
+    const w = await at(SearchBox, { label: 'Docente o universidad', groups: [] })
     await w.trigger('submit')
     await w.find('input').setValue('zzz')
     await flushPromises()

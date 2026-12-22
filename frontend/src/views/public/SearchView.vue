@@ -1,0 +1,40 @@
+<script setup lang="ts">
+import { computed, watch } from 'vue'
+import { useRoute } from 'vue-router'
+import { searchProfessors } from '../../api/professors'
+import ProfessorRow from '../../components/professor/ProfessorRow.vue'
+import SiteSearch from '../../components/search/SiteSearch.vue'
+import LoadError from '../../components/ui/LoadError.vue'
+import LoadingNote from '../../components/ui/LoadingNote.vue'
+import { useLatest } from '../../composables/useLatest'
+import { setPageTitle } from '../../composables/usePage'
+import { describeProfessor } from '../../composables/useSiteSearch'
+
+const route = useRoute()
+const q = computed(() => String(route.query.q ?? '').trim())
+const { items, loading, error, load, clear } = useLatest(searchProfessors, 'No se ha podido buscar.')
+const found = computed(() => items.value.filter((p) => p.status === 'published'))
+
+watch(q, (text) => {
+  setPageTitle(text ? `«${text}»` : 'Buscar')
+  if (text) load(text)
+  else clear()
+}, { immediate: true })
+</script>
+
+<template>
+  <div class="page pt-8 pb-24 sm:pt-12">
+    <h1 class="text-name font-extrabold tracking-[-0.025em] break-words">{{ q ? `Docentes con «${q}»` : 'Buscar docentes' }}</h1>
+    <SiteSearch class="mt-7 max-w-[36rem]" />
+    <div v-if="q" class="mt-10 max-w-3xl">
+      <LoadingNote v-if="loading" text="Buscando…" />
+      <LoadError v-else-if="error" :text="error" @retry="load(q)" />
+      <ul v-else-if="found.length" class="space-y-2"><ProfessorRow v-for="p in found" :key="p.id" :professor="p" :detail="describeProfessor(p)" /></ul>
+      <template v-else>
+        <p class="text-lead font-bold">No hay ningún docente con ese nombre.</p>
+        <p class="mt-2 font-reading text-reading">Prueba solo con un apellido, <RouterLink class="link" to="/browse">explora por universidad</RouterLink> o <RouterLink class="link" to="/contribute">propón que lo añadamos</RouterLink>.</p>
+      </template>
+      <p v-if="found.length === 10" class="mt-4 text-note text-ink-soft">Solo salen los diez más parecidos. Añade un apellido para afinar.</p>
+    </div>
+  </div>
+</template>

@@ -2,6 +2,8 @@
 import { computed, nextTick, reactive, ref, useId, useTemplateRef, watch } from 'vue'
 import type { Attendance, PublicReview, QuestionKey, ReviewInput } from '../../types/ratings'
 import { academicYear, ATTENDANCE, formatList, MEASURES, QUESTION_GROUPS, QUESTIONS, reviewableYears } from '../../utils/ratings'
+import { focusFirstError } from '../../utils/focus'
+import type { ReviewDraft } from '../../utils/draft'
 import BaseButton from '../ui/BaseButton.vue'
 import ChoiceField from '../ui/ChoiceField.vue'
 import FieldError from '../ui/FieldError.vue'
@@ -12,15 +14,18 @@ import YesNoField from '../ui/YesNoField.vue'
 import ReviewRow from './ReviewRow.vue'
 
 /** Tres notas, curso y declaración bastan para publicar. El resto es opcional y va después. */
-const { professorSubject, tags, subject } = defineProps<{
+const { professorSubject, tags, subject, initial = null } = defineProps<{
   professorSubject: string
   subject: { id: string; name: string }
   tags: { id: string; name: string }[]
+  /** Reseña que se edita o borrador recuperado. */
+  initial?: ReviewDraft | null
+  editing?: boolean
   sending?: boolean
   /** Mensaje del servidor: qué ha pasado y qué hacer. */
   error?: string
 }>()
-const emit = defineEmits<{ submit: [ReviewInput] }>()
+const emit = defineEmits<{ submit: [ReviewInput]; change: [ReviewDraft] }>()
 
 const id = useId()
 const root = useTemplateRef<HTMLFormElement>('root')
@@ -29,15 +34,17 @@ const attendanceOptions = (Object.keys(ATTENDANCE) as Attendance[]).map((value) 
 const keys = Object.keys(QUESTIONS) as QuestionKey[]
 
 const form = reactive({
-  global: null as number | null,
-  difficulty: null as number | null,
-  workload: null as number | null,
-  year: null as number | null,
-  attested: false,
-  answers: Object.fromEntries(keys.map((k) => [k, null])) as Record<QuestionKey, boolean | null>,
-  attendance: null as Attendance | null,
-  tags: [] as string[],
+  global: initial?.global ?? null,
+  difficulty: initial?.difficulty ?? null,
+  workload: initial?.workload ?? null,
+  // Un curso que ya no se puede reseñar hay que volver a elegirlo.
+  year: years.some((y) => y.value === initial?.year) ? initial!.year : null,
+  attested: initial?.attested ?? false,
+  answers: Object.fromEntries(keys.map((k) => [k, initial?.answers[k] ?? null])) as Record<QuestionKey, boolean | null>,
+  attendance: initial?.attendance ?? null,
+  tags: (initial?.tags ?? []).filter((id) => tags.some((t) => t.id === id)),
 })
+watch(form, () => emit('change', JSON.parse(JSON.stringify(form)) as ReviewDraft))
 // Si no es tipo test, la penalización deja de tener sentido y no se envía.
 watch(() => form.answers.examIsTest, (test) => { if (test !== true) form.answers.wrongAnswerPenalty = null })
 
@@ -68,7 +75,7 @@ async function submit() {
   tried.value = true
   if (!ready.value) {
     await nextTick()
-    root.value?.querySelector<HTMLElement>('[aria-invalid="true"] input, input[aria-invalid="true"]')?.focus()
+    focusFirstError(root.value)
     return
   }
   emit('submit', {
@@ -124,11 +131,11 @@ async function submit() {
     </aside>
 
     <div class="sticky bottom-0 z-10 -mx-4 mt-10 border-t border-line bg-paper px-4 py-3 sm:mx-0 sm:px-0 lg:col-span-2">
-      <NoticeBox v-if="error" tone="error" title="No se ha publicado" class="mb-3">{{ error }}</NoticeBox>
+      <NoticeBox v-if="error" tone="error" :title="editing ? 'No se ha guardado' : 'No se ha publicado'" class="mb-3">{{ error }}<slot name="error" /></NoticeBox>
       <div class="flex items-center justify-between gap-4 sm:justify-start sm:gap-6">
-        <BaseButton type="submit" class="order-2 shrink-0 sm:order-0" :loading="sending">{{ sending ? 'Publicando' : 'Publicar reseña' }}</BaseButton>
+        <BaseButton type="submit" class="order-2 shrink-0 sm:order-0" :loading="sending">{{ editing ? (sending ? 'Guardando' : 'Guardar cambios') : sending ? 'Publicando' : 'Publicar reseña' }}</BaseButton>
         <p class="text-note" aria-live="polite">
-          <template v-if="ready"><strong class="font-bold">Ya puedes publicar.</strong><span class="max-sm:sr-only"> Lo opcional puede quedarse en blanco.</span></template>
+          <template v-if="ready"><strong class="font-bold">{{ editing ? 'Ya puedes guardar.' : 'Ya puedes publicar.' }}</strong><span class="max-sm:sr-only"> Lo opcional puede quedarse en blanco.</span></template>
           <template v-else>Falta: {{ formatList(missing) }}.</template>
         </p>
       </div>

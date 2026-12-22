@@ -1,0 +1,7 @@
+# /professors/ no se bloquea aquí a propósito: si un buscador no puede entrar,
+# no ve el «noindex» y podría listar la dirección igualmente.
+User-agent: *
+Disallow: /admin/
+Disallow: /settings
+Disallow: /mis-resenas
+Disallow: /resenar/
