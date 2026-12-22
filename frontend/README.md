@@ -1,5 +1,7 @@
-# Vue 3 + TypeScript + Vite
+# Frontend de DocentRate
 
-This template should help get you started developing with Vue 3 and TypeScript in Vite. The template uses Vue 3 `<script setup>` SFCs, check out the [script setup docs](https://v3.vuejs.org/api/sfc-script-setup.html#sfc-script-setup) to learn more.
-
-Learn more about the recommended Project Setup and IDE Support in the [Vue Docs TypeScript Guide](https://vuejs.org/guide/typescript/overview.html#project-setup).
+- `npm ci && npm run dev`: http://localhost:5173, con la API en `VITE_API_BASE_URL` (`.env.development`).
+- `npm test` y `npm run test:coverage`: Vitest sobre una API falsa (`tests/support/`), sin red.
+- `npm run build`: comprueba tipos (también los de los tests) y genera `dist/`.
+- `src/api/` habla con el backend, `src/stores/auth.ts` guarda la sesión y `src/views/` tiene una vista por ruta.
+- Reglas de negocio en `../docs/funcionamiento.md`; puesta en marcha completa en `../README.md`.

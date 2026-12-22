@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest'
 import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import BrowseView from '../../../src/views/public/BrowseView.vue'
 import { collection, reply } from '../../support/server'
-import { server, takeUncaught, trapRejections } from '../../support/context'
+import { server } from '../../support/context'
 import { degree, professor, professorSubject, subject, university } from '../../support/fixtures'
 import { field, fill, link, mountView, options, pageText } from '../../support/mount'
 
@@ -121,10 +121,9 @@ describe('profesores', () => {
     expect(pageText()).toContain(EMPTY)
   })
 
-  // BUG BrowseView.vue: para un anónimo la API responde 404 a la ficha de
-  // un profesor pendiente (ProfessorVisibilityExtension), y Promise.all tira la
-  // lista entera: basta proponer uno para vaciar la asignatura.
-  it.fails('un profesor pendiente no oculta a los demás al anónimo', async () => {
+  // Para un anónimo la API responde 404 a la ficha de un profesor pendiente
+  // (ProfessorVisibilityExtension).
+  it('un profesor pendiente no oculta a los demás al anónimo', async () => {
     server
       .on(LINKS, reply(collection([professorSubject(), professorSubject({ id: 'ps2', professor: '/api/professors/p2' })])))
       .on('GET /api/professors/p2', reply(null, 404))
@@ -139,28 +138,30 @@ describe('errores', () => {
     server.sequence('GET /api/degrees', reply(null, 500), reply(collection([degree()])))
     const { wrapper } = await mountView(BrowseView)
     await fill(wrapper, 'Universidad', 'u1')
-    takeUncaught()
     await fill(wrapper, 'Universidad', 'u2')
     expect(options(field(wrapper, 'Grado'))).toContain('Informática')
   })
 
-  // BUG BrowseView.vue: promesa suelta; queda un selector vacío sin aviso.
-  it.fails('si no cargan las universidades, lo dice', async () => {
+  it('si no cargan las universidades, lo dice', async () => {
     server.on('GET /api/universities', reply(null, 500))
-    await trapRejections(() => mountView(BrowseView))
-    expect(pageText()).toMatch(/no se pud|error/i)
+    await mountView(BrowseView)
+    expect(pageText()).toContain('No se pudieron cargar las universidades.')
   })
 
-  // BUG BrowseView.vue: los errores se presentan como listas vacías.
-  it.fails('un fallo no se presenta como "no hay grados"', async () => {
-    server.on('GET /api/degrees', reply(null, 500))
+  it.each([
+    ['los grados', 'GET /api/degrees', 'No hay grados registrados'],
+    ['las asignaturas', 'GET /api/subjects', 'No hay asignaturas registradas'],
+    ['los profesores', LINKS, EMPTY],
+    ['los profesores', 'GET /api/professors/p1', EMPTY],
+  ])('si no cargan %s (%s), lo dice y no parece una lista vacía', async (what, route, empty) => {
+    server.on(route, reply(null, 500))
     const { wrapper } = await mountView(BrowseView)
-    await fill(wrapper, 'Universidad', 'u1')
-    expect(pageText()).not.toContain('No hay grados registrados')
+    await pickSubject(wrapper)
+    expect(pageText()).toContain(`No se pudieron cargar ${what}.`)
+    expect(pageText()).not.toContain(empty)
   })
 
-  // BUG BrowseView.vue: el watcher no descarta respuestas atrasadas.
-  it.fails('los grados de la universidad anterior no pisan a los actuales', async () => {
+  it('los grados de la universidad anterior no pisan a los actuales', async () => {
     const slow = server.hold('GET /api/degrees')
     const { wrapper } = await mountView(BrowseView)
     await fill(wrapper, 'Universidad', 'u1')
@@ -170,6 +171,19 @@ describe('errores', () => {
     await flushPromises()
     expect(options(field(wrapper, 'Grado'))).toContain('Derecho')
   })
+})
+
+it('los profesores de la asignatura anterior no pisan a los actuales', async () => {
+  const slow = server.hold(LINKS)
+  const { wrapper } = await mountView(BrowseView)
+  await pickSubject(wrapper)
+  server.on(LINKS, reply(collection([professorSubject({ professor: '/api/professors/p2' })])))
+    .on('GET /api/professors/p2', reply(professor({ id: 'p2', fullName: 'Eva Sanz' })))
+  await fill(wrapper, 'Asignatura', 's2')
+  slow.resolve(reply(collection([professorSubject()])))
+  await flushPromises()
+  expect(pageText()).toContain('Eva Sanz')
+  expect(pageText()).not.toContain('Marta Ruiz')
 })
 
 describe('invitación a contribuir', () => {

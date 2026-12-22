@@ -17,14 +17,18 @@ beforeEach(() => {
 })
 
 // Se registra antes que el desmontaje: los afterEach corren en orden inverso.
-afterEach(({ task }) => {
+afterEach(() => {
   vi.useRealTimers()
   document.body.innerHTML = ''
-  // Un it.fails ya falla por su propia aserción; no hay nada más que exigir.
-  if (task.fails) return
   expect(server.unexpected, 'peticiones sin respuesta preparada').toEqual([])
   expect(uncaught, 'errores sin capturar en componentes').toEqual([])
   expect(warnings, 'avisos de Vue').toEqual([])
 })
 
 enableAutoUnmount(afterEach)
+
+// Se registra el último para correr antes del desmontaje.
+afterEach(() => {
+  const orphans = [...document.querySelectorAll('label')].filter((l) => !l.control).map((l) => l.textContent)
+  expect(orphans, 'etiquetas sin control asociado').toEqual([])
+})

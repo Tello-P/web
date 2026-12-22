@@ -1,4 +1,4 @@
-import { http, type JsonLdCollection } from './http'
+import { getAll, http, type JsonLdCollection } from './http'
 import type { Degree, Professor, ProfessorSearchResult, ProfessorSubject, Subject, University } from '../types/api'
 
 // Verificado contra el servidor real: aunque el provider devuelve un array
@@ -16,16 +16,12 @@ export async function getProfessor(id: string): Promise<Professor> {
   return data
 }
 
-export async function listUniversities(): Promise<University[]> {
-  const { data } = await http.get<JsonLdCollection<University>>('/api/universities')
-  return data.member
+export function listUniversities(): Promise<University[]> {
+  return getAll<University>('/api/universities')
 }
 
-export async function listProfessorSubjects(professorId: string): Promise<ProfessorSubject[]> {
-  const { data } = await http.get<JsonLdCollection<ProfessorSubject>>('/api/professor_subjects', {
-    params: { professor: professorId },
-  })
-  return data.member
+export function listProfessorSubjects(professorId: string): Promise<ProfessorSubject[]> {
+  return getAll<ProfessorSubject>('/api/professor_subjects', { professor: professorId })
 }
 
 export async function getSubject(iri: string): Promise<Subject> {
@@ -33,25 +29,16 @@ export async function getSubject(iri: string): Promise<Subject> {
   return data
 }
 
-export async function listDegreesByUniversity(universityId: string): Promise<Degree[]> {
-  const { data } = await http.get<JsonLdCollection<Degree>>('/api/degrees', {
-    params: { university: universityId },
-  })
-  return data.member
+export function listDegreesByUniversity(universityId: string): Promise<Degree[]> {
+  return getAll<Degree>('/api/degrees', { university: universityId })
 }
 
-export async function listSubjectsByDegree(degreeId: string): Promise<Subject[]> {
-  const { data } = await http.get<JsonLdCollection<Subject>>('/api/subjects', {
-    params: { degree: degreeId },
-  })
-  return data.member
+export function listSubjectsByDegree(degreeId: string): Promise<Subject[]> {
+  return getAll<Subject>('/api/subjects', { degree: degreeId })
 }
 
-export async function listProfessorSubjectsBySubject(subjectId: string): Promise<ProfessorSubject[]> {
-  const { data } = await http.get<JsonLdCollection<ProfessorSubject>>('/api/professor_subjects', {
-    params: { subject: subjectId },
-  })
-  return data.member
+export function listProfessorSubjectsBySubject(subjectId: string): Promise<ProfessorSubject[]> {
+  return getAll<ProfessorSubject>('/api/professor_subjects', { subject: subjectId })
 }
 
 export async function createUniversity(payload: { name: string; acronym: string; emailDomain: string }): Promise<University> {
@@ -100,16 +87,12 @@ export async function deleteProfessorSubject(iri: string): Promise<void> {
   await http.delete(iri)
 }
 
-export async function listProfessors(): Promise<Professor[]> {
-  const { data } = await http.get<JsonLdCollection<Professor>>('/api/professors')
-  return data.member
+export function listProfessors(): Promise<Professor[]> {
+  return getAll<Professor>('/api/professors')
 }
 
-export async function listProfessorsByUniversity(universityIri: string): Promise<Professor[]> {
-  const { data } = await http.get<JsonLdCollection<Professor>>('/api/professors', {
-    params: { 'professorSubjects.subject.degree.university': universityIri },
-  })
-  return data.member
+export function listProfessorsByUniversity(universityIri: string): Promise<Professor[]> {
+  return getAll<Professor>('/api/professors', { 'professorSubjects.subject.degree.university': universityIri })
 }
 
 export async function createProfessor(payload: { fullName: string }): Promise<Professor> {

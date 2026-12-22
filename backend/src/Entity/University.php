@@ -18,7 +18,7 @@ use Symfony\Component\Validator\Constraints as Assert;
 
 // COMPLETA en Sprint 2 (I2.1): acronym, ApiResource (lectura abierta,
 // escritura solo ROLE_ADMIN) y la relación 1-N con Degree.
-// emailDomain NUNCA se expone (ApiProperty readable: false): es el dato que
+// emailDomain solo lo ve un admin (ApiProperty security): es el dato que
 // usa UniversityEmailValidator para decidir quién puede registrarse, y
 // exponerlo permitiría enumerar qué dominios son válidos para atacar el
 // registro. Mismo principio de "anonimato por ausencia" que User::$email.
@@ -26,7 +26,7 @@ use Symfony\Component\Validator\Constraints as Assert;
 #[ORM\Table(name: 'university')]
 #[ApiResource(
     operations: [
-        new GetCollection(),
+        new GetCollection(order: ['name' => 'ASC', 'id' => 'ASC']),
         new Get(),
         new Post(security: "is_granted('ROLE_ADMIN')"),
         new Put(security: "is_granted('ROLE_ADMIN')"),
@@ -49,7 +49,8 @@ class University
 
     #[ORM\Column(name: 'email_domain', length: 255, unique: true)]
     #[Assert\NotBlank]
-    #[ApiProperty(readable: false)]
+    // Solo admin: sin leerlo, editar una universidad obligaba a reescribirlo.
+    #[ApiProperty(security: "is_granted('ROLE_ADMIN')")]
     private string $emailDomain = '';
 
     /** @var Collection<int, Degree> */

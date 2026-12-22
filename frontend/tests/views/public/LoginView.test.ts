@@ -1,8 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import LoginView from '../../../src/views/public/LoginView.vue'
 import { useAuthStore } from '../../../src/stores/auth'
-import { reply } from '../../support/server'
+import { networkError, reply } from '../../support/server'
 import { server } from '../../support/context'
 import { makeToken } from '../../support/session'
 import { button, click, fill, link, mountView, pageText } from '../../support/mount'
@@ -16,8 +16,7 @@ async function setup(path = '/login') {
   return m
 }
 
-const denied = () => server
-  .on('POST /login', reply(null, 401)).on('POST /token/refresh', reply(null, 401)).on('POST /logout', reply(null, 204))
+const denied = () => server.on('POST /login', reply(null, 401))
 
 describe('LoginView', () => {
   it('entra y va a la portada', async () => {
@@ -78,12 +77,33 @@ describe('LoginView', () => {
     expect(link(wrapper, '¿Has olvidado tu contraseña?').attributes('href')).toBe('/reset-password')
   })
 
-  // BUG LoginView.vue: el backend limita los intentos con 429, pero se le
-  // dice al usuario que su contraseña está mal.
-  it.fails('un 429 no culpa a las credenciales', async () => {
-    server.on('POST /login', reply({ detail: 'Demasiados intentos de inicio de sesión.' }, 429))
+  it.each([
+    ['429', reply({ detail: 'x' }, 429), 'Demasiados intentos.'],
+    ['500', reply(null, 500), 'No se pudo iniciar sesión.'],
+    ['red caída', networkError(), 'No se pudo iniciar sesión.'],
+  ])('%s: no culpa a las credenciales', async (_, r, message) => {
+    server.on('POST /login', r)
     const { wrapper } = await setup()
     await click(wrapper, 'Entrar')
+    expect(pageText()).toContain(message)
     expect(pageText()).not.toContain(WRONG)
+  })
+
+  // Un enlace con ?redirect= lo puede fabricar cualquiera.
+  it.each([
+    'https://otro.test/', '//otro.test', '/\\otro.test', '/\t/otro.test', '/.//otro.test', 'javascript:alert(1)', 'settings', '//', '',
+  ])('un destino que no es una ruta interna (%j) lleva a la portada', async (target) => {
+    server.on('POST /login', reply({ token: makeToken() }))
+    const { wrapper, router } = await setup(`/login?redirect=${encodeURIComponent(target)}`)
+    const push = vi.spyOn(router, 'push')
+    await click(wrapper, 'Entrar')
+    expect(push.mock.calls).toEqual([['/']])
+  })
+
+  it('un redirect repetido se ignora', async () => {
+    server.on('POST /login', reply({ token: makeToken() }))
+    const { wrapper, router } = await setup('/login?redirect=/settings&redirect=/browse')
+    await click(wrapper, 'Entrar')
+    expect(router.currentRoute.value.fullPath).toBe('/')
   })
 })

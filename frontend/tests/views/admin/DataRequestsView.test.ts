@@ -3,12 +3,15 @@ import { flushPromises } from '@vue/test-utils'
 import DataRequestsView from '../../../src/views/admin/DataRequestsView.vue'
 import { collection, reply } from '../../support/server'
 import { server } from '../../support/context'
-import { dataRequest } from '../../support/fixtures'
-import { buttons, click, mountView, pageText } from '../../support/mount'
+import { dataRequest, searchResult, withoutNulls } from '../../support/fixtures'
+import { button, buttons, click, field, fill, mountView, options, pageText } from '../../support/mount'
 
 const LIST = 'GET /api/data_requests'
 const RESOLVE = 'POST /api/data_requests/dr1/resolve'
 const setup = async () => (await mountView(DataRequestsView, { session: 'admin' })).wrapper
+const list = (o: Parameters<typeof dataRequest>[0]) =>
+  server.on(LIST, reply(collection([withoutNulls(dataRequest(o))])))
+const verified = { status: 'in_review', identityVerifiedAt: '2026-05-20T10:00:00+00:00' } as const
 const names = (w: Awaited<ReturnType<typeof setup>>) => buttons(w, /./).map((b) => b.text())
 
 beforeEach(() => {
@@ -43,44 +46,126 @@ describe('DataRequestsView', () => {
   })
 
   it.each([
-    ['pending', ['Pasar a revisión', 'Rechazar']], ['resolved', []], ['rejected', []],
-  ] as const)('acciones de una %s', async (status, expected) => {
-    server.on(LIST, reply(collection([dataRequest({ status })])))
+    ['pendiente', { status: 'pending' }, ['Pasar a revisión', 'Rechazar']],
+    ['en revisión', { status: 'in_review' }, ['Verificar identidad', 'Marcar resuelta', 'Volver a pendiente', 'Rechazar']],
+    ['con identidad verificada', verified, ['Marcar resuelta', 'Volver a pendiente', 'Rechazar']],
+    ['resuelta', { status: 'resolved' }, []], ['rechazada', { status: 'rejected' }, []],
+  ] as const)('acciones: %s', async (_, state, expected) => {
+    list(state)
     expect(names(await setup())).toEqual(expected)
   })
 
   it.each([
-    ['pending', 'Pasar a revisión', 'move_to_in_review'], ['pending', 'Rechazar', 'reject'],
-    ['in_review', 'Marcar resuelta', 'resolve'], ['in_review', 'Rechazar', 'reject'],
-  ] as const)('%s: "%s" manda %s y recarga', async (status, name, action) => {
-    server.on(LIST, reply(collection([dataRequest({ status })]))).on(RESOLVE, reply({}))
+    ['pendiente', { status: 'pending' }, 'Pasar a revisión', 'move_to_in_review'],
+    ['pendiente', { status: 'pending' }, 'Rechazar', 'reject'],
+    ['en revisión', { status: 'in_review' }, 'Verificar identidad', 'verify_identity'],
+    ['en revisión', { status: 'in_review' }, 'Volver a pendiente', 'revert_to_pending'],
+    ['en revisión', { status: 'in_review' }, 'Rechazar', 'reject'],
+    ['verificada', verified, 'Marcar resuelta', 'resolve'],
+  ] as const)('%s: "%s" manda %s y recarga', async (_, state, name, action) => {
+    list(state)
+    server.on(RESOLVE, reply({}))
     const w = await setup()
     await click(w, name)
     expect(server.bodies(RESOLVE)).toEqual([{ action }])
     expect(server.callsTo(LIST)).toHaveLength(2)
   })
 
-  // BUG DataRequestsView.vue: el backend exige verify_identity antes de
-  // resolver (DataRequestResolutionProcessor) y la vista no lo ofrece: ninguna
-  // solicitud RGPD se puede resolver desde la web, siempre 409.
-  it.fails('una solicitud en revisión permite acreditar la identidad', async () => {
-    server.on(LIST, reply(collection([dataRequest({ status: 'in_review' })])))
-    expect(names(await setup()).join()).toMatch(/identidad/i)
+  // El backend exige acreditarla para resolver cualquier tipo de solicitud.
+  it('sin identidad verificada no deja resolver y dice por qué', async () => {
+    list({ status: 'in_review', type: 'rectificacion' })
+    const w = await setup()
+    expect(pageText()).toContain('Identidad sin verificar')
+    expect(pageText()).toContain('verifica antes la identidad')
+    expect(button(w, 'Marcar resuelta').attributes('disabled')).toBeDefined()
   })
 
-  // BUG DataRequestsView.vue: el 409 anterior tampoco se muestra.
-  it.fails('si la acción falla, muestra el motivo', async () => {
-    const detail = 'No se puede resolver sin verificar antes la identidad del solicitante.'
-    server.on(LIST, reply(collection([dataRequest({ status: 'in_review' })]))).on(RESOLVE, reply({ detail }, 409))
+  it('tras verificarla, lo muestra y deja resolver', async () => {
+    server.sequence(LIST, reply(collection([dataRequest({ status: 'in_review' })])), reply(collection([dataRequest(verified)])))
+      .on(RESOLVE, reply({}))
+    const w = await setup()
+    await click(w, 'Verificar identidad')
+    expect(pageText()).toContain('Identidad verificada el 20/5/2026')
+    expect(button(w, 'Marcar resuelta').attributes('disabled')).toBeUndefined()
+  })
+
+  it('si la acción falla, muestra el motivo y deja reintentar', async () => {
+    const detail = 'No se puede aplicar la acción en este estado.'
+    list(verified)
+    server.on(RESOLVE, reply({ detail }, 409))
     const w = await setup()
     await click(w, 'Marcar resuelta')
     expect(pageText()).toContain(detail)
+    expect(button(w, 'Marcar resuelta').attributes('disabled')).toBeUndefined()
   })
 
-  // BUG DataRequestsView.vue: sin try/finally, "Cargando…" para siempre.
-  it.fails('si la lista no carga, deja de cargar', async () => {
-    server.on(LIST, reply(null, 500))
-    await setup()
+  it('si la lista no carga, lo dice y deja reintentar', async () => {
+    server.sequence(LIST, reply(null, 500), reply(collection([])))
+    const w = await setup()
     expect(pageText()).not.toContain('Cargando…')
+    expect(pageText()).not.toContain('Sin solicitudes.')
+    expect(pageText()).toContain('No se pudieron cargar las solicitudes.')
+    await click(w, 'Reintentar')
+    expect(pageText()).toContain('Sin solicitudes.')
+  })
+})
+
+describe('supresión sin ficha asociada', () => {
+  const SEARCH = 'GET /api/professors/search'
+  const NAME = 'Buscar la ficha del profesor'
+  const CHOICE = 'Ficha afectada'
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], now: new Date('2026-06-01T12:00:00Z') })
+    list({ ...verified, professor: null })
+  })
+
+  async function search(w: Awaited<ReturnType<typeof setup>>, text: string) {
+    await fill(w, NAME, text)
+    vi.advanceTimersByTime(250)
+    await flushPromises()
+  }
+  const blocked = (w: Awaited<ReturnType<typeof setup>>) => button(w, 'Marcar resuelta').attributes('disabled') !== undefined
+
+  it('pide la ficha y la manda al resolver', async () => {
+    server.on(SEARCH, reply(collection([searchResult(), searchResult({ id: 'p2', fullName: 'Marta Rey', subjectNames: [] })])))
+      .on(RESOLVE, reply({}))
+    const w = await setup()
+    expect(pageText()).toContain('indica antes qué ficha')
+    expect(blocked(w)).toBe(true)
+
+    await search(w, 'marta')
+    expect(options(field(w, CHOICE))).toEqual(['Selecciona…', 'Marta Ruiz · UDP · Cálculo', 'Marta Rey · UDP'])
+    await fill(w, CHOICE, 'p2')
+    await click(w, 'Marcar resuelta')
+    expect(server.bodies(RESOLVE)).toEqual([{ action: 'resolve', professorId: 'p2' }])
+  })
+
+  // Suprimir la ficha equivocada no tiene vuelta atrás.
+  it('cambiar la búsqueda anula la ficha elegida', async () => {
+    server.on(SEARCH, reply(collection([searchResult()])))
+    const w = await setup()
+    await search(w, 'marta')
+    await fill(w, CHOICE, 'p1')
+    expect(blocked(w)).toBe(false)
+    await fill(w, NAME, 'eva')
+    expect(blocked(w)).toBe(true)
+  })
+
+  it.each([
+    ['sin resultados', reply(collection([])), 'No hay ninguna ficha con ese nombre.'],
+    ['con un error', reply(null, 500), 'No se pudo buscar.'],
+  ])('%s lo dice', async (_, r, message) => {
+    server.on(SEARCH, r)
+    const w = await setup()
+    await search(w, 'marta')
+    expect(pageText()).toContain(message)
+  })
+
+  it.each(['oposicion', 'rectificacion'] as const)('una %s no la necesita', async (type) => {
+    list({ ...verified, type, professor: null })
+    const w = await setup()
+    expect(w.findAll('input')).toHaveLength(0)
+    expect(blocked(w)).toBe(false)
   })
 })

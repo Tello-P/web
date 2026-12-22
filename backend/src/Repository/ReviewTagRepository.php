@@ -2,6 +2,7 @@
 
 namespace App\Repository;
 
+use App\Entity\Review;
 use App\Entity\ReviewTag;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
@@ -18,27 +19,35 @@ class ReviewTagRepository extends ServiceEntityRepository
     }
 
     /**
-     * Resuelve y valida en una sola consulta los tags que llegan en
-     * ReviewInput::tags (Sprint 5, I5.3): si algún id no existe o no está
-     * activo, la lista resuelta viene incompleta y ReviewProcessor lo
-     * detecta comparando tamaños — ver su comentario sobre el orden de
-     * validación (tags antes de tocar agregados).
+     * Etiquetas de varias reseñas en una sola consulta, para que el listado no
+     * cargue la colección reseña a reseña.
      *
-     * @param list<Uuid> $ids
+     * @param list<Uuid> $reviewIds
      *
-     * @return list<ReviewTag>
+     * @return array<string, list<array{id: string, name: string}>> reviewId → etiquetas por nombre
      */
-    public function findActiveByIds(array $ids): array
+    public function findByReviewIds(array $reviewIds): array
     {
-        if ([] === $ids) {
+        if ([] === $reviewIds) {
             return [];
         }
 
-        return $this->createQueryBuilder('t')
-            ->andWhere('t.id IN (:ids)')
-            ->andWhere('t.active = true')
-            ->setParameter('ids', $ids)
+        /** @var list<array{rid: Uuid, tid: Uuid, name: string}> $rows */
+        $rows = $this->getEntityManager()->createQueryBuilder()
+            ->select('r.id AS rid, t.id AS tid, t.name AS name')
+            ->from(Review::class, 'r')
+            ->join('r.tags', 't')
+            ->andWhere('r.id IN (:ids)')
+            ->setParameter('ids', array_map(static fn (Uuid $id): string => $id->toRfc4122(), $reviewIds))
+            ->orderBy('t.name', 'ASC')
             ->getQuery()
-            ->getResult();
+            ->getArrayResult();
+
+        $map = [];
+        foreach ($rows as $row) {
+            $map[(string) $row['rid']][] = ['id' => (string) $row['tid'], 'name' => $row['name']];
+        }
+
+        return $map;
     }
 }

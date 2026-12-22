@@ -5,6 +5,7 @@ namespace App\DataFixtures;
 use App\Entity\Degree;
 use App\Entity\Professor;
 use App\Entity\ProfessorSubject;
+use App\Entity\ReviewTag;
 use App\Entity\Subject;
 use App\Entity\University;
 use App\Entity\User;
@@ -71,6 +72,24 @@ final class AppFixtures extends Fixture
             $u = new University();
             $u->setName($name)->setAcronym($acronym)->setEmailDomain($domain);
             $manager->persist($u);
+        }
+
+        // Etiquetas de reseña: describen la docencia, nunca a la persona, y no
+        // repiten lo que ya preguntan los campos sí/no del formulario.
+        foreach ([
+            'Clases participativas',
+            'Criterios de evaluación claros',
+            'Ejemplos aplicados',
+            'Enfoque práctico',
+            'Enfoque teórico',
+            'Evaluación continua',
+            'Materiales completos',
+            'Ritmo intenso',
+            'Trabajo en grupo',
+        ] as $tagName) {
+            $tag = new ReviewTag();
+            $tag->setName($tagName);
+            $manager->persist($tag);
         }
 
         // Usuarios de prueba

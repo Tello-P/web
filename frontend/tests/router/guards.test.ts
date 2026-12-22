@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import router from '../../src/router'
+import { reply } from '../support/server'
+import { server } from '../support/context'
 import { signIn } from '../support/session'
 
 const PRIVATE = ['/contribute', '/settings']
@@ -7,10 +9,14 @@ const ADMIN = ['/admin/catalog', '/admin/moderation', '/admin/reports', '/admin/
 const PUBLIC = [
   ['/', 'search'], ['/browse', 'browse'], ['/login', 'login'], ['/register', 'register'],
   ['/reset-password', 'reset-password'], ['/verify-email', 'verify-email'],
-  ['/professors/p1', 'professor-detail'], ['/403', 'forbidden'],
+  ['/professors/p1', 'professor-detail'], ['/403', 'forbidden'], ['/no/existe', 'not-found'],
 ]
 
-beforeEach(async () => { await router.push('/?inicio') })
+// La primera navegación intenta restaurar la sesión: aquí no hay cookie.
+beforeEach(async () => {
+  server.on('POST /token/refresh', reply(null, 401)).on('POST /logout', reply(null, 204))
+  await router.push('/?inicio')
+})
 
 const go = async (path: string) => {
   await router.push(path)
@@ -18,7 +24,7 @@ const go = async (path: string) => {
 }
 
 it('ninguna ruta queda fuera de estas listas', () => {
-  const known = [...PRIVATE, ...ADMIN, ...PUBLIC.map(([p]) => p.replace('p1', ':id'))]
+  const known = [...PRIVATE, ...ADMIN, ...PUBLIC.map(([p]) => p.replace('/no/existe', '/:pathMatch(.*)*').replace('p1', ':id'))]
   expect(router.getRoutes().map((r) => r.path).sort()).toEqual(known.sort())
 })
 

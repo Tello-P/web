@@ -7,8 +7,10 @@ use ApiPlatform\State\ProcessorInterface;
 use App\ApiResource\ReviewInput;
 use App\ApiResource\ReviewOutput;
 use App\Entity\Review;
+use App\Entity\ReviewTag;
 use App\Entity\User;
 use App\Repository\ReviewRepository;
+use App\Repository\ReviewTagRepository;
 use App\Service\ReviewAggregate;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 use Doctrine\ORM\EntityManagerInterface;
@@ -16,6 +18,7 @@ use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
+use Symfony\Component\HttpKernel\Exception\UnprocessableEntityHttpException;
 use Symfony\Component\RateLimiter\RateLimiterFactory;
 use Symfony\Component\Uid\Uuid;
 
@@ -29,6 +32,7 @@ final class ReviewProcessor implements ProcessorInterface
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
         private readonly ReviewRepository $reviews,
+        private readonly ReviewTagRepository $reviewTags,
         private readonly Security $security,
         private readonly RateLimiterFactory $reviewCreateLimiter,
         private readonly ReviewOutputProvider $reviewOutput,
@@ -103,6 +107,7 @@ final class ReviewProcessor implements ProcessorInterface
 
         $review = new Review();
         $review->setUser($user)->setProfessorSubject($professorSubject);
+        $review->setTags($this->resolveTags($input, $review));
         $this->applyInput($review, $input);
 
         $professorSubject->getProfessor()->addReviewScore($input->scoreGlobal);
@@ -120,9 +125,13 @@ final class ReviewProcessor implements ProcessorInterface
 
     private function update(Review $review, ReviewInput $input): ReviewOutput
     {
+        // Antes que nada: un 422 no puede dejar la reseña ni la media a medias.
+        $tags = $this->resolveTags($input, $review);
+
         $scoreDelta = $input->scoreGlobal - $review->getScoreGlobal();
 
         $this->applyInput($review, $input);
+        $review->setTags($tags);
         $review->setUpdatedAt(new \DateTime());
 
         $this->aggregate->applyDeltaIfCounts($review, $scoreDelta);
@@ -130,6 +139,39 @@ final class ReviewProcessor implements ProcessorInterface
         $this->entityManager->flush();
 
         return $this->reviewOutput->mapWritten($review);
+    }
+
+    /**
+     * El formato, el tope y los repetidos ya los valida ReviewInput. Una
+     * etiqueta retirada solo se admite si la reseña ya la llevaba: retirar una
+     * del catálogo no debe obligar a su autor a quitarla para editar una nota.
+     *
+     * @return list<ReviewTag>
+     */
+    private function resolveTags(ReviewInput $input, Review $review): array
+    {
+        if ([] === $input->tags) {
+            return [];
+        }
+
+        $ids = [];
+        foreach ($input->tags as $iri) {
+            $ids[] = Uuid::fromString(basename($iri));
+        }
+
+        $tags = $this->reviewTags->findBy(['id' => $ids]);
+
+        if (\count($tags) !== \count($ids)) {
+            throw new UnprocessableEntityHttpException('Alguna de las etiquetas no existe en el catálogo.');
+        }
+
+        foreach ($tags as $tag) {
+            if (!$tag->isActive() && !$review->getTags()->contains($tag)) {
+                throw new UnprocessableEntityHttpException(sprintf('La etiqueta "%s" está retirada del catálogo y ya no se puede elegir.', $tag->getName()));
+            }
+        }
+
+        return $tags;
     }
 
     private function applyInput(Review $review, ReviewInput $input): void

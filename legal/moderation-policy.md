@@ -16,9 +16,9 @@ _Última revisión técnica: 12 de agosto de 2026._
 [A completar con asesoría legal: insultos, datos personales del profesor más allá del nombre público,
 acusaciones no verificables, contenido discriminatorio.]
 
-Nota técnica: el formulario de reseña no admite texto libre —son puntuaciones y respuestas
-cerradas—, así que el único contenido redactado que puede infringir esta sección son los
-comentarios.
+Nota técnica: el formulario de reseña no admite texto libre —son puntuaciones, respuestas
+cerradas y etiquetas de un catálogo que mantiene la administración—, así que el único
+contenido redactado que puede infringir esta sección son los comentarios.
 
 ## 3. Circuito de denuncias y revisión
 

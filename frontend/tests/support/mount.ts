@@ -56,14 +56,11 @@ export function link(root: Root, name: Matcher) {
   return found
 }
 
-/**
- * Control asociado a una etiqueta. Usa la asociación HTML si existe; si no,
- * el control que comparte contenedor con el <label>.
- */
+/** Control asociado a una etiqueta; exige la asociación HTML (for/id). */
 export function field(root: Root, label: Matcher, index = 0) {
   const labels = root.findAll('label').filter((l) => matches(clean(l.text()).replace(/ \*$/, ''), label))
   const el = labels[index]?.element as HTMLLabelElement | undefined
-  const control = el?.control ?? el?.parentElement?.querySelector('input, select, textarea')
+  const control = el?.control
   if (!control) throw new Error(`No hay campo "${label}"`)
   return new DOMWrapper(control as HTMLInputElement)
 }

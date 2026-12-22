@@ -38,8 +38,9 @@ describe('ModerationQueueView', () => {
     ['profesor pendiente', 'Rechazar', queueItem(), 'POST /api/professors/p1/moderate', 'reject'],
     ['profesor publicado', 'Confirmar', queueItem({ status: 'published' }), 'POST /api/professors/p1/moderate', 'dismiss'],
     ['profesor publicado', 'Rechazar', queueItem({ status: 'published' }), 'POST /api/professors/p1/moderate', 'reject'],
+    ['profesor oculto', 'Restaurar', queueItem({ status: 'hidden' }), 'POST /api/professors/p1/moderate', 'restore'],
     ['reseña', 'Ocultar', reviewItem, 'POST /api/reviews/r1/moderate', 'hide'],
-    ['reseña', 'Restaurar', reviewItem, 'POST /api/reviews/r1/moderate', 'restore'],
+    ['reseña oculta', 'Restaurar', { ...reviewItem, status: 'hidden' as const }, 'POST /api/reviews/r1/moderate', 'restore'],
   ])('%s: "%s"', async (_, name, item, route, action) => {
     server.sequence(QUEUE, reply(collection([item])), reply(collection([]))).on(route, reply({}))
     const w = await setup()
@@ -58,27 +59,44 @@ describe('ModerationQueueView', () => {
     expect(server.callsTo('POST /api/professors/p2/moderate')).toHaveLength(1)
   })
 
-  // BUG ModerationQueueView.vue: sin try/finally, "Cargando…" para siempre.
-  it.fails('si la cola no carga, deja de cargar', async () => {
-    server.on(QUEUE, reply(null, 500))
-    await setup()
+  it('si la cola no carga, lo dice y deja reintentar', async () => {
+    server.sequence(QUEUE, reply(null, 500), reply(collection([])))
+    const w = await setup()
     expect(pageText()).not.toContain('Cargando…')
+    expect(pageText()).not.toContain('Cola vacía.')
+    expect(pageText()).toContain('No se pudo cargar la cola de moderación.')
+    await click(w, 'Reintentar')
+    expect(pageText()).toContain('Cola vacía.')
   })
 
-  // BUG ModerationQueueView.vue: el error se pierde; el admin no se entera.
-  it.fails('si la acción falla, muestra el motivo', async () => {
+  it('si la acción falla, muestra el motivo', async () => {
     server.on(QUEUE, reply(collection([queueItem()])))
       .on('POST /api/professors/p1/moderate', reply({ detail: 'No se puede aplicar la acción.' }, 409))
     const w = await setup()
     await click(w, 'Aprobar')
     expect(pageText()).toContain('No se puede aplicar la acción.')
+    expect(buttons(w, 'Aprobar')[0].attributes('disabled')).toBeUndefined()
   })
 
-  // BUG ModerationQueueView.vue: se ofrecen siempre las dos acciones, y la
-  // que no toca devuelve 409 (ReviewModerationProcessor).
-  it.fails('una reseña publicada no ofrece "Restaurar"', async () => {
-    server.on(QUEUE, reply(collection([reviewItem])))
+  // La acción que no corresponde al estado devuelve 409.
+  it.each([
+    ['profesor pendiente', queueItem(), ['Aprobar', 'Rechazar']],
+    ['profesor publicado', queueItem({ status: 'published' }), ['Confirmar', 'Rechazar']],
+    ['profesor oculto', queueItem({ status: 'hidden' }), ['Restaurar']],
+    ['reseña publicada', reviewItem, ['Ocultar']],
+    ['reseña oculta', { ...reviewItem, status: 'hidden' as const }, ['Restaurar']],
+  ])('%s: solo ofrece lo que admite su estado', async (_, item, expected) => {
+    server.on(QUEUE, reply(collection([item])))
+    expect(buttons(await setup(), /./).map((b) => b.text())).toEqual(expected)
+  })
+
+  it('mientras actúa, bloquea los botones', async () => {
+    server.on(QUEUE, reply(collection([queueItem()])))
+    const pending = server.hold('POST /api/professors/p1/moderate')
     const w = await setup()
-    expect(buttons(w, 'Restaurar')).toHaveLength(0)
+    await click(w, 'Aprobar')
+    expect(buttons(w, /./).every((b) => b.attributes('disabled') !== undefined)).toBe(true)
+    pending.resolve(reply({}))
+    await flushPromises()
   })
 })

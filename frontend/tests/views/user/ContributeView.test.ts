@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, type VueWrapper } from '@vue/test-utils'
 import ContributeView from '../../../src/views/user/ContributeView.vue'
 import { collection, deferred, networkError, reply } from '../../support/server'
-import { server, trapRejections } from '../../support/context'
+import { server } from '../../support/context'
 import { degree, professor, professorSubject, searchResult, subject, university } from '../../support/fixtures'
 import { button, buttons, click, field, fill, mountView, options, pageText } from '../../support/mount'
 
@@ -30,7 +30,7 @@ async function setup(tab?: string) {
 
 async function search(w: VueWrapper, label: string, text: string) {
   await fill(w, label, text)
-  vi.advanceTimersByTime(300)
+  vi.advanceTimersByTime(250)
   await flushPromises()
 }
 
@@ -168,9 +168,9 @@ describe.each(flows)('$flow', ({ label, open, finish, submitExisting, submitNew,
   it('espera a que se deje de escribir y busca una vez', async () => {
     const w = await open()
     await fill(w, label, 'mar')
-    vi.advanceTimersByTime(299)
+    vi.advanceTimersByTime(249)
     await fill(w, label, ' marta ')
-    vi.advanceTimersByTime(299)
+    vi.advanceTimersByTime(249)
     expect(server.callsTo(SEARCH)).toHaveLength(0)
     vi.advanceTimersByTime(1)
     await flushPromises()
@@ -276,23 +276,22 @@ describe.each(flows)('$flow', ({ label, open, finish, submitExisting, submitNew,
   it('un error de búsqueda no la deja bloqueada', async () => {
     server.sequence(SEARCH, reply(null, 500), reply(collection([searchResult()])))
     const w = await open()
-    await trapRejections(() => search(w, label, 'mart'))
+    await search(w, label, 'mart')
     expect(pageText()).not.toContain('Buscando…')
     await search(w, label, 'marta')
     expect(pageText()).toContain('Marta Ruiz')
   })
 
-  // BUG ContributeView.vue: sin catch; un fallo se lee como "no
-  // existe" e invita a crear un duplicado.
-  it.fails('un error de búsqueda no se presenta como "no encontrado"', async () => {
+  it('un error de búsqueda no se presenta como "no encontrado"', async () => {
     server.on(SEARCH, reply(null, 500))
     const w = await open()
-    await trapRejections(() => search(w, label, 'marta'))
+    await search(w, label, 'marta')
     expect(pageText()).not.toContain('No encontramos a nadie')
+    expect(buttons(w, NEW)).toHaveLength(0)
+    expect(pageText()).toContain('No se pudo buscar.')
   })
 
-  // BUG ContributeView.vue: gana la última respuesta en llegar.
-  it.fails('una respuesta atrasada no pisa a la búsqueda actual', async () => {
+  it('una respuesta atrasada no pisa a la búsqueda actual', async () => {
     const slow = deferred()
     server.on(SEARCH, ({ params }) => (params.name === 'ma' ? slow.promise : reply(collection([searchResult()]))))
     const w = await open()
@@ -303,18 +302,48 @@ describe.each(flows)('$flow', ({ label, open, finish, submitExisting, submitNew,
     expect(pageText()).not.toContain('Manuel Gil')
   })
 
-  // BUG ContributeView.vue: si se crea el profesor y falla el
-  // vínculo, reintentar crea otra ficha de la misma persona.
-  it.fails('reintentar tras fallar el vínculo no duplica el profesor', async () => {
+  it('reintentar tras fallar el vínculo no duplica el profesor', async () => {
     server.sequence(LINK, reply(null, 500), reply(professorSubject(), 201))
     const w = await open()
     await search(w, label, 'Eva Sanz')
     await click(w, NEW)
     await finish(w)
     await click(w, submitNew)
+    expect(pageText()).toContain('La ficha está creada, pero falta añadirle la asignatura.')
     await click(w, submitNew)
     expect(server.callsTo(LINK)).toHaveLength(2)
+    expect(server.bodies(LINK)[1]).toEqual({ professor: '/api/professors/p9', subject: '/api/subjects/s1' })
     expect(server.callsTo(CREATE)).toHaveLength(1)
+    expect(pageText()).toContain(okNew)
+  })
+
+  it('la ficha a medias se retoma aunque la búsqueda ya la dé por pendiente', async () => {
+    server.sequence(LINK, reply(null, 500), reply(professorSubject(), 201))
+    const w = await open()
+    await search(w, label, 'Eva Sanz')
+    await click(w, NEW)
+    await finish(w)
+    await click(w, submitNew)
+
+    server.on(SEARCH, reply(collection([searchResult({ id: 'p9', fullName: 'Eva Sanz', status: 'pending' })])))
+    await search(w, label, 'Eva')
+    await search(w, label, 'Eva Sanz')
+    await click(w, NEW)
+    await click(w, submitNew)
+    expect(server.callsTo(CREATE)).toHaveLength(1)
+    expect(pageText()).toContain(okNew)
+  })
+
+  it('otro nombre sí crea otra ficha', async () => {
+    server.on(LINK, reply(null, 500))
+    const w = await open()
+    for (const name of ['Eva Sanz', 'Luis Gil']) {
+      await search(w, label, name)
+      await click(w, NEW)
+      await finish(w)
+      await click(w, submitNew)
+    }
+    expect(server.bodies(CREATE)).toEqual([{ fullName: 'Eva Sanz' }, { fullName: 'Luis Gil' }])
   })
 })
 

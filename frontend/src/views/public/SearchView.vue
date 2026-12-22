@@ -1,27 +1,11 @@
 <script setup lang="ts">
-import { ref } from 'vue'
-import { searchProfessors } from '../../api/professors'
-import type { ProfessorSearchResult } from '../../types/api'
+import { computed } from 'vue'
+import { useProfessorSearch } from '../../composables/useProfessorSearch'
 import { useAuthStore } from '../../stores/auth'
 
-const name = ref('')
-const results = ref<ProfessorSearchResult[]>([])
-const loading = ref(false)
+const { query: name, results: found, searching: loading, error } = useProfessorSearch()
+const results = computed(() => found.value.filter((r) => r.status === 'published'))
 const auth = useAuthStore()
-
-async function search() {
-  if (!name.value.trim()) {
-    results.value = []
-    return
-  }
-  loading.value = true
-  try {
-    const all = await searchProfessors(name.value.trim())
-    results.value = all.filter(r => r.status === 'published')
-  } finally {
-    loading.value = false
-  }
-}
 </script>
 
 <template>
@@ -39,13 +23,14 @@ async function search() {
           v-model="name"
           type="search"
           placeholder="Nombre del profesor…"
+          aria-label="Nombre del profesor"
           class="w-full rounded-lg border-0 pl-10 pr-4 py-3 text-gray-800 focus:outline-none focus:ring-2 focus:ring-purple-300 shadow-sm"
-          @input="search"
         />
       </div>
     </div>
 
     <p v-if="loading" class="text-center text-sm text-gray-500">Buscando…</p>
+    <p v-if="error" role="alert" class="rounded-lg bg-red-50 px-3 py-2 text-center text-sm text-red-600">{{ error }}</p>
 
     <div v-if="results.length > 0" class="space-y-3">
       <RouterLink
@@ -69,7 +54,7 @@ async function search() {
       </RouterLink>
     </div>
 
-    <div v-if="!loading && name && results.length === 0" class="rounded-xl border border-purple-100 bg-purple-50 p-6 text-center space-y-3">
+    <div v-if="!loading && !error && name.trim() && results.length === 0" class="rounded-xl border border-purple-100 bg-purple-50 p-6 text-center space-y-3">
       <p class="text-gray-600">No encontramos a <strong>{{ name }}</strong> en nuestra base de datos.</p>
       <p class="text-sm text-purple-700 font-medium">¿Lo conoces? ¡Añádelo tú!</p>
       <RouterLink

@@ -8,6 +8,7 @@ use App\Entity\Professor;
 use App\Entity\ProfessorSubject;
 use App\Entity\Review;
 use App\Entity\ReviewComment;
+use App\Entity\ReviewTag;
 use App\Entity\Subject;
 use App\Entity\University;
 use App\Enum\DataRequestStatus;
@@ -201,8 +202,12 @@ final class DataRequestApiTest extends ApiTestCase
         $ps = $this->persistProfessorSubject($em, 'uni-supresion.example');
         $author = $this->createVerifiedUser($em, $hasher, 'supresion-author@uni.example');
 
+        $tag = new ReviewTag();
+        $tag->setName('supresion-'.uniqid());
+        $em->persist($tag);
+
         $review = new Review();
-        $review->setUser($author)->setProfessorSubject($ps)
+        $review->setUser($author)->setProfessorSubject($ps)->setTags([$tag])
             ->setScoreGlobal(7)->setScoreDifficulty(7)->setScoreWorkload(7)->setScoreExamDifficulty(7);
         $ps->getProfessor()->addReviewScore(7);
         $em->persist($review);
@@ -268,5 +273,32 @@ final class DataRequestApiTest extends ApiTestCase
         self::assertInstanceOf(\App\Entity\DataRequest::class, $reloadedDataRequest);
         self::assertSame(DataRequestStatus::Resolved, $reloadedDataRequest->getStatus());
         self::assertNotNull($reloadedDataRequest->getIdentityVerifiedBy());
+    }
+
+    public function testAnActionWithoutNoteKeepsThePreviousOne(): void
+    {
+        $client = self::createClient();
+        $client->disableReboot();
+        /** @var EntityManagerInterface $em */
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        /** @var UserPasswordHasherInterface $hasher */
+        $hasher = self::getContainer()->get(UserPasswordHasherInterface::class);
+
+        $id = $client->request('POST', '/api/data_requests', [
+            'headers' => ['Content-Type' => 'application/ld+json'],
+            'body' => json_encode(['type' => 'acceso', 'requesterName' => 'Eva', 'requesterEmail' => 'eva@example.com'], \JSON_THROW_ON_ERROR),
+        ])->toArray()['id'];
+        $adminToken = $this->jwtFor($client, $em, $hasher, 'dr-admin-note@uni.example', ['ROLE_ADMIN']);
+
+        foreach ([['action' => 'move_to_in_review', 'resolutionNote' => 'DNI solicitado'], ['action' => 'verify_identity']] as $body) {
+            $response = $client->request('POST', "/api/data_requests/$id/resolve", [
+                'auth_bearer' => $adminToken,
+                'headers' => ['Content-Type' => 'application/ld+json'],
+                'body' => json_encode($body, \JSON_THROW_ON_ERROR),
+            ]);
+            self::assertResponseIsSuccessful();
+        }
+
+        self::assertSame('DNI solicitado', $response->toArray()['resolutionNote']);
     }
 }

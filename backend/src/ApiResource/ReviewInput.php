@@ -3,10 +3,13 @@
 namespace App\ApiResource;
 
 use App\Entity\ProfessorSubject;
+use App\Entity\ReviewTag;
 use Symfony\Component\Validator\Constraints as Assert;
 
 final class ReviewInput
 {
+    public const int MAX_TAGS = 5;
+
     #[Assert\NotNull]
     public ?ProfessorSubject $professorSubject = null;
 
@@ -74,4 +77,24 @@ final class ReviewInput
     public ?bool $allowsLateSubmissions = null;
     public ?bool $requiresTutoringSessions = null;
     public ?bool $hasRecordedClassesOrOnlineMaterial = null;
+
+    // ── Etiquetas ─────────────────────────────────────────────────────────────
+
+    /**
+     * IRI de ReviewTag, nunca texto libre. Son cadenas y no entidades para que
+     * el tope se valide antes de consultar nada y para responder 422, no 400,
+     * a una etiqueta inexistente (ver ReviewProcessor::resolveTags).
+     *
+     * @var list<string>
+     */
+    #[Assert\Sequentially([
+        new Assert\Count(max: self::MAX_TAGS, maxMessage: 'Puedes elegir como máximo {{ limit }} etiquetas.'),
+        new Assert\All([
+            // Regex da por buenos null y cadena vacía.
+            new Assert\NotBlank(message: 'Etiqueta no válida: elige una del catálogo.'),
+            new Assert\Regex(pattern: ReviewTag::IRI_PATTERN, message: 'Etiqueta no válida: elige una del catálogo.'),
+        ]),
+        new Assert\Unique(message: 'No repitas etiquetas.'),
+    ])]
+    public array $tags = [];
 }

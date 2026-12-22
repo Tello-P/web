@@ -1,26 +1,46 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
 import { listModerationQueue, moderateProfessor, moderateReview } from '../../api/moderation'
+import { errorMessage } from '../../utils/errors'
 import type { ModerationQueueItem } from '../../types/api'
 
 const items = ref<ModerationQueueItem[]>([])
 const loading = ref(true)
+const loadError = ref('')
+const acting = ref(false)
+const actionError = ref<{ key: string; message: string } | null>(null)
+
+const keyOf = (item: ModerationQueueItem) => `${item.type}-${item.id}`
 
 async function load() {
   loading.value = true
-  items.value = await listModerationQueue()
-  loading.value = false
+  loadError.value = ''
+  try {
+    items.value = await listModerationQueue()
+  } catch (e) {
+    loadError.value = errorMessage(e, 'No se pudo cargar la cola de moderación.')
+  } finally {
+    loading.value = false
+  }
 }
 
 onMounted(load)
 
 async function act(item: ModerationQueueItem, action: 'approve' | 'reject' | 'hide' | 'restore' | 'dismiss') {
-  if (item.type === 'professor') {
-    await moderateProfessor(item.id, action)
-  } else if (action === 'hide' || action === 'restore') {
-    await moderateReview(item.id, action)
+  actionError.value = null
+  acting.value = true
+  try {
+    if (item.type === 'professor') {
+      await moderateProfessor(item.id, action)
+    } else if (action === 'hide' || action === 'restore') {
+      await moderateReview(item.id, action)
+    }
+    await load()
+  } catch (e) {
+    actionError.value = { key: keyOf(item), message: errorMessage(e, 'No se pudo completar la acción.') }
+  } finally {
+    acting.value = false
   }
-  await load()
 }
 </script>
 
@@ -30,6 +50,11 @@ async function act(item: ModerationQueueItem, action: 'approve' | 'reject' | 'hi
 
     <p v-if="loading" class="text-center text-gray-500 py-8">Cargando…</p>
 
+    <p v-else-if="loadError" role="alert" class="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">
+      {{ loadError }}
+      <button type="button" class="font-medium underline" @click="load">Reintentar</button>
+    </p>
+
     <div v-else-if="items.length === 0" class="rounded-xl border border-gray-200 bg-white shadow-sm p-10 text-center text-gray-400">
       Cola vacía. No hay elementos pendientes de moderación.
     </div>
@@ -37,7 +62,7 @@ async function act(item: ModerationQueueItem, action: 'approve' | 'reject' | 'hi
     <div v-else class="space-y-3">
       <div
         v-for="item in items"
-        :key="`${item.type}-${item.id}`"
+        :key="keyOf(item)"
         class="rounded-xl border border-gray-200 bg-white shadow-sm p-5 flex items-start justify-between gap-4"
       >
         <div class="space-y-1 min-w-0">
@@ -54,6 +79,7 @@ async function act(item: ModerationQueueItem, action: 'approve' | 'reject' | 'hi
             </span>
           </div>
           <p class="font-medium text-gray-800 truncate">{{ item.summary }}</p>
+          <p v-if="actionError?.key === keyOf(item)" role="alert" class="text-sm text-red-600">{{ actionError.message }}</p>
         </div>
 
         <div class="flex gap-2 shrink-0">
@@ -61,33 +87,47 @@ async function act(item: ModerationQueueItem, action: 'approve' | 'reject' | 'hi
             <!-- Profesor published+needsReview: confirmar (queda activo) o rechazar -->
             <template v-if="item.status === 'published'">
               <button
-                class="rounded-lg bg-green-600 px-3 py-1.5 text-sm text-white hover:bg-green-700 transition"
+                :disabled="acting"
+                class="rounded-lg bg-green-600 px-3 py-1.5 text-sm text-white hover:bg-green-700 transition disabled:opacity-50"
                 @click="act(item, 'dismiss')"
               >Confirmar</button>
               <button
-                class="rounded-lg bg-red-600 px-3 py-1.5 text-sm text-white hover:bg-red-700 transition"
+                :disabled="acting"
+                class="rounded-lg bg-red-600 px-3 py-1.5 text-sm text-white hover:bg-red-700 transition disabled:opacity-50"
                 @click="act(item, 'reject')"
               >Rechazar</button>
             </template>
-            <!-- Profesor pending (legado): aprobar o rechazar -->
-            <template v-else>
+            <!-- Profesor pending: aprobar o rechazar -->
+            <template v-else-if="item.status === 'pending'">
               <button
-                class="rounded-lg bg-green-600 px-3 py-1.5 text-sm text-white hover:bg-green-700 transition"
+                :disabled="acting"
+                class="rounded-lg bg-green-600 px-3 py-1.5 text-sm text-white hover:bg-green-700 transition disabled:opacity-50"
                 @click="act(item, 'approve')"
               >Aprobar</button>
               <button
-                class="rounded-lg bg-red-600 px-3 py-1.5 text-sm text-white hover:bg-red-700 transition"
+                :disabled="acting"
+                class="rounded-lg bg-red-600 px-3 py-1.5 text-sm text-white hover:bg-red-700 transition disabled:opacity-50"
                 @click="act(item, 'reject')"
               >Rechazar</button>
             </template>
+            <button
+              v-else-if="item.status === 'hidden'"
+              :disabled="acting"
+              class="rounded-lg bg-green-600 px-3 py-1.5 text-sm text-white hover:bg-green-700 transition disabled:opacity-50"
+              @click="act(item, 'restore')"
+            >Restaurar</button>
           </template>
           <template v-else>
             <button
-              class="rounded-lg bg-red-600 px-3 py-1.5 text-sm text-white hover:bg-red-700 transition"
+              v-if="item.status === 'published'"
+              :disabled="acting"
+              class="rounded-lg bg-red-600 px-3 py-1.5 text-sm text-white hover:bg-red-700 transition disabled:opacity-50"
               @click="act(item, 'hide')"
             >Ocultar</button>
             <button
-              class="rounded-lg bg-green-600 px-3 py-1.5 text-sm text-white hover:bg-green-700 transition"
+              v-else-if="item.status === 'hidden'"
+              :disabled="acting"
+              class="rounded-lg bg-green-600 px-3 py-1.5 text-sm text-white hover:bg-green-700 transition disabled:opacity-50"
               @click="act(item, 'restore')"
             >Restaurar</button>
           </template>

@@ -61,7 +61,7 @@ export const useAuthStore = defineStore('auth', {
     },
 
     /**
-     * Refresh silencioso al arrancar la app (App.vue, onMounted): el access
+     * Refresh silencioso al arrancar la app (guard del router): el access
      * token en memoria se pierde en cualquier recarga (F5), pero la cookie
      * de refresh sigue viva. Si no hay cookie o ya expiró, falla en
      * silencio — no autenticado, sin mostrar error al usuario.

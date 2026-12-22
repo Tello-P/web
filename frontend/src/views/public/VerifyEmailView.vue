@@ -2,23 +2,29 @@
 import { ref, onMounted } from 'vue'
 import { useRoute } from 'vue-router'
 import { verifyEmail } from '../../api/auth'
+import { errorStatus } from '../../utils/errors'
 
 const route = useRoute()
-const status = ref<'pending' | 'ok' | 'error'>('pending')
+const status = ref<'pending' | 'ok' | 'invalid' | 'failed'>('pending')
 
-onMounted(async () => {
+async function verify() {
   const token = route.query.token as string | undefined
   if (!token) {
-    status.value = 'error'
+    status.value = 'invalid'
     return
   }
+  status.value = 'pending'
   try {
     await verifyEmail(token)
     status.value = 'ok'
-  } catch {
-    status.value = 'error'
+  } catch (e) {
+    const code = errorStatus(e)
+    // Sin respuesta o con un 5xx no se sabe nada del enlace: puede ser bueno.
+    status.value = code === undefined || code >= 500 ? 'failed' : 'invalid'
   }
-})
+}
+
+onMounted(verify)
 </script>
 
 <template>
@@ -42,6 +48,20 @@ onMounted(async () => {
         >
           Ir a iniciar sesión
         </RouterLink>
+      </div>
+    </template>
+
+    <template v-else-if="status === 'failed'">
+      <div class="rounded-xl border border-red-200 bg-red-50 p-8 space-y-4" role="alert">
+        <h1 class="text-xl font-bold text-red-800">No se pudo verificar la cuenta</h1>
+        <p class="text-red-600">Ha habido un problema al comprobar el enlace. Puede que siga siendo válido.</p>
+        <button
+          type="button"
+          class="rounded-lg bg-purple-700 px-6 py-2 text-white font-medium hover:bg-purple-800 transition"
+          @click="verify"
+        >
+          Reintentar
+        </button>
       </div>
     </template>
 

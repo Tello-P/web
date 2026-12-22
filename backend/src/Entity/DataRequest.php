@@ -32,7 +32,7 @@ use Symfony\Component\Uid\Uuid;
     operations: [
         // order: slaDeadline ASC (Sprint 5, I5.2) - cola priorizada por
         // urgencia, lo más cercano a vencer primero.
-        new GetCollection(security: "is_granted('ROLE_ADMIN')", order: ['slaDeadline' => 'ASC']),
+        new GetCollection(security: "is_granted('ROLE_ADMIN')", order: ['slaDeadline' => 'ASC', 'id' => 'ASC']),
         new Get(security: "is_granted('ROLE_ADMIN')"),
         // Público, sin auth (PUBLIC_ACCESS expresado por la ausencia de
         // `security`, igual que University/Professor en GetCollection):

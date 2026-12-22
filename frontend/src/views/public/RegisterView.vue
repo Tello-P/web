@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { ref, useId } from 'vue'
 import { register } from '../../api/auth'
+
+const uid = useId()
 
 const email = ref('')
 const username = ref('')
@@ -43,8 +45,8 @@ async function submit() {
 
       <form class="space-y-4" @submit.prevent="submit">
         <div class="space-y-1">
-          <label class="block text-sm font-medium text-gray-700">Email institucional</label>
-          <input
+          <label :for="`${uid}-email`" class="block text-sm font-medium text-gray-700">Email institucional</label>
+          <input :id="`${uid}-email`"
             v-model="email"
             type="email"
             placeholder="tu@universidad.es"
@@ -54,8 +56,8 @@ async function submit() {
         </div>
 
         <div class="space-y-1">
-          <label class="block text-sm font-medium text-gray-700">Nombre de usuario público</label>
-          <input
+          <label :for="`${uid}-username`" class="block text-sm font-medium text-gray-700">Nombre de usuario público</label>
+          <input :id="`${uid}-username`"
             v-model="username"
             type="text"
             placeholder="miusuario"
@@ -66,8 +68,8 @@ async function submit() {
         </div>
 
         <div class="space-y-1">
-          <label class="block text-sm font-medium text-gray-700">Contraseña</label>
-          <input
+          <label :for="`${uid}-plainPassword`" class="block text-sm font-medium text-gray-700">Contraseña</label>
+          <input :id="`${uid}-plainPassword`"
             v-model="plainPassword"
             type="password"
             placeholder="Mínimo 12 caracteres"

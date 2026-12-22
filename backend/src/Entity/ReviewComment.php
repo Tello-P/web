@@ -31,7 +31,7 @@ use Symfony\Component\Validator\Constraints as Assert;
 #[ORM\Table(name: 'review_comment')]
 #[ApiResource(
     operations: [
-        new GetCollection(),
+        new GetCollection(order: ['id' => 'ASC']),
         new Get(),
         new Post(security: "is_granted('ROLE_USER')", processor: ReviewCommentProcessor::class, input: ReviewCommentInput::class),
         // input + processor también en Put: ver el docblock de

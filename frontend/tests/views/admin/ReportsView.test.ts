@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import ReportsView from '../../../src/views/admin/ReportsView.vue'
 import { collection, reply } from '../../support/server'
-import { server, takeUncaught } from '../../support/context'
-import { report } from '../../support/fixtures'
+import { server } from '../../support/context'
+import { report, withoutNulls } from '../../support/fixtures'
 import { button, buttons, click, mountView, pageText } from '../../support/mount'
 
 const LIST = 'GET /api/reports'
@@ -29,8 +29,9 @@ describe('ReportsView', () => {
     ['Asignatura', { ...none, subject: '/api/subjects/s1' }, 's1'],
     ['Grado', { ...none, degree: '/api/degrees/d1' }, 'd1'],
     ['Reseña', { ...none, review: '/api/reviews/r1' }, 'r1'],
+    ['Comentario', { ...none, reviewComment: '/api/review_comments/c1' }, 'c1'],
   ])('identifica lo denunciado: %s', async (type, target, id) => {
-    server.on(LIST, reply(collection([report(target)])))
+    server.on(LIST, reply(collection([withoutNulls(report(target))])))
     await setup()
     expect(pageText()).toContain(type)
     expect(pageText()).toContain(id)
@@ -38,7 +39,7 @@ describe('ReportsView', () => {
 
   it.each([
     ['nombre_inapropiado', 'Nombre inapropiado'], ['nombre_incorrecto', 'Nombre incorrecto'],
-    ['spam', 'Spam'], ['otro', 'Otro'], ['motivo_nuevo', 'motivo_nuevo'],
+    ['lenguaje_inapropiado', 'Lenguaje inapropiado'], ['spam', 'Spam'], ['otro', 'Otro'], ['motivo_nuevo', 'motivo_nuevo'],
   ])('traduce el motivo %s', async (reason, label) => {
     server.on(LIST, reply(collection([report({ reason, reasonOtherText: 'explicación' })])))
     await setup()
@@ -80,38 +81,24 @@ describe('ReportsView', () => {
     server.on(LIST, reply(collection([report()]))).on(RESOLVE, reply(null, 500))
     const w = await setup()
     await click(w, 'Confirmar')
-    takeUncaught()
     expect(pageText()).toContain('Pendiente')
     expect(button(w, 'Confirmar').attributes('disabled')).toBeUndefined()
   })
 
-  // BUG ReportsView.vue: sin try/finally, "Cargando…" para siempre.
-  it.fails('si la lista no carga, deja de cargar', async () => {
-    server.on(LIST, reply(null, 500))
-    await setup()
+  it('si la lista no carga, lo dice y deja reintentar', async () => {
+    server.sequence(LIST, reply(null, 500), reply(collection([])))
+    const w = await setup()
     expect(pageText()).not.toContain('Cargando…')
+    expect(pageText()).not.toContain('Sin denuncias.')
+    expect(pageText()).toContain('No se pudieron cargar las denuncias.')
+    await click(w, 'Reintentar')
+    expect(pageText()).toContain('Sin denuncias.')
   })
 
-  // BUG ReportsView.vue: try/finally sin catch; el error se pierde.
-  it.fails('si falla, muestra el motivo', async () => {
+  it('si falla, muestra el motivo', async () => {
     server.on(LIST, reply(collection([report()]))).on(RESOLVE, reply({ detail: 'Este report ya está "resolved".' }, 409))
     const w = await setup()
     await click(w, 'Confirmar')
     expect(pageText()).toContain('Este report ya está "resolved".')
-  })
-
-  // BUG ReportsView.vue: el motivo existe en la ficha y en ReportReason.php.
-  it.fails('traduce el motivo lenguaje_inapropiado', async () => {
-    server.on(LIST, reply(collection([report({ reason: 'lenguaje_inapropiado' })])))
-    await setup()
-    expect(pageText()).toContain('Lenguaje inapropiado')
-  })
-
-  // BUG ReportsView.vue: la API denuncia comentarios (Report::reviewComment)
-  // y el admin no ve sobre qué está decidiendo.
-  it.fails('identifica un comentario denunciado', async () => {
-    server.on(LIST, reply(collection([{ ...report(none), reviewComment: '/api/review_comments/c1' }])))
-    await setup()
-    expect(pageText()).toContain('Comentario')
   })
 })

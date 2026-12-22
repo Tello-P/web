@@ -1,18 +1,29 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { RouterLink, RouterView } from 'vue-router'
+import { RouterLink, RouterView, useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from './stores/auth'
 
 const auth = useAuthStore()
+const route = useRoute()
+const router = useRouter()
 const restoring = ref(true)
 
-// Refresh silencioso al arrancar: el access token en memoria se pierde en
-// cualquier recarga de página, pero la cookie HttpOnly de refresh sigue
-// viva. Sin esto, un F5 se percibe como un logout aunque no lo sea.
+// La sesión la restaura el guard del router; hasta la primera ruta resuelta no
+// se sabe qué menú ni qué vista tocan.
 onMounted(async () => {
-  await auth.tryRestoreSession()
-  restoring.value = false
+  try {
+    await router.isReady()
+  } finally {
+    restoring.value = false
+  }
 })
+
+async function leave() {
+  // logout() limpia la sesión al momento; no se espera a la red para salir.
+  const done = auth.logout()
+  if (route.meta.requiresAuth) await router.push({ name: 'search' })
+  await done
+}
 </script>
 
 <template>
@@ -60,7 +71,7 @@ onMounted(async () => {
         <button
           v-if="auth.isAuthenticated"
           class="rounded-lg border border-purple-700 px-3 py-1 text-purple-700 hover:bg-purple-50 transition"
-          @click="auth.logout()"
+          @click="leave"
         >Salir</button>
         <template v-if="!auth.isAuthenticated">
           <RouterLink
