@@ -24,7 +24,7 @@ const go = async (path: string) => {
 }
 
 it('ninguna ruta queda fuera de estas listas', () => {
-  const known = [...PRIVATE, ...ADMIN, ...PUBLIC.map(([p]) => p.replace('p1', ':id'))]
+  const known = [...PRIVATE, ...ADMIN, ...PUBLIC.map(([p]) => p.replace('/no/existe', '/:pathMatch(.*)*').replace('p1', ':id'))]
   expect(router.getRoutes().map((r) => r.path).sort()).toEqual(known.sort())
 })
 
