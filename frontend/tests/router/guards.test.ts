@@ -9,7 +9,7 @@ const ADMIN = ['/admin/catalog', '/admin/moderation', '/admin/reports', '/admin/
 const PUBLIC = [
   ['/', 'search'], ['/browse', 'browse'], ['/login', 'login'], ['/register', 'register'],
   ['/reset-password', 'reset-password'], ['/verify-email', 'verify-email'],
-  ['/professors/p1', 'professor-detail'], ['/403', 'forbidden'],
+  ['/professors/p1', 'professor-detail'], ['/403', 'forbidden'], ['/no/existe', 'not-found'],
 ]
 
 // La primera navegación intenta restaurar la sesión: aquí no hay cookie.

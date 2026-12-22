@@ -61,6 +61,7 @@ const router = createRouter({
       meta: { requiresAuth: true, requiresRole: 'ROLE_ADMIN' },
     },
     { path: '/403', name: 'forbidden', component: () => import('../views/public/ForbiddenView.vue') },
+    { path: '/:pathMatch(.*)*', name: 'not-found', component: () => import('../views/public/NotFoundView.vue') },
   ],
 })
 

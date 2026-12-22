@@ -77,7 +77,10 @@ final class DataRequestResolutionProcessor implements ProcessorInterface
             default => throw new ConflictHttpException(sprintf('Acción desconocida: "%s".', $data->action)),
         };
 
-        $dataRequest->setResolutionNote($data->resolutionNote);
+        // Una acción sin nota no debe borrar la que ya había.
+        if (null !== $data->resolutionNote) {
+            $dataRequest->setResolutionNote($data->resolutionNote);
+        }
 
         $this->entityManager->flush();
 

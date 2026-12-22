@@ -274,4 +274,31 @@ final class DataRequestApiTest extends ApiTestCase
         self::assertSame(DataRequestStatus::Resolved, $reloadedDataRequest->getStatus());
         self::assertNotNull($reloadedDataRequest->getIdentityVerifiedBy());
     }
+
+    public function testAnActionWithoutNoteKeepsThePreviousOne(): void
+    {
+        $client = self::createClient();
+        $client->disableReboot();
+        /** @var EntityManagerInterface $em */
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        /** @var UserPasswordHasherInterface $hasher */
+        $hasher = self::getContainer()->get(UserPasswordHasherInterface::class);
+
+        $id = $client->request('POST', '/api/data_requests', [
+            'headers' => ['Content-Type' => 'application/ld+json'],
+            'body' => json_encode(['type' => 'acceso', 'requesterName' => 'Eva', 'requesterEmail' => 'eva@example.com'], \JSON_THROW_ON_ERROR),
+        ])->toArray()['id'];
+        $adminToken = $this->jwtFor($client, $em, $hasher, 'dr-admin-note@uni.example', ['ROLE_ADMIN']);
+
+        foreach ([['action' => 'move_to_in_review', 'resolutionNote' => 'DNI solicitado'], ['action' => 'verify_identity']] as $body) {
+            $response = $client->request('POST', "/api/data_requests/$id/resolve", [
+                'auth_bearer' => $adminToken,
+                'headers' => ['Content-Type' => 'application/ld+json'],
+                'body' => json_encode($body, \JSON_THROW_ON_ERROR),
+            ]);
+            self::assertResponseIsSuccessful();
+        }
+
+        self::assertSame('DNI solicitado', $response->toArray()['resolutionNote']);
+    }
 }

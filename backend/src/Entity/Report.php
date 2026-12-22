@@ -38,7 +38,7 @@ use Symfony\Component\Uid\Uuid;
 #[ORM\Table(name: 'report')]
 #[ApiResource(
     operations: [
-        new GetCollection(security: "is_granted('ROLE_ADMIN')"),
+        new GetCollection(security: "is_granted('ROLE_ADMIN')", order: ['createdAt' => 'ASC', 'id' => 'ASC']),
         new Get(security: "is_granted('ROLE_ADMIN')"),
         new Post(security: "is_granted('ROLE_USER')", input: ReportInput::class, processor: ReportProcessor::class),
         new Post(

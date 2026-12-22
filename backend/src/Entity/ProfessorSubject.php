@@ -31,7 +31,7 @@ use Symfony\Component\Uid\Uuid;
 #[ApiFilter(SearchFilter::class, properties: ['professor' => 'exact', 'subject' => 'exact'])]
 #[ApiResource(
     operations: [
-        new GetCollection(),
+        new GetCollection(order: ['id' => 'ASC']),
         new Get(),
         new Post(security: "is_granted('ROLE_USER')"),
     ],

@@ -11,7 +11,7 @@ use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 /**
  * I2.1: University pasa de entidad parcial a recurso completo. Escritura
  * (Post/Put/Delete) solo ROLE_ADMIN; lectura abierta pero sin emailDomain
- * (ApiProperty readable: false) para no facilitar enumerar dominios válidos
+ * (salvo admin, que lo necesita para editar) para no facilitar enumerar dominios válidos
  * de registro. Borrar una University con Degrees dependientes debe dar 409
  * (ON DELETE RESTRICT), nunca 500.
  */
@@ -129,5 +129,27 @@ final class UniversityApiTest extends ApiTestCase
         $client->request('DELETE', '/api/universities/'.$university->getId(), ['auth_bearer' => $token]);
 
         self::assertResponseStatusCodeSame(409);
+    }
+
+    public function testOnlyAdminsReadTheEmailDomain(): void
+    {
+        $client = self::createClient();
+        $client->disableReboot();
+        /** @var EntityManagerInterface $em */
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        /** @var UserPasswordHasherInterface $hasher */
+        $hasher = self::getContainer()->get(UserPasswordHasherInterface::class);
+
+        $id = $this->persistUniversity($em, 'solo-admin.example')->getId();
+        $userToken = $this->jwtFor($client, $em, $hasher, 'domain-user@uni.example');
+        $adminToken = $this->jwtFor($client, $em, $hasher, 'domain-admin@uni.example', ['ROLE_ADMIN']);
+
+        // El admin primero: si algo se cacheara, se filtraría a los demás.
+        $data = $client->request('GET', '/api/universities/'.$id, ['auth_bearer' => $adminToken])->toArray();
+        self::assertSame('solo-admin.example', $data['emailDomain']);
+
+        self::assertArrayNotHasKey('emailDomain', $client->request('GET', '/api/universities/'.$id, ['auth_bearer' => $userToken])->toArray());
+        self::assertArrayNotHasKey('emailDomain', $client->request('GET', '/api/universities/'.$id)->toArray());
+        self::assertStringNotContainsString('solo-admin.example', $client->request('GET', '/api/universities')->getContent());
     }
 }

@@ -69,7 +69,7 @@ use Symfony\Component\Validator\Constraints as Assert;
             provider: ProfessorSearchProvider::class,
             output: ProfessorSearchResult::class,
         ),
-        new GetCollection(),
+        new GetCollection(order: ['fullName' => 'ASC', 'id' => 'ASC']),
         new Get(),
         new Post(security: "is_granted('ROLE_USER')", processor: ProfessorProcessor::class),
         new Put(security: "is_granted('ROLE_ADMIN')"),

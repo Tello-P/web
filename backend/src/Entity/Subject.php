@@ -30,7 +30,7 @@ use Symfony\Component\Validator\Constraints as Assert;
 #[ApiResource(
     order: ['year' => 'ASC', 'name' => 'ASC'],
     operations: [
-        new GetCollection(),
+        new GetCollection(order: ['name' => 'ASC', 'id' => 'ASC']),
         new Get(),
         new Post(security: "is_granted('ROLE_USER')", processor: SubjectProcessor::class),
         // processor propio también en Put: mismo problema que en Degree
