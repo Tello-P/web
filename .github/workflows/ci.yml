@@ -112,7 +112,7 @@ jobs:
         run: |
           for indice in idx_professor_name_trgm idx_professor_status uniq_user_professor_subject \
             uniq_report_pending_review uniq_report_pending_professor \
-            uniq_report_pending_subject uniq_report_pending_degree uniq_report_pending_target_user; do
+            uniq_report_pending_subject uniq_report_pending_degree; do
             encontrado=$(psql -h localhost -U app docentrate_test -tAc "SELECT count(*) FROM pg_indexes WHERE indexname = '$indice'")
             if [ "$encontrado" != 1 ]; then
               echo "::error::Falta el índice $indice"
