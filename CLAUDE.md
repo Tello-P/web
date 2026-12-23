@@ -78,7 +78,7 @@ Dominio: `University → Degree → Subject`; `ProfessorSubject` une `Professor`
 9. `ROLE_ADMIN` solo se concede en BD.
 10. La seguridad vive en el backend; los guards del router son solo UX.
 11. Toda escritura pública lleva rate limiter. Los límites base son los de producción; los laxos, en `config/packages/dev/`.
-12. Ningún secreto en ficheros versionados. `.env.dev` gana a `.env.local`.
+12. Ningún secreto en ficheros versionados. `.env.dev` gana a `.env.local`. El historial se reescribió el 23-12-2026 por esto: no fusionar clones anteriores.
 
 ## Trampas
 
@@ -97,7 +97,7 @@ Dominio: `University → Degree → Subject`; `ProfessorSubject` une `Professor`
 
 1. **Que funcione:** bloqueantes técnicos, bugs, etiquetas y tests de frontend.
 2. **Que sea bonito:** rediseño completo con identidad propia. No partir del morado ni de las tarjetas actuales.
-3. **Lanzar:** limpieza del historial, validación jurídica, SMTP real, despliegue.
+3. **Lanzar:** validación jurídica, SMTP real, despliegue.
 
 No adelantar trabajo de una fase posterior sin que lo pida.
 
@@ -119,9 +119,7 @@ Fases 1 y 2 hechas: servidor, diseño y todas las pantallas nuevas. Tests: PHPUn
 ### Bloquea el lanzamiento
 
 - [ ] **Validación jurídica** de `legal/`, incluida la LIA. Preguntar también si se aplica el art. 20.4 de la Ley de Consumidores (reseñas de los últimos 30 días, derecho de respuesta).
-- [ ] Limpiar `APP_SECRET` y `JWT_PASSPHRASE` antiguos del historial (repositorio **público**) con `git filter-repo`. Exige push forzado: pedir permiso expreso antes.
 - [ ] SMTP real sin probar.
-
 - [ ] **Datos del propietario** en `frontend/src/config/legal.ts`: titular, contacto, proveedores, plazos y cómo se acredita la identidad. Sale como «Pendiente» en la web. `validated: true` solo tras la revisión jurídica.
 - [ ] Universidad y grado del piloto, con sus dominios de correo. Precargar el catálogo.
 

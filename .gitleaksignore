@@ -1,0 +1,2 @@
+# Contraseña de la cuenta de fixtures (solo dev/test), no un secreto.
+4a06b26468e26ad5dc571a5e7295f9033d3402aa:e2e/support/env.ts:generic-api-key:12

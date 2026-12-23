@@ -402,10 +402,14 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      # Solo el estado actual: el historial conserva secretos antiguos, ya
-      # rotados, pendientes de limpiar (ver CLAUDE.md).
-      - name: Secretos en el código
-        run: docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.30.1 dir /repo --redact --no-banner
+        with:
+          fetch-depth: 0
+      # El historial entero: borrar un secreto en otro commit no lo quita.
+      - name: Secretos en el código y en el historial
+        run: |
+          docker run --rm -v "$PWD:/repo:ro" ghcr.io/gitleaks/gitleaks:v8.30.1 dir /repo --redact --no-banner
+          docker run --rm -v "$PWD:/repo:ro" -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/repo \
+            ghcr.io/gitleaks/gitleaks:v8.30.1 git /repo --redact --no-banner
       - name: Workflows
         run: docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:latest -color
       - name: Scripts de shell

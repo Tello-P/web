@@ -549,10 +549,10 @@ decían.
 
 | Commit | Qué cambió | Qué se quedó atrás |
 |---|---|---|
-| `4141b53` *sprint 6* | Quitó la verificación por correo y la restricción de dominio universitario | El token de verificación en `User`, la vista `VerifyEmailView` del frontend llamando a una ruta borrada, los tests que exigían 422 y, sobre todo, la política de privacidad y el LIA, que seguían describiendo una verificación inexistente |
-| `2e27509` *cambios en frontend* | Rediseñó el modelo de reseña (fuera texto libre, dentro 33 campos estructurados) | 13 ficheros de test usando métodos eliminados, una llamada a `setDescription()` en el circuito de supresión RGPD —que reventaba con error fatal la única obligación legal con plazo— y el catálogo de etiquetas, que ninguna reseña podía usar hasta que se volvió a enganchar |
-| `2e27509` *cambios en frontend* | Aceptó tal cual un diff autogenerado por Doctrine (`Version20260625191333`, con su `// this up() migration is auto-generated, please modify it to your needs` intacto) | **Cuatro índices borrados sin querer**, entre ellos los dos únicos parciales que impedían denunciar dos veces el mismo contenido. Doctrine propone eliminar todo índice que no encuentre declarado en las entidades, y los índices parciales y GIN no se declaran ahí |
-| `316e0ed` *likes* | Reescribió `ReviewOutputProvider` y eliminó su método estático `map()` | Tres llamadas a ese método en los processors de escritura: **crear, editar y moderar una reseña devolvían error 500**, o sea el camino principal del producto |
+| `32c8541` *sprint 6* | Quitó la verificación por correo y la restricción de dominio universitario | El token de verificación en `User`, la vista `VerifyEmailView` del frontend llamando a una ruta borrada, los tests que exigían 422 y, sobre todo, la política de privacidad y el LIA, que seguían describiendo una verificación inexistente |
+| `e6152f3` *cambios en frontend* | Rediseñó el modelo de reseña (fuera texto libre, dentro 33 campos estructurados) | 13 ficheros de test usando métodos eliminados, una llamada a `setDescription()` en el circuito de supresión RGPD —que reventaba con error fatal la única obligación legal con plazo— y el catálogo de etiquetas, que ninguna reseña podía usar hasta que se volvió a enganchar |
+| `e6152f3` *cambios en frontend* | Aceptó tal cual un diff autogenerado por Doctrine (`Version20260625191333`, con su `// this up() migration is auto-generated, please modify it to your needs` intacto) | **Cuatro índices borrados sin querer**, entre ellos los dos únicos parciales que impedían denunciar dos veces el mismo contenido. Doctrine propone eliminar todo índice que no encuentre declarado en las entidades, y los índices parciales y GIN no se declaran ahí |
+| `2b2cf75` *likes* | Reescribió `ReviewOutputProvider` y eliminó su método estático `map()` | Tres llamadas a ese método en los processors de escritura: **crear, editar y moderar una reseña devolvían error 500**, o sea el camino principal del producto |
 
 ### 10.3 Qué evita que se repita
 
@@ -565,19 +565,16 @@ decían.
 - **Retirar una función es un trabajo completo**: código, tests, documentación y textos legales. Si
   no se termina, lo que queda no es código muerto inofensivo, es documentación falsa.
 
-### 10.4 Los secretos que siguen en el historial
+### 10.4 Los secretos que estuvieron en el historial
 
-`backend/.env` se versionó con `APP_SECRET` y `JWT_PASSPHRASE` reales desde el primer commit de
-código (`632dbed`), y ahí siguen: hoy el fichero los deja vacíos, pero **git conserva todas las
-versiones anteriores**, y quien clone el repositorio se lleva el historial completo.
+`backend/.env` y `.env.dev` se versionaron con `APP_SECRET` y `JWT_PASSPHRASE` reales. El 23 de diciembre
+de 2026 se reescribió el historial con `git filter-repo` para borrarlos, y todos los commits cambiaron de
+identificador. La clave privada JWT nunca se subió.
 
-Esos valores concretos **ya están rotados y no abren nada**. Aun así:
-
-- Si el repositorio llega a ser público, hay que dar por comprometido todo lo que estuvo alguna vez
-  en `.env`, no solo esos dos valores.
-- Vaciar un secreto en el commit siguiente **no lo borra**: solo lo saca del estado actual. Para
-  eliminarlo de verdad hace falta reescribir el historial (`git filter-repo`) y forzar el push, con
-  todo lo que eso implica para cualquier copia ya clonada.
+- **Esos valores se dan por comprometidos para siempre.** El repositorio fue público: no reutilizarlos en
+  ningún entorno.
+- Un clon anterior a esa fecha hay que borrarlo y volver a clonar. Fusionarlo devolvería los secretos.
+- La CI busca secretos en el historial completo, no solo en el estado actual.
 - La contraseña de base de datos de ejemplo (`!ChangeMe!`) sigue en `compose.yaml` como valor por
   defecto de desarrollo. En producción, `compose.prod.yaml` exige `DB_PASS` y falla si no está
   definida, en vez de arrancar con ella.
