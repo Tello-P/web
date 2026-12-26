@@ -3,7 +3,6 @@ import { computed, onMounted } from 'vue'
 import { listUniversities } from '../../api/professors'
 import ThresholdDemo from '../../components/ratings/ThresholdDemo.vue'
 import SiteSearch from '../../components/search/SiteSearch.vue'
-import BaseButton from '../../components/ui/BaseButton.vue'
 import LoadError from '../../components/ui/LoadError.vue'
 import { useLatest } from '../../composables/useLatest'
 
@@ -68,8 +67,7 @@ const crowd = [1, 1, 1, 2, 4, 5, 7, 6, 4, 2]
       <div class="page grid items-center gap-x-16 gap-y-10 py-16 sm:py-20 lg:grid-cols-[1.35fr_1fr]">
         <div>
           <h2 class="text-name font-extrabold tracking-[-0.03em]">Falta tu punto</h2>
-          <p class="mt-4 max-w-[36rem] font-reading text-lead">Con tres notas basta. No se publica tu nombre, ni tu correo, ni la fecha.</p>
-          <BaseButton class="mt-7" variant="inverse" to="/browse">Buscar una asignatura que has cursado</BaseButton>
+          <p class="mt-4 max-w-[36rem] font-reading text-lead">Entra en una asignatura que hayas cursado y pulsa «Escribir una reseña». Con tres notas basta. No se publica tu nombre, ni tu correo, ni la fecha.</p>
         </div>
         <div class="flex gap-2.5 [--dot-color:var(--color-paper)] [--dot:clamp(2.5rem,11vw,4rem)] lg:justify-end" aria-hidden="true">
           <span v-for="i in 4" :key="i" class="dot" /><span class="dot dot-you" />
