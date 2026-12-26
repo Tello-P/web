@@ -2,6 +2,10 @@
 
 namespace App\Tests\Api;
 
+use App\Entity\Degree;
+use App\Entity\Professor;
+use App\Entity\ProfessorSubject;
+use App\Entity\Subject;
 use App\Entity\User;
 use App\Repository\ProfessorRepository;
 use Symfony\Bundle\FrameworkBundle\Console\Application;
@@ -34,8 +38,14 @@ final class LoadDemoCommandTest extends PilotTestCase
         self::assertCount(1, $professors);
         $this->em->clear();
         $summary = $this->api(200, 'GET', '/api/professors/'.$professors[0]->getId().'/summary');
-        self::assertSame([40, 12, 3], array_column($summary['subjects'], 'reviewCount'));
-        self::assertSame(55, $summary['overall']['reviewCount']);
+        self::assertEqualsCanonicalizing([40, 12, 10, 3], array_column($summary['subjects'], 'reviewCount'));
+        self::assertSame(65, $summary['overall']['reviewCount']);
+
+        // Una docente con asignaturas de varios grados y una asignatura con varios docentes.
+        $links = $this->em->getRepository(ProfessorSubject::class);
+        self::assertCount(4, $links->findBy(['professor' => $this->em->getRepository(Professor::class)->findOneBy(['fullName' => 'Paula Quiroga Ortiz'])]));
+        self::assertCount(3, $links->findBy(['subject' => $this->em->getRepository(Subject::class)->findOneBy(['name' => 'Cálculo I'])]));
+        self::assertCount(1, $this->em->getRepository(Degree::class)->findBy(['name' => 'Grado en Matemáticas']));
 
         $check = new CommandTester($application->find('app:professors:recalculate-aggregates'));
         $check->execute([]);

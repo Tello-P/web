@@ -23,8 +23,9 @@ if [ "$(php -r '
 ')" = 0 ]; then
     echo "Cargando datos de prueba…"
     php bin/console doctrine:fixtures:load --no-interaction --quiet
-    php bin/console app:demo:load --quiet
 fi
+# Añade solo lo que falte: una base ya creada recibe los datos nuevos.
+php bin/console app:demo:load --quiet || echo "Sin datos de demostración: faltan la universidad o las cuentas de prueba."
 
 # php-fpm corre como www-data; y lo creado aquí debe ser de quien tiene el
 # repositorio, no de root, o en Linux no podría ni borrarlo.
