@@ -57,7 +57,10 @@ final class ReportCloser
         };
 
         foreach ($this->reports->findBy([$field => $target, 'status' => ReportStatus::Pending]) as $report) {
-            $this->close($report, $status, $admin);
+            // La consulta mira la base: puede traer una ya cerrada en esta petición.
+            if (ReportStatus::Pending === $report->getStatus()) {
+                $this->close($report, $status, $admin);
+            }
         }
     }
 }

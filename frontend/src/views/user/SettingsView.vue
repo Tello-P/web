@@ -2,7 +2,9 @@
 import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { changePassword, deleteAccount } from '../../api/auth'
+import { exportMyData, submitDataRequest } from '../../api/users'
 import BaseButton from '../../components/ui/BaseButton.vue'
+import ChoiceField from '../../components/ui/ChoiceField.vue'
 import LoadError from '../../components/ui/LoadError.vue'
 import NoticeBox from '../../components/ui/NoticeBox.vue'
 import TextField from '../../components/ui/TextField.vue'
@@ -41,6 +43,53 @@ async function savePassword() {
     if (!Object.keys(errors.value).length) failure.value = errorMessage(e, 'No se ha podido cambiar. Vuelve a intentarlo.')
   } finally {
     saving.value = false
+  }
+}
+
+const password = ref('')
+const exporting = ref(false)
+const exportError = ref('')
+const exported = ref(false)
+
+async function download() {
+  exporting.value = true
+  exportError.value = ''
+  exported.value = false
+  try {
+    const data = await exportMyData(password.value)
+    const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }))
+    const link = Object.assign(document.createElement('a'), { href: url, download: 'mis-datos-docentrate.json' })
+    link.click()
+    URL.revokeObjectURL(url)
+    password.value = ''
+    exported.value = true
+  } catch (e) {
+    exportError.value = fieldErrors(e).password ?? errorMessage(e, 'No se han podido descargar. Vuelve a intentarlo.')
+  } finally {
+    exporting.value = false
+  }
+}
+
+const REQUESTS = [{ value: 'rectificacion' as const, text: 'Corregir un dato' }, { value: 'oposicion' as const, text: 'Oponerme a un uso' }]
+const request = ref<(typeof REQUESTS)[number]['value'] | null>(null)
+const message = ref('')
+const asked = ref(false)
+const asking = ref(false)
+const requestDone = ref(false)
+const requestFailure = ref('')
+
+async function ask() {
+  asked.value = true
+  requestFailure.value = ''
+  if (!request.value || !message.value.trim()) return
+  asking.value = true
+  try {
+    await submitDataRequest({ subject: 'account', type: request.value, requesterName: '', requesterEmail: '', message: message.value.trim(), honeypot: '' })
+    requestDone.value = true
+  } catch (e) {
+    requestFailure.value = errorMessage(e, 'No se ha podido enviar. Vuelve a intentarlo.')
+  } finally {
+    asking.value = false
   }
 }
 
@@ -84,6 +133,25 @@ async function remove() {
         <NoticeBox v-if="failure" tone="error">{{ failure }}</NoticeBox>
         <NoticeBox v-if="changed" tone="done">Contraseña cambiada.</NoticeBox>
         <BaseButton type="submit" variant="secondary" :loading="saving">Cambiar contraseña</BaseButton>
+      </form>
+    </section>
+
+    <section class="mt-16 max-w-reading">
+      <h2 class="text-heading font-bold">Mis datos</h2>
+      <p class="mt-3 font-reading text-reading">Descarga un archivo con todo lo que guardamos unido a tu cuenta: correo, universidad, reseñas, denuncias y solicitudes. Te pedimos la contraseña porque ahí sale qué reseñas son tuyas.</p>
+      <form class="mt-5 max-w-md space-y-5" @submit.prevent="download">
+        <TextField v-model="password" label="Tu contraseña" type="password" autocomplete="current-password" required :error="exportError" />
+        <NoticeBox v-if="exported" tone="done">Descargado. Guárdalo en un sitio seguro.</NoticeBox>
+        <BaseButton type="submit" variant="secondary" :loading="exporting">Descargar mis datos</BaseButton>
+      </form>
+
+      <h3 class="mt-10 text-lead font-bold">Otra petición sobre mis datos</h3>
+      <NoticeBox v-if="requestDone" tone="done" class="mt-4">Recibida. Te contestaremos al correo de tu cuenta en un mes como máximo.</NoticeBox>
+      <form v-else novalidate class="mt-4 max-w-md space-y-6" @submit.prevent="ask">
+        <ChoiceField v-model="request" label="¿Qué necesitas?" :options="REQUESTS" :error="asked && !request ? 'Elige qué necesitas.' : ''" />
+        <TextField v-model="message" label="Explícanoslo" multiline maxlength="2000" hint="Solo lo lee quien gestiona la web, sin ver tu correo." :error="asked && !message.trim() ? 'Cuéntanos qué necesitas.' : ''" />
+        <NoticeBox v-if="requestFailure" tone="error">{{ requestFailure }}</NoticeBox>
+        <BaseButton type="submit" variant="secondary" :loading="asking">Enviar petición</BaseButton>
       </form>
     </section>
 

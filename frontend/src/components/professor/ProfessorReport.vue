@@ -5,6 +5,7 @@ import type { ProfessorSummary } from '../../types/ratings'
 import { plural } from '../../utils/ratings'
 import CalculationDialog from '../ratings/CalculationDialog.vue'
 import DotStrip from '../ratings/DotStrip.vue'
+import FewReviewsNotice from '../ratings/FewReviewsNotice.vue'
 import ReportedNotice from '../ratings/ReportedNotice.vue'
 import ScoreFigure from '../ratings/ScoreFigure.vue'
 import BaseButton from '../ui/BaseButton.vue'
@@ -60,26 +61,27 @@ const panel = 'data-[state=inactive]:hidden print:data-[state=inactive]:mt-12 pr
         <TabsTrigger v-for="s in subjects" :key="s.professorSubject" :value="s.professorSubject" :class="trigger">
           <span class="block text-lead font-bold">{{ s.subject.name }}</span>
           <span :class="['block', small]">{{ s.degree.name }}</span>
-          <span class="mt-2.5 block [--dot:8px]"><DotStrip :filled="s.reviewCount" :missing="s.missing" /></span>
+          <span class="mt-2.5 block [--dot:8px]"><DotStrip :filled="s.reviewCount" /></span>
           <span :class="['mt-1.5 block tabular-nums', small]">
-            {{ s.published ? plural(s.reviewCount, 'reseña', 'reseñas') : `${s.reviewCount} de ${summary.minReviews} reseñas` }}
+            {{ s.reviewCount ? plural(s.reviewCount, 'reseña', 'reseñas') : 'Sin reseñas' }}
           </span>
         </TabsTrigger>
         <TabsTrigger v-if="summary.overall && several" :value="OVERALL" :class="trigger">
           <span class="block text-lead font-bold">En conjunto</span>
-          <span :class="['block', small]">Suma de las asignaturas con resumen</span>
+          <span :class="['block', small]">Suma de todas las asignaturas</span>
         </TabsTrigger>
       </TabsList>
 
       <div class="min-w-0">
         <TabsContent v-for="s in subjects" :key="s.professorSubject" :value="s.professorSubject" force-mount :class="panel">
-          <SubjectReport :data="s" :professor="professor.fullName" :min="summary.minReviews" :review-to="reviewTo(s.professorSubject)">
+          <SubjectReport :data="s" :professor="professor.fullName" :min="summary.minReviews">
             <slot v-if="seen.has(s.professorSubject)" name="reviews" :professor-subject="s.professorSubject" />
           </SubjectReport>
         </TabsContent>
         <TabsContent v-if="summary.overall && several" :value="OVERALL" force-mount :class="panel">
           <h2 class="text-title font-bold tracking-tight">En conjunto</h2>
           <p class="mt-1.5 max-w-reading text-body text-ink-soft">Mezcla asignaturas distintas: para elegir, mira antes la que te toca.</p>
+          <FewReviewsNotice class="mt-6" :count="summary.overall.reviewCount" :min="summary.minReviews" />
           <ScoreFigure class="mt-8" wide combined measure="global" :score="summary.overall.scores.global" :count="summary.overall.reviewCount" />
           <div class="mt-10 grid gap-x-12 gap-y-10 md:grid-cols-2">
             <ScoreFigure combined measure="difficulty" :score="summary.overall.scores.difficulty" :count="summary.overall.reviewCount" />

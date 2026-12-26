@@ -31,7 +31,6 @@ export interface PublicReview {
 export interface SubjectSummary {
   professorSubject: string
   reviewCount: number
-  missing: number
   published: boolean
   reported: boolean
   scores: { global: { average: number; distribution: number[] } } | null
@@ -136,7 +135,7 @@ export interface Course {
   link: Resource
 }
 
-/** Igual que ProfessorSubject::MIN_PUBLIC_REVIEWS. */
+/** Con menos se avisa. Igual que ProfessorSubject::FEW_REVIEWS. */
 export const MIN_REVIEWS = 5
 export const SCORES = { scoreGlobal: 8, scoreDifficulty: 5, scoreWorkload: 6 }
 
@@ -290,13 +289,16 @@ export class Factory {
     const requesterEmail = `docente-${uid()}@correo.test`
     const requesterName = `Solicitante ${capital(letters(10))}`
     const { id } = await this.anonymous.json<Resource>('POST', '/api/data_requests', {
+      subject: 'professor',
       type,
       requesterName,
       requesterEmail,
       message: 'Solicitud de la suite E2E',
-      ...(professor && { professor: professor['@id'] }),
+      ...(professor ? { professor: professor['@id'] } : { about: 'Universidad de Pruebas' }),
       honeypot: '',
     })
+    const token = (await waitForLink(this.request, requesterEmail, 'confirmar-solicitud')).split('token=')[1]
+    await this.anonymous.json('POST', '/api/data_requests/confirm', { token })
     return { id, requesterEmail, requesterName }
   }
 }

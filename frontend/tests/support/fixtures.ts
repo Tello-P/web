@@ -32,7 +32,7 @@ export const searchResult = (o: Partial<ProfessorSearchResult> = {}): ProfessorS
 export const ownReview = (o: Partial<OwnReview> = {}): OwnReview => ({
   id: 'r1', publicId: 'pub1', professorSubject: '/api/professor_subjects/ps1',
   professor: { id: 'p1', fullName: 'Marta Ruiz' }, subject: { id: 's1', name: 'Cálculo' },
-  status: 'published', updatedAt: '2026-05-01', academicYear: 2025,
+  status: 'published', availability: 'public', updatedAt: '2026-05-01', academicYear: 2025,
   scoreGlobal: 8, scoreDifficulty: 6, scoreWorkload: 7, tags: [], ...o,
 })
 
@@ -56,7 +56,7 @@ export const report = (o: Partial<Report> = {}): Report => ({
 })
 
 export const dataRequest = (o: Partial<DataRequest> = {}): DataRequest => ({
-  '@id': '/api/data_requests/dr1', id: 'dr1', type: 'supresion', requesterName: 'Marta Ruiz',
+  '@id': '/api/data_requests/dr1', id: 'dr1', subject: 'professor', type: 'supresion', requesterName: 'Marta Ruiz',
   requesterEmail: 'marta@udp.test', requesterMessage: null, professor: '/api/professors/p1', status: 'pending',
-  slaDeadline: '2026-06-30T12:00:00+00:00', resolutionNote: null, ...o,
+  slaDeadline: '2026-06-30T12:00:00+00:00', emailConfirmedAt: '2026-05-02T10:00:00+00:00', resolutionNote: null, ...o,
 })

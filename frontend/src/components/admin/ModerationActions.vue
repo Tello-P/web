@@ -56,8 +56,8 @@ async function act(action: ModerationAction, outcome: string) {
 <template>
   <AdminAction v-if="canApprove" :variant="pending ? 'primary' : 'quiet'" label="Aprobar" :about="name" :run="() => act('approve', `Aprobado: ${name}. Ya es público.`)" />
   <template v-if="isProfessor">
-    <AdminAction v-if="reported && status === 'published'" label="Dejar como está" :about="name" :run="() => act('dismiss', `${name} se queda como estaba y sus denuncias quedan desestimadas.`)" />
-    <AdminAction v-if="status === 'published'" label="Ocultar la ficha" variant="quiet" :about="name" :run="() => act('hide', `La ficha de ${name} está oculta. Puedes restaurarla cuando quieras.`)" />
+    <!-- Denunciada, ocultarla o dejarla como está se decide en la propia denuncia. -->
+    <AdminAction v-if="status === 'published' && !reported" label="Ocultar la ficha" variant="quiet" :about="name" :run="() => act('hide', `La ficha de ${name} está oculta. Puedes restaurarla cuando quieras.`)" />
     <AdminAction v-if="status === 'hidden'" label="Restaurar la ficha" :about="name" :run="() => act('restore', `La ficha de ${name} vuelve a ser pública.`)" />
   </template>
   <AdminAction v-if="canReject" :label="rejectLabel" :variant="pending ? 'secondary' : 'quiet'" :about="name" :confirm="rejection" :run="() => act('reject', `${rejectLabel === 'Retirar' ? 'Retirado' : 'Rechazado'}: ${name}.`)" />

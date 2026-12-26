@@ -155,9 +155,7 @@ class ReviewRepository extends ServiceEntityRepository
 
     /**
      * Lo que puede ver cualquiera: reseñas que cuentan, de un docente, un vínculo,
-     * una asignatura y un grado publicados, y de una pareja con bastantes reseñas que cuentan. El mínimo se comprueba
-     * contando de verdad, no con ProfessorSubject::$reviewCount: un agregado
-     * descuadrado no puede destapar una reseña suelta.
+     * una asignatura y un grado publicados.
      */
     private function publicQueryBuilder(): QueryBuilder
     {
@@ -169,11 +167,9 @@ class ReviewRepository extends ServiceEntityRepository
             ->andWhere(self::counting('r'))
             ->andWhere('p.status = :professorStatus')
             ->andWhere('ps.status = :catalogStatus AND s.status = :catalogStatus AND d.status = :catalogStatus')
-            ->andWhere(sprintf('(SELECT COUNT(sibling.id) FROM %s sibling WHERE sibling.professorSubject = ps AND %s) >= :minReviews', Review::class, self::counting('sibling')))
             ->setParameter('published', ReviewStatus::Published)
             ->setParameter('professorStatus', ProfessorStatus::Published)
-            ->setParameter('catalogStatus', CatalogStatus::Published)
-            ->setParameter('minReviews', ProfessorSubject::MIN_PUBLIC_REVIEWS);
+            ->setParameter('catalogStatus', CatalogStatus::Published);
     }
 
     /** ReviewAggregate::counts() en DQL. Necesita el parámetro :published. */

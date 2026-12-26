@@ -105,6 +105,8 @@ export interface OwnReview extends Partial<Record<QuestionKey, boolean | null>> 
   professor: { id: string; fullName: string }
   subject: { id: string; name: string }
   status: 'published' | 'hidden'
+  /** Qué parte se ha retirado, si se ha retirado algo; `pending` si falta aprobarlo. */
+  availability: 'public' | 'pending' | 'professor' | 'degree' | 'subject' | 'link'
   updatedAt: string
   academicYear: number
   scoreGlobal: number
@@ -160,13 +162,23 @@ export interface Report {
 
 export type DataRequestType = 'acceso' | 'rectificacion' | 'oposicion' | 'supresion' | 'replica'
 
+/** De quién son los datos: docente con ficha, quien tiene cuenta u otra persona. */
+export type DataSubject = 'professor' | 'account' | 'other'
+
 export interface DataRequest {
   '@id': string
   id: string
   type: DataRequestType
   requesterName: string
-  requesterEmail: string
+  requesterEmail?: string | null
   requesterMessage?: string | null
+  subject: DataSubject
+  /** Cómo encontrar sus datos, si no indicó una ficha. */
+  about?: string | null
+  /** IRI de la cuenta, si la envió desde ella. Su correo no se enseña. */
+  account?: string | null
+  emailConfirmedAt?: string | null
+  institutionalEmail?: { university: string; kind: 'student' | 'alumni' | 'staff'; matchesProfessor: boolean } | null
   professor?: string | null
   status: 'pending' | 'in_review' | 'resolved' | 'rejected'
   slaDeadline: string
@@ -175,10 +187,12 @@ export interface DataRequest {
 }
 
 export interface DataRequestPayload {
+  subject: DataSubject
   type: DataRequestType
   requesterName: string
   requesterEmail: string
   message: string
+  about?: string
   /** IRI; el servidor responde igual exista o no. */
   professor?: string
   /** Campo trampa: una persona siempre lo deja vacío. */

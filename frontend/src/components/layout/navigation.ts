@@ -35,6 +35,7 @@ export const footerLinks: { title: string; links: NavLink[] }[] = [
     title: 'Para docentes y tus datos',
     links: [
       { text: 'Soy docente', to: '/para-docentes' },
+      { text: 'Tus datos', to: '/tus-datos' },
       { text: 'Privacidad', to: '/privacidad' },
       { text: 'Aviso legal', to: '/aviso-legal' },
       { text: 'Contacto', to: '/contacto' },

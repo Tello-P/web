@@ -15,6 +15,7 @@ use App\ApiResource\CatalogModerationInput;
 use App\ApiResource\ProfessorReplyInput;
 use App\ApiResource\ProfessorReplyOutput;
 use App\Enum\CatalogStatus;
+use App\Enum\ProfessorStatus;
 use App\Repository\ProfessorSubjectRepository;
 use App\State\CatalogModerationProcessor;
 use App\State\ProfessorReplyDeleteProcessor;
@@ -76,12 +77,8 @@ use Symfony\Component\Validator\Constraints as Assert;
 )]
 class ProfessorSubject implements CatalogItem
 {
-    /**
-     * Reseñas que tienen que contar en una pareja para que se vean su nota, sus
-     * respuestas y las propias reseñas. Con menos, un docente podría deducir
-     * quién ha escrito qué.
-     */
-    public const int MIN_PUBLIC_REVIEWS = 5;
+    /** Con menos reseñas que estas, la web avisa de que la media es poco fiable. */
+    public const int FEW_REVIEWS = 5;
 
     #[ORM\Id, ORM\Column(type: 'uuid', unique: true)]
     #[ORM\GeneratedValue(strategy: 'NONE')]
@@ -99,8 +96,7 @@ class ProfessorSubject implements CatalogItem
     #[Assert\NotNull]
     private Subject $subject;
 
-    // Agregado interno: solo lo escribe ReviewAggregate y nunca se serializa,
-    // porque por debajo de MIN_PUBLIC_REVIEWS delataría una reseña suelta.
+    // Agregado interno: solo lo escribe ReviewAggregate y no se serializa.
     #[ORM\Column(name: 'review_count', options: ['default' => 0])]
     #[ApiProperty(readable: false, writable: false)]
     private int $reviewCount = 0;
@@ -196,11 +192,25 @@ class ProfessorSubject implements CatalogItem
             && CatalogStatus::Published === $this->subject->getDegree()->getStatus();
     }
 
-    /** ¿Tiene bastantes reseñas para enseñar sus cifras? */
+    /**
+     * Qué impide que se vean las reseñas de esta pareja: 'public' si nada,
+     * 'pending' si falta aprobar algo, o la parte retirada ('professor',
+     * 'degree', 'subject' o 'link'). Manda lo retirado: ya no va a aprobarse.
+     */
     #[ApiProperty(readable: false)]
-    public function hasPublicFigures(): bool
+    public function getAvailability(): string
     {
-        return $this->reviewCount >= self::MIN_PUBLIC_REVIEWS;
+        $professor = $this->professor->getStatus();
+        $parts = ['degree' => $this->subject->getDegree()->getStatus(), 'subject' => $this->subject->getStatus(), 'link' => $this->status];
+
+        if (ProfessorStatus::Hidden === $professor || ProfessorStatus::Rejected === $professor) {
+            return 'professor';
+        }
+        if (false !== $withdrawn = array_search(CatalogStatus::Rejected, $parts, true)) {
+            return $withdrawn;
+        }
+
+        return ProfessorStatus::Pending === $professor || \in_array(CatalogStatus::Pending, $parts, true) ? 'pending' : 'public';
     }
 
     /**

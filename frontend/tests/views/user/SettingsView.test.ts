@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises } from '@vue/test-utils'
 import SettingsView from '../../../src/views/user/SettingsView.vue'
 import { useAuthStore } from '../../../src/stores/auth'
@@ -59,5 +59,38 @@ describe('baja', () => {
     expect(router.currentRoute.value.name).toBe('home')
     expect(useAuthStore().isAuthenticated).toBe(false)
     expect(sessionStorage.getItem('docentrate:borrador:usr1:ps1')).toBeNull()
+  })
+})
+
+describe('mis datos', () => {
+  it('los descarga con la contraseña', async () => {
+    const make = vi.fn(() => 'blob:x')
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: make, revokeObjectURL: vi.fn() }))
+    const saved = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    server.sequence('POST /api/me/export', reply({ errors: { password: 'La contraseña no es correcta.' } }, 403), reply({ cuenta: { id: 'usr1' } }))
+    await open()
+    await fill(page(), 'Tu contraseña', 'mal')
+    await send('Descargar mis datos')
+    expect(pageText()).toContain('La contraseña no es correcta.')
+    expect(saved).not.toHaveBeenCalled()
+    await fill(page(), 'Tu contraseña', 'bien')
+    await send('Descargar mis datos')
+    expect(saved).toHaveBeenCalledOnce()
+    expect(pageText()).toContain('Descargado.')
+    saved.mockRestore()
+  })
+
+  it('otra petición va unida a la cuenta', async () => {
+    server.sequence('POST /api/data_requests', networkError(), reply({}, 201))
+    await open()
+    await send('Enviar petición')
+    expect(pageText()).toContain('Elige qué necesitas.')
+    await page().find('input[value=oposicion]').setValue()
+    await fill(page(), 'Explícanoslo', ' No quiero avisos ')
+    await send('Enviar petición')
+    expect(pageText()).toContain('No se ha podido enviar.')
+    await send('Enviar petición')
+    expect(server.bodies('POST /api/data_requests')[1]).toEqual({ subject: 'account', type: 'oposicion', requesterName: '', requesterEmail: '', message: 'No quiero avisos', honeypot: '' })
+    expect(pageText()).toContain('Recibida.')
   })
 })

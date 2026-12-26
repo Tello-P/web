@@ -42,6 +42,7 @@ const button = (page: Page, name: string | RegExp) => page.getByRole('button', {
 
 export const INFO = [
   { path: '/para-docentes', title: 'Para docentes' },
+  { path: '/tus-datos', title: 'Tus datos' },
   { path: '/como-calculamos', title: 'Cómo calculamos la nota' },
   { path: '/como-moderamos', title: 'Cómo moderamos' },
   { path: '/normas', title: 'Normas' },
@@ -109,11 +110,11 @@ export const PAGES: AppPage[] = [
     },
   ),
   at(
-    'ficha-sin-llegar',
+    'ficha-pocas',
     'visitor',
     (s) => professor(s.course.professor, s.short.link.id),
     (s) => s.course.professor.fullName,
-    (page) => expect(page.getByText('2 de 5: faltan 3')).toBeVisible(),
+    (page) => expect(page.getByText(/Solo hay 2\s+reseñas/)).toBeVisible(),
   ),
   at(
     'ficha-conjunto',
@@ -170,6 +171,7 @@ export const PAGES: AppPage[] = [
   at('entrar', 'visitor', '/login?redirect=/mis-resenas', 'Entrar'),
   at('registro', 'visitor', '/register', 'Crear cuenta'),
   at('verificar-sin-token', 'visitor', '/verify-email', 'El enlace ya no sirve'),
+  at('confirmar-solicitud', 'visitor', '/confirmar-solicitud', 'El enlace no es válido'),
   at('recuperar', 'visitor', '/reset-password', 'Recuperar la contraseña'),
   at('recuperar-token', 'visitor', '/reset-password?token=x', 'Elige otra contraseña'),
 

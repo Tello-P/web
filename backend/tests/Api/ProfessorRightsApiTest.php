@@ -2,6 +2,7 @@
 
 namespace App\Tests\Api;
 
+use App\Entity\DataRequest;
 use App\Entity\Professor;
 use App\Entity\ProfessorSubject;
 use App\Enum\ProfessorStatus;
@@ -29,16 +30,25 @@ final class ProfessorRightsApiTest extends PilotTestCase
     private function request(string $type, ?ProfessorSubject $pair, array $extra = []): string
     {
         $data = $this->api(201, 'POST', '/api/data_requests', $extra + [
+            'subject' => 'professor',
             'type' => $type,
             'requesterName' => self::NAME,
             'requesterEmail' => self::EMAIL,
-        ] + (null === $pair ? [] : ['professor' => '/api/professors/'.$pair->getProfessor()->getId()]));
+        ] + (null === $pair ? ['about' => 'Universidad de Pruebas'] : ['professor' => '/api/professors/'.$pair->getProfessor()->getId()]));
 
         return $data['@id'];
     }
 
+    /** Como si hubiera abierto el enlace del acuse. */
+    private function confirm(string $request): void
+    {
+        $this->em->find(DataRequest::class, basename($request))?->confirmEmail();
+        $this->em->flush();
+    }
+
     private function resolve(string $request, string $admin): void
     {
+        $this->confirm($request);
         foreach (['move_to_in_review', 'verify_identity', 'resolve'] as $action) {
             $this->api(200, 'POST', $request.'/resolve', ['action' => $action], $admin);
         }
@@ -62,7 +72,7 @@ final class ProfessorRightsApiTest extends PilotTestCase
         $pair = $this->pair(self::NAME);
         $pair->getProfessor()->setStatus(ProfessorStatus::Hidden);
         $this->em->flush();
-        $body = ['type' => 'acceso', 'requesterName' => 'Ana', 'requesterEmail' => 'ana@example.com', 'message' => 'Mi mensaje'];
+        $body = ['subject' => 'professor', 'type' => 'acceso', 'about' => 'UDP', 'requesterName' => 'Ana', 'requesterEmail' => 'ana@example.com', 'message' => 'Mi mensaje'];
 
         $known = $this->api(201, 'POST', '/api/data_requests', $body + ['professor' => '/api/professors/'.$pair->getProfessor()->getId()]);
         $unknown = $this->api(201, 'POST', '/api/data_requests', $body + ['professor' => '/api/professors/00000000-0000-7000-8000-000000000000']);
@@ -91,12 +101,18 @@ final class ProfessorRightsApiTest extends PilotTestCase
         self::assertSame('Quiero contestar', $this->api(200, 'GET', $request, null, $admin)['requesterMessage']);
         $this->api(200, 'POST', $request.'/resolve', ['action' => 'move_to_in_review'], $admin);
         $this->api(409, 'POST', $request.'/resolve', ['action' => 'resolve'], $admin);
+        // Sin confirmar el correo no se puede acreditar la identidad.
+        $this->api(409, 'POST', $request.'/resolve', ['action' => 'verify_identity'], $admin);
+        self::assertSame(1, preg_match('/confirmar-solicitud\?token=(\w+)/', $mails[0]['text'], $match));
+        $this->api(400, 'POST', '/api/data_requests/confirm', ['token' => 'inventado']);
+        $this->api(204, 'POST', '/api/data_requests/confirm', ['token' => $match[1] ?? '']);
+        $this->api(204, 'POST', '/api/data_requests/confirm', ['token' => $match[1] ?? '']);
         $this->api(200, 'POST', $request.'/resolve', ['action' => 'verify_identity'], $admin);
         $this->api(200, 'POST', $request.'/resolve', ['action' => 'resolve'], $admin);
 
         $public = $this->api(200, 'GET', '/api/professors/'.$pair->getProfessor()->getId());
         self::assertStringNotContainsString('Quiero contestar', json_encode($public, \JSON_THROW_ON_ERROR));
-        $this->api(422, 'POST', '/api/data_requests', ['type' => 'replica', 'requesterName' => 'Ana', 'requesterEmail' => 'ana@example.com', 'message' => str_repeat('a', 2001)]);
+        $this->api(422, 'POST', '/api/data_requests', ['subject' => 'professor', 'about' => 'UDP', 'type' => 'replica', 'requesterName' => 'Ana', 'requesterEmail' => 'ana@example.com', 'message' => str_repeat('a', 2001)]);
     }
 
     public function testOppositionHidesTheProfessorForGood(): void
@@ -162,6 +178,7 @@ final class ProfessorRightsApiTest extends PilotTestCase
         $this->api(201, 'POST', '/api/professors', ['fullName' => 'Ursula Quiñones Roca'], $author);
 
         $request = $this->request('supresion', $pair, ['message' => 'Quiero que se borre todo']);
+        $this->confirm($request);
         foreach (['move_to_in_review', 'verify_identity'] as $action) {
             $this->api(200, 'POST', $request.'/resolve', ['action' => $action, 'resolutionNote' => 'DNI de '.self::NAME], $admin);
         }
@@ -223,7 +240,7 @@ final class ProfessorRightsApiTest extends PilotTestCase
         $professor = (new Professor())->setFullName(self::NAME);
         $this->em->persist($professor);
         $this->em->flush();
-        $request = $this->api(201, 'POST', '/api/data_requests', ['type' => 'supresion', 'requesterName' => self::NAME, 'requesterEmail' => self::EMAIL, 'professor' => '/api/professors/'.$professor->getId()])['@id'];
+        $request = $this->api(201, 'POST', '/api/data_requests', ['subject' => 'professor', 'type' => 'supresion', 'requesterName' => self::NAME, 'requesterEmail' => self::EMAIL, 'professor' => '/api/professors/'.$professor->getId()])['@id'];
 
         $this->resolve($request, $admin);
 

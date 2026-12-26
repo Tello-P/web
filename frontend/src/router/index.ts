@@ -41,6 +41,8 @@ const router = createRouter({
     { path: '/settings', name: 'settings', component: () => import('../views/user/SettingsView.vue'), meta: { ...mine, title: 'Mi cuenta' } },
 
     { path: '/para-docentes', name: 'teachers', component: () => import('../views/info/TeachersView.vue'), meta: { title: 'Para docentes' } },
+    { path: '/tus-datos', name: 'your-data', component: () => import('../views/info/YourDataView.vue'), meta: { title: 'Tus datos' } },
+    { path: '/confirmar-solicitud', name: 'confirm-request', component: () => import('../views/info/ConfirmRequestView.vue'), meta: { title: 'Confirmar la solicitud', noindex: true } },
     { path: '/como-calculamos', name: 'calculation', component: () => import('../views/info/CalculationView.vue'), meta: { title: 'Cómo calculamos la nota' } },
     { path: '/como-moderamos', name: 'moderation-policy', component: () => import('../views/info/ModerationView.vue'), meta: { title: 'Cómo moderamos' } },
     { path: '/normas', name: 'rules', component: () => import('../views/info/RulesView.vue'), meta: { title: 'Normas' } },

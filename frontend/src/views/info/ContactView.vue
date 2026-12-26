@@ -9,6 +9,7 @@ import { legal } from '../../config/legal'
     <ul>
       <li>Hay un dato mal en una ficha o quieres denunciar una reseña: usa «Avísanos» o «Denunciar» en la propia ficha.</li>
       <li>Das clase y quieres responder, corregir u oponerte: <RouterLink to="/para-docentes">Para docentes</RouterLink>.</li>
+      <li>Quieres ver, corregir o borrar tus datos: <RouterLink to="/tus-datos">Tus datos</RouterLink>.</li>
       <li>Falta un docente, una asignatura o un grado: <RouterLink to="/contribute">propón que lo añadamos</RouterLink>.</li>
       <li>No puedes entrar: <RouterLink to="/reset-password">recupera la contraseña</RouterLink>.</li>
     </ul>

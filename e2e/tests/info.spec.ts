@@ -66,9 +66,9 @@ test('la vista previa al compartir no nombra a nadie', async ({ page, seed }) =>
   expect(metas).not.toContain(seed.course.professor.fullName)
 })
 
-test('la portada enseña con un ejemplo por qué hacen falta cinco', async ({ page }) => {
+test('la portada enseña con un ejemplo cuánto pesa una sola opinión', async ({ page }) => {
   await open(page, '/')
-  await expect(page.getByRole('heading', { name: 'Hasta la quinta, silencio' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Una opinión no es una nota' })).toBeVisible()
   await expect(page.locator('html')).toHaveAttribute('lang', 'es')
   await expect(page).toHaveTitle('DocentRate')
 })

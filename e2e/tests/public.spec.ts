@@ -111,7 +111,7 @@ test.describe('Explorar', () => {
     await expect(page.getByRole('heading', { name: 'Segundo curso' })).toBeVisible()
     await main.getByRole('link', { name: subject.name }).click()
     await expect(title).toHaveText(subject.name)
-    await expect(main.getByRole('link', { name: professor.fullName })).toContainText('Aún sin resumen')
+    await expect(main.getByRole('link', { name: professor.fullName })).toContainText('Aún sin reseñas')
 
     await page.goBack()
     await expect(title).toHaveText(degree.name)

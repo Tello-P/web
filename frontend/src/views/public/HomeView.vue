@@ -21,7 +21,7 @@ const crowd = [1, 1, 1, 2, 4, 5, 7, 6, 4, 2]
     <section class="page grid gap-x-10 gap-y-10 pt-8 sm:pt-14 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,1fr)] lg:pt-16">
       <div class="lg:pb-24">
         <h1 class="text-display font-extrabold tracking-[-0.035em]">Cómo da clase quien te va a dar clase</h1>
-        <p class="mt-6 max-w-[34rem] font-reading text-lead">Lo cuentan quienes ya han pasado por clase, asignatura por asignatura y con su correo de la universidad comprobado.</p>
+        <p class="mt-6 max-w-[34rem] font-reading text-lead">Lo cuentan estudiantes que ya han cursado la asignatura. Comprobamos por su correo que son de esa universidad.</p>
         <SiteSearch class="mt-8 max-w-[36rem]" />
       </div>
       <div class="flex flex-col justify-end" aria-hidden="true">
@@ -40,9 +40,9 @@ const crowd = [1, 1, 1, 2, 4, 5, 7, 6, 4, 2]
 
     <section class="page mt-24 grid items-center gap-x-16 gap-y-8 lg:mt-32 lg:grid-cols-[1fr_1.5fr]">
       <div>
-        <h2 class="text-name font-extrabold tracking-[-0.03em]">Hasta la quinta, silencio</h2>
-        <p class="mt-5 max-w-reading font-reading text-reading">Tres opiniones no son una nota. Por eso cada asignatura espera a tener cinco reseñas antes de enseñar nada, y así tampoco se adivina quién ha escrito.</p>
-        <p class="mt-3 max-w-reading font-reading text-reading">Pruébalo: añade reseñas y mira cuándo aparece la nota.</p>
+        <h2 class="text-name font-extrabold tracking-[-0.03em]">Una opinión no es una nota</h2>
+        <p class="mt-5 max-w-reading font-reading text-reading">La media sale desde la primera reseña, pero con pocas te lo avisamos: una sola persona puede moverla mucho. Por eso enseñamos siempre cuántas hay y qué nota ha puesto cada una.</p>
+        <p class="mt-3 max-w-reading font-reading text-reading">Pruébalo: añade reseñas y mira cómo cambia la nota.</p>
         <p class="mt-5"><RouterLink class="link font-semibold" to="/como-calculamos">Cómo calculamos la nota</RouterLink></p>
       </div>
       <ThresholdDemo />

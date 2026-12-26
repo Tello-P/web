@@ -82,14 +82,14 @@ final class ProfessorSummaryApiTest extends ApiTestCase
 
         $subject = $data['subjects'][0];
         self::assertSame([
-            'professorSubject', 'subject', 'degree', 'university', 'reported', 'reviewCount', 'missing', 'published',
+            'professorSubject', 'subject', 'degree', 'university', 'reported', 'reviewCount', 'published',
             'scores', 'questions', 'attendance', 'tags', 'academicYears', 'reply',
         ], array_keys($subject));
         self::assertSame('/api/professor_subjects/'.$pair->getId(), $subject['professorSubject']);
         self::assertSame(['id' => (string) $pair->getSubject()->getId(), 'name' => 'Álgebra', 'year' => 1], $subject['subject']);
         self::assertSame(['id' => (string) $this->degree->getId(), 'name' => 'Grado de Reseñas'], $subject['degree']);
         self::assertSame(['id' => (string) $this->university->getId(), 'name' => 'Universidad de Reseñas', 'acronym' => 'UDR'], $subject['university']);
-        self::assertSame([6, 0, true], [$subject['reviewCount'], $subject['missing'], $subject['published']]);
+        self::assertSame([6, true], [$subject['reviewCount'], $subject['published']]);
         self::assertSame($data['overall']['scores'], $subject['scores']);
         self::assertSame(['average' => 5, 'distribution' => [0, 0, 0, 0, 6, 0, 0, 0, 0, 0]], $subject['scores']['difficulty']);
         self::assertCount(10, $subject['questions']);
@@ -103,59 +103,32 @@ final class ProfessorSummaryApiTest extends ApiTestCase
         self::assertSame(['average' => 7.3, 'reviewCount' => 6], $this->rating($pair));
     }
 
-    /** Todo lo que se dice de una pareja con menos de 5: cuántas hay y cuántas faltan. */
-    public function testBelowFiveOnlyTheCountIsPublic(): void
-    {
-        $pair = $this->pair($this->professor(), [10, 10, 10, 10]);
-        $tag = (new ReviewTag())->setName('Delatora '.uniqid());
-        $this->em->persist($tag);
-        $this->reviewsOf($pair)[0]->setTags([$tag])->setExplainsWell(true)->setAttendance(Attendance::Counts);
-        $this->em->flush();
-
-        foreach ([null, $this->login('curioso'), $this->login('jefa', 'ROLE_ADMIN')] as $token) {
-            $data = $this->summary($pair, $token);
-            self::assertArrayHasKey('overall', $data, 'null se envía, no se omite.');
-            self::assertNull($data['overall']);
-            $subject = $data['subjects'][0];
-            self::assertSame([4, 1, false], [$subject['reviewCount'], $subject['missing'], $subject['published']]);
-            foreach (['scores', 'questions', 'attendance', 'tags', 'academicYears', 'reply'] as $key) {
-                self::assertArrayHasKey($key, $subject);
-                self::assertNull($subject[$key], $key);
-            }
-            self::assertNull($this->rating($pair, $token));
-        }
-    }
-
-    public function testSubtractingSubjectsFromOverallGivesNothing(): void
+    public function testTheAverageIsPublicFromTheFirstReview(): void
     {
         $professor = $this->professor();
-        $published = $this->pair($professor, [6, 6, 6, 6, 6]);
-        $almost = $this->pair($professor, [1, 1, 1, 1], 'Cálculo');
-        $single = $this->pair($professor, [10], 'Física');
+        $single = $this->pair($professor, [10]);
+        $two = $this->pair($professor, [4, 6], 'Cálculo');
         $empty = $this->pair($professor, [], 'Química');
 
-        $data = $this->summary($published);
-        $subjects = array_column($data['subjects'], null, 'professorSubject');
-        self::assertCount(4, $subjects);
-        self::assertSame($subjects['/api/professor_subjects/'.$published->getId()]['scores'], $data['overall']['scores']);
-        self::assertSame(5, $data['overall']['reviewCount']);
-        self::assertSame(['average' => 6, 'reviewCount' => 5], $this->rating($published));
-        foreach ([[$almost, 4], [$single, 1], [$empty, 0]] as [$pair, $count]) {
-            $subject = $subjects['/api/professor_subjects/'.$pair->getId()];
-            self::assertSame([$count, 5 - $count, null], [$subject['reviewCount'], $subject['missing'], $subject['scores']]);
-        }
-
-        // Con dos publicadas, la general es la suma exacta de lo que ya se ve.
-        $second = $this->pair($professor, [8, 8, 8, 8, 8], 'Óptica');
-        $data = $this->summary($second);
-        $sum = array_fill(0, 10, 0);
-        foreach ($data['subjects'] as $subject) {
-            foreach ($subject['scores']['global']['distribution'] ?? [] as $i => $n) {
-                $sum[$i] += $n;
+        foreach ([null, $this->login('curioso')] as $token) {
+            $data = $this->summary($single, $token);
+            $subjects = array_column($data['subjects'], null, 'professorSubject');
+            foreach ([[$single, 1, 10], [$two, 2, 5]] as [$pair, $count, $average]) {
+                $subject = $subjects['/api/professor_subjects/'.$pair->getId()];
+                self::assertSame([$count, true, $average], [$subject['reviewCount'], $subject['published'], $subject['scores']['global']['average']]);
             }
+
+            // Sin reseñas no hay nota: nunca un 0.
+            $subject = $subjects['/api/professor_subjects/'.$empty->getId()];
+            self::assertSame([0, false], [$subject['reviewCount'], $subject['published']]);
+            foreach (['scores', 'questions', 'attendance', 'tags', 'academicYears', 'reply'] as $key) {
+                self::assertArrayHasKey($key, $subject, 'null se envía, no se omite.');
+                self::assertNull($subject[$key], $key);
+            }
+
+            self::assertSame(3, $data['overall']['reviewCount']);
+            self::assertSame(['average' => 6.7, 'reviewCount' => 3], $this->rating($single, $token));
         }
-        self::assertSame($sum, $data['overall']['scores']['global']['distribution']);
-        self::assertSame(['average' => 7, 'reviewCount' => 10], $this->rating($second));
     }
 
     public function testHiddenDeletedAndBannedReviewsNeverCount(): void
@@ -175,22 +148,16 @@ final class ProfessorSummaryApiTest extends ApiTestCase
         self::assertSame([0, 0, 0, 0, 5, 0, 0, 0, 0, 0], $data['overall']['scores']['global']['distribution']);
         self::assertSame(5, $data['subjects'][0]['reviewCount']);
         self::assertSame(['average' => 5, 'reviewCount' => 5], $this->rating($pair));
-
-        // Una menos y la pareja deja de enseñar cifras.
-        $this->call('POST', '/api/reviews/'.$reviews[0]->getId().'/moderate', $admin, ['action' => 'hide']);
-        self::assertNull($this->summary($pair)['overall']);
-        self::assertSame(4, $this->summary($pair)['subjects'][0]['reviewCount']);
-        self::assertNull($this->rating($pair));
     }
 
-    public function testAStaleAggregateDoesNotOpenTheSummary(): void
+    public function testTheSummaryIsCountedAndDoesNotTrustTheStoredAggregate(): void
     {
-        $pair = $this->pair($this->professor(), [9, 9, 9, 9, 9]);
+        $pair = $this->pair($this->professor(), [9, 9]);
         $this->reviewsOf($pair)[0]->setStatus(ReviewStatus::Hidden);
         $this->em->flush();
 
-        self::assertNull($this->summary($pair)['overall']);
-        self::assertSame(4, $this->summary($pair)['subjects'][0]['reviewCount']);
+        self::assertSame(1, $this->summary($pair)['overall']['reviewCount']);
+        self::assertSame(1, $this->summary($pair)['subjects'][0]['reviewCount']);
     }
 
     public function testOnlyPublishedProfessorsHaveSummaryAndRating(): void
@@ -216,7 +183,7 @@ final class ProfessorSummaryApiTest extends ApiTestCase
         foreach (['/api/professor_subjects/'.$pair->getId(), '/api/professor_subjects?professor='.$professor->getId(), '/api/professors/'.$professor->getId(), '/api/professors', '/api/professors/search?name=Ada', '/api/subjects', '/api/degrees'] as $url) {
             foreach ([null, $student] as $token) {
                 $body = $this->call('GET', $url, $token)->getContent();
-                self::assertDoesNotMatchRegularExpression('/reviewCount|sumScore|globalRating|publicFigures|reply/i', $body, $url);
+                self::assertDoesNotMatchRegularExpression('/sumScore|globalRating|availability|reply/i', $body, $url);
             }
         }
 

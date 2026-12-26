@@ -5,8 +5,10 @@ namespace App\State;
 use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\ProcessorInterface;
 use App\Entity\User;
+use App\Repository\DataRequestRepository;
 use App\Repository\ReportRepository;
 use App\Repository\ReviewRepository;
+use App\Service\ProfessorErasure;
 use App\Service\ReviewAggregate;
 use Doctrine\ORM\EntityManagerInterface;
 use Symfony\Component\HttpKernel\Exception\ConflictHttpException;
@@ -40,6 +42,7 @@ final class UserDeletionProcessor implements ProcessorInterface
         private readonly ReviewRepository $reviews,
         private readonly ReviewAggregate $aggregate,
         private readonly ReportRepository $reports,
+        private readonly DataRequestRepository $dataRequests,
     ) {
     }
 
@@ -61,6 +64,9 @@ final class UserDeletionProcessor implements ProcessorInterface
         }
 
         $this->reports->forgetContactOf($data);
+        foreach ($this->dataRequests->findBy(['account' => $data]) as $request) {
+            ProfessorErasure::forget($request);
+        }
         $data->anonymize();
 
         $this->entityManager->flush();

@@ -14,7 +14,7 @@ import { legal } from '../../config/legal'
       <li><strong>Correo de la universidad:</strong> para entrar y comprobar que estudias allí. No sale en la web ni lo ve quien administra.</li>
       <li><strong>Universidad:</strong> se deduce del correo. Sirve para que solo reseñes en la tuya.</li>
       <li><strong>Contraseña:</strong> guardamos un resumen cifrado, no la contraseña. Al elegirla comprobamos que no aparezca en filtraciones conocidas.</li>
-      <li><strong>Tus reseñas y los «Útil»:</strong> en público salen sin autor ni fecha. Por dentro siguen unidas a tu cuenta, para que puedas cambiarlas y para poder moderar.</li>
+      <li><strong>Tus reseñas y los «Útil»:</strong> en público salen sin autor ni fecha. Por dentro siguen unidas a tu cuenta, para que puedas cambiarlas y para poder moderar. Si una asignatura tiene muy pocas, tu docente podría imaginar cuál es la tuya.</li>
     </ul>
     <p>Lo que contestas en el formulario se guarda en tu navegador mientras tengas abierta la pestaña, para que no lo pierdas. Se borra al publicar, al salir o al cerrarla.</p>
 
@@ -40,6 +40,6 @@ import { legal } from '../../config/legal'
     <p>Alojamiento: <PendingValue :value="legal.hostingProvider" what="proveedor" />. Envío de correo: <PendingValue :value="legal.emailProvider" what="proveedor" />. Fuera del Espacio Económico Europeo: <PendingValue :value="legal.transfersOutsideEea" what="si hay transferencias" />.</p>
 
     <h2>Tus derechos</h2>
-    <p>Acceso, rectificación, supresión, oposición, portabilidad y limitación. Con cuenta, puedes darte de baja tú mismo. Para lo demás, usa el <RouterLink to="/para-docentes#solicitud">formulario de solicitudes</RouterLink>; contestamos en un mes como máximo. También puedes reclamar ante la <a href="https://www.aepd.es/">Agencia Española de Protección de Datos</a>.</p>
+    <p>Acceso, rectificación, supresión, oposición, portabilidad y limitación. Con cuenta, descarga tus datos o date de baja en <RouterLink to="/settings">Mi cuenta</RouterLink>. En los demás casos, empieza por <RouterLink to="/tus-datos">Tus datos</RouterLink>: antes de darte nada comprobamos que eres tú, y contestamos en un mes como máximo. También puedes reclamar ante la <a href="https://www.aepd.es/">Agencia Española de Protección de Datos</a>.</p>
   </InfoPage>
 </template>

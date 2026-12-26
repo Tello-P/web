@@ -10,7 +10,7 @@ defineProps<{ min: number }>()
     <div class="space-y-4 font-reading text-reading">
       <p><strong>Cada punto es un estudiante</strong> que ha entrado con su correo de la universidad y declara haber cursado la asignatura con este docente. Cada persona cuenta una vez por asignatura.</p>
       <p>La nota es la media simple, sin ponderar ni corregir. El triángulo la señala bajo el eje.</p>
-      <p>Hasta que una asignatura reúne {{ min }} reseñas no se publica ni la nota ni las respuestas.</p>
+      <p>La enseñamos desde la primera reseña. Con menos de {{ min }} te avisamos, porque cada una la mueve mucho.</p>
       <p>Las preguntas son opcionales, así que cada una dice cuántos contestaron. Es la opinión de quienes han participado, no de toda la clase.</p>
     </div>
   </BaseDialog>

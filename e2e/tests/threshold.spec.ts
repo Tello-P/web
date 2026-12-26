@@ -1,5 +1,4 @@
 import { test, expect } from '../support/fixtures'
-import { MIN_REVIEWS } from '../support/api'
 import { choose, field, open, openAs } from '../support/ui'
 import type { Page } from '@playwright/test'
 
@@ -7,29 +6,27 @@ const tab = (page: Page, name: string) => page.getByRole('tab', { name })
 const reviews = (page: Page) =>
   page.getByRole('listitem').filter({ has: page.getByRole('heading', { name: /^Curso/ }) })
 
-test('con cuatro reseñas no se enseña nada; con la quinta, el resumen y las reseñas', async ({ page, make }) => {
+test('la media sale desde la primera reseña, con aviso hasta que hay cinco', async ({ page, make }) => {
   const { professor, link } = await make.course()
-  await make.fill(link, [2, 9, 9, 10])
-
   await open(page, `/professors/${professor.id}`)
-  await expect(page.getByText('4 de 5: falta 1')).toBeVisible()
-  await expect(page.getByText(/estudiantes verificados/)).toHaveCount(0)
-  await expect(reviews(page)).toHaveCount(0)
+  await expect(page.getByRole('heading', { name: 'Aún no hay reseñas' })).toBeVisible()
+  await expect(page.getByRole('figure')).toHaveCount(0)
+  // Una sola forma de reseñar.
+  await expect(page.getByRole('link', { name: /reseña/i }).filter({ hasNotText: 'Mis' })).toHaveCount(1)
 
-  const before = await make.summary(professor)
-  expect(before.overall).toBeNull()
-  expect(before.subjects[0]).toMatchObject({ reviewCount: 4, missing: 1, published: false, scores: null })
-  expect(await make.reviewsOf(professor)).toEqual([])
-  expect((await make.anonymous.json<object>('GET', `/api/professors/${professor.id}`)) as object).not.toHaveProperty(
-    'rating',
-  )
+  await make.fill(link, [2])
+  await page.reload()
+  await expect(page.getByText(/Solo hay 1\s+reseña/)).toBeVisible()
+  await expect(page.getByRole('figure').first()).toContainText(/2,0\s*\/\s*10/)
+  await expect(reviews(page)).toHaveCount(1)
 
   const authors = await make.reviewers()
-  await make.review(authors[4], link, { scoreGlobal: 10 })
+  for (const [i, scoreGlobal] of [9, 9, 10, 10].entries()) await make.review(authors[i + 1], link, { scoreGlobal })
   await page.reload()
   // (2 + 9 + 9 + 10 + 10) / 5
   await expect(page.getByRole('figure').first()).toContainText(/8,0\s*\/\s*10/)
   await expect(page.getByRole('figure').first()).toContainText(/5\s+estudiantes verificados/)
+  await expect(page.getByText(/Solo hay/)).toHaveCount(0)
   await expect(reviews(page)).toHaveCount(5)
   expect((await make.summary(professor)).subjects[0].scores?.global).toEqual({
     average: 8,
@@ -37,20 +34,10 @@ test('con cuatro reseñas no se enseña nada; con la quinta, el resumen y las re
   })
 })
 
-test('si vuelve a bajar de cinco, desaparecen a la vez cifras y reseñas', async ({ page, make }) => {
-  const { professor, reviews: created } = await make.published()
-  const [author] = await make.reviewers()
-  await author.api.json('DELETE', `/api/reviews/${created[0].id}`)
-  await open(page, `/professors/${professor.id}`)
-  await expect(page.getByText('4 de 5: falta 1')).toBeVisible()
-  await expect(page.getByRole('figure')).toHaveCount(0)
-  expect(await make.reviewsOf(professor)).toEqual([])
-  expect((await make.summary(professor)).overall).toBeNull()
-})
-
-test('una reseña que no es pública responde igual que una inventada', async ({ make }) => {
+test('una reseña retirada responde igual que una inventada', async ({ make }) => {
   const { link } = await make.course()
   const [review] = await make.fill(link, [5])
+  await make.moderate('reviews', review.id, 'hide')
   const reader = await make.student()
   for (const id of [review.publicId, '7e57ab1e-0000-4000-8000-000000000000']) {
     expect((await make.anonymous.raw('GET', `/api/reviews/${id}`)).status()).toBe(404)
@@ -60,25 +47,24 @@ test('una reseña que no es pública responde igual que una inventada', async ({
   }
 })
 
-test('«En conjunto» suma solo las asignaturas que llegan a cinco', async ({ page, seed, make }) => {
+test('«En conjunto» suma todas las asignaturas', async ({ page, seed, make }) => {
   const { professor, subject } = seed.course
   await open(page, `/professors/${professor.id}`)
-  await expect(tab(page, seed.short.subject.name)).toContainText(`2 de ${MIN_REVIEWS} reseñas`)
+  await expect(tab(page, seed.short.subject.name)).toContainText(/2\s+reseñas/)
   await tab(page, 'En conjunto').click()
   await expect(page).toHaveURL(/asignatura=conjunto/)
   const panel = page.getByRole('tabpanel', { name: 'En conjunto' })
-  await expect(panel).toContainText(/10\s+reseñas de estudiantes verificados/)
-  // (40 + 27) / 10: las dos notas de la asignatura corta no entran.
-  await expect(panel.getByRole('figure').first()).toContainText(/6,7\s*\/\s*10/)
+  await expect(panel).toContainText(/12\s+reseñas de estudiantes verificados/)
+  // (40 + 27 + 11) / 12
+  await expect(panel.getByRole('figure').first()).toContainText(/6,5\s*\/\s*10/)
 
   const summary = await make.summary(professor)
-  expect(summary.overall).toMatchObject({ reviewCount: 10 })
+  expect(summary.overall).toMatchObject({ reviewCount: 12 })
   expect(summary.subjects.find((s) => s.professorSubject === seed.short.link['@id'])).toMatchObject({
     reviewCount: 2,
-    scores: null,
+    published: true,
   })
-  // El filtro tampoco ofrece la que no llega.
-  await expect(field(page, 'Asignatura', panel).locator('option')).toHaveCount(3)
+  await expect(field(page, 'Asignatura', panel).locator('option')).toHaveCount(4)
   await choose(field(page, 'Asignatura', panel), subject.name)
   await expect(panel.getByText('Has visto las 5')).toBeVisible()
 })

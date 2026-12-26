@@ -20,6 +20,7 @@ interface Case {
 
 const reviewPayload = { professorSubject: '/api/professor_subjects/ps1', scoreGlobal: 8 } as ReviewInput
 const claim = {
+  subject: 'professor' as const,
   type: 'replica' as const, requesterName: 'M', requesterEmail: 'm@udp.test',
   message: 'x', professor: '/api/professors/p1', honeypot: '',
 }
@@ -42,6 +43,8 @@ const suites: Record<string, { module: object; cases: Case[] }> = {
       { name: 'getMe', run: () => users.getMe(), route: 'GET /api/me', returns: 'data' },
       { name: 'listMyProposals', run: () => users.listMyProposals(), route: 'GET /api/me/proposals', returns: 'member' },
       { name: 'submitReport', run: () => users.submitReport({ review: 'pub1' }, { reason: 'other', reasonOtherText: 'x', honeypot: '' }), route: 'POST /api/reports', body: { review: 'pub1', reason: 'other', reasonOtherText: 'x', honeypot: '' }, returns: 'void' },
+      { name: 'confirmDataRequest', run: () => users.confirmDataRequest('tok'), route: 'POST /api/data_requests/confirm', body: { token: 'tok' }, returns: 'void' },
+      { name: 'exportMyData', run: () => users.exportMyData('clave'), route: 'POST /api/me/export', body: { password: 'clave' }, returns: 'data' },
       { name: 'submitDataRequest', run: () => users.submitDataRequest(claim), route: 'POST /api/data_requests', body: claim, returns: 'void' },
     ],
   },

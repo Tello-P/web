@@ -93,7 +93,7 @@ test('la API responde 401 al visitante y 403 al estudiante en todo lo de adminis
   expect(await statuses(make.anonymous, calls)).toEqual(all(calls, 401))
   expect(await statuses(seed.reader.api, calls)).toEqual(all(calls, 403))
   // Nada ha cambiado.
-  expect((await make.summary(professor)).overall).toMatchObject({ reviewCount: 10 })
+  expect((await make.summary(professor)).overall).toMatchObject({ reviewCount: 12 })
 })
 
 test('la API exige sesión para lo propio y para contribuir', async ({ make, seed }) => {

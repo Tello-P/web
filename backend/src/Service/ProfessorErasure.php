@@ -60,6 +60,39 @@ final class ProfessorErasure
         }
     }
 
+    /**
+     * Supresión de quien no tiene ficha ni cuenta: lo único suyo es el correo que
+     * dejó en denuncias y solicitudes, y lo que escribió en ellas.
+     */
+    public function eraseContact(DataRequest $resolved): void
+    {
+        $email = mb_strtolower($resolved->getRequesterEmail());
+
+        foreach ($this->reports->findAll() as $report) {
+            if ($email === mb_strtolower($report->getContactEmail() ?? '')) {
+                $report->setContactEmail(null)->setReasonOtherText(null);
+            }
+        }
+        foreach ($this->dataRequests->findAll() as $request) {
+            // Una pendiente sobre una ficha se atiende aparte.
+            if ($request !== $resolved && \in_array($request->getStatus(), [DataRequestStatus::Pending, DataRequestStatus::InReview], true)) {
+                continue;
+            }
+            if ($email === mb_strtolower($request->getRequesterEmail())) {
+                self::forget($request);
+            }
+        }
+    }
+
+    public static function forget(DataRequest $request): void
+    {
+        $request->setRequesterName(self::ERASED_REQUESTER)
+            ->setRequesterEmail('')
+            ->setRequesterMessage(null)
+            ->setAbout(null)
+            ->setResolutionNote(null);
+    }
+
     private function eraseProfessor(Professor $professor): void
     {
         // Rejected y no Hidden: de ahí no se puede volver a publicar.
@@ -165,6 +198,9 @@ final class ProfessorErasure
                 if (SuppressedNames::mentions($request->getRequesterMessage(), $name)) {
                     $request->setRequesterMessage(null);
                 }
+                if (SuppressedNames::mentions($request->getAbout(), $name)) {
+                    $request->setAbout(null);
+                }
                 if (SuppressedNames::mentions($request->getResolutionNote(), $name)) {
                     $request->setResolutionNote(null);
                 }
@@ -182,10 +218,7 @@ final class ProfessorErasure
                     ->setResolvedAt(new \DateTimeImmutable());
             }
 
-            $request->setRequesterName(self::ERASED_REQUESTER)
-                ->setRequesterEmail('')
-                ->setRequesterMessage(null)
-                ->setResolutionNote(null);
+            self::forget($request);
         }
     }
 }

@@ -6,14 +6,14 @@ import { ATTENDANCE, QUESTION_GROUPS } from '../../utils/ratings'
 import AnswerSummary from '../ratings/AnswerSummary.vue'
 import CalculationDialog from '../ratings/CalculationDialog.vue'
 import DotStrip from '../ratings/DotStrip.vue'
+import FewReviewsNotice from '../ratings/FewReviewsNotice.vue'
 import ReplyNote from '../ratings/ReplyNote.vue'
 import ReportedNotice from '../ratings/ReportedNotice.vue'
-import ReviewProgress from '../ratings/ReviewProgress.vue'
 import ScoreFigure from '../ratings/ScoreFigure.vue'
-import BaseButton from '../ui/BaseButton.vue'
+import EmptyState from '../ui/EmptyState.vue'
 
 /** Todo lo que se sabe de un docente en una asignatura. */
-const { data, min } = defineProps<{ data: SubjectSummary; professor: string; min: number; reviewTo: string }>()
+const { data } = defineProps<{ data: SubjectSummary; professor: string; min: number }>()
 
 const id = useId()
 // La API las da todas, de más a menos repetida.
@@ -34,7 +34,7 @@ const groups = computed(() => data.published
 const attendance = computed(() => {
   if (!data.published) return null
   const total = Object.values(data.attendance).reduce((a, b) => a + b, 0)
-  if (total < min) return null
+  if (!total) return null
   return { total, rows: (Object.keys(ATTENDANCE) as Attendance[]).map((k) => ({ text: ATTENDANCE[k], count: data.published ? data.attendance[k] : 0 })) }
 })
 </script>
@@ -48,13 +48,14 @@ const attendance = computed(() => {
     </header>
 
     <template v-if="data.published">
+      <FewReviewsNotice class="mt-6" :count="data.reviewCount" :min="min" />
       <ScoreFigure class="mt-8" wide measure="global" :score="data.scores.global" :count="data.reviewCount" :years="data.academicYears" />
       <div class="mt-10 grid gap-x-12 gap-y-10 md:grid-cols-2">
         <ScoreFigure measure="difficulty" :score="data.scores.difficulty" :count="data.reviewCount" :years="data.academicYears" />
         <ScoreFigure measure="workload" :score="data.scores.workload" :count="data.reviewCount" :years="data.academicYears" />
       </div>
       <div class="mt-8 flex flex-wrap gap-x-7 print:hidden">
-        <a :href="`#${id}-reviews`" class="link inline-flex min-h-11 items-center font-semibold">Leer las {{ data.reviewCount }} reseñas</a>
+        <a :href="`#${id}-reviews`" class="link inline-flex min-h-11 items-center font-semibold">{{ data.reviewCount === 1 ? 'Leer la reseña' : `Leer las ${data.reviewCount} reseñas` }}</a>
         <CalculationDialog :min="min" />
       </div>
 
@@ -67,7 +68,7 @@ const attendance = computed(() => {
           </button>
           <span class="max-sm:hidden">{{ g.title }}</span>
         </h3>
-        <ul :id="`${id}-group${i}`" :class="['mt-3 space-y-4 sm:mt-5 print:block', { 'max-sm:hidden': !open[g.title] }]"><AnswerSummary v-for="a in g.answers" :key="a.key" :answer="a" :min="min" /></ul>
+        <ul :id="`${id}-group${i}`" :class="['mt-3 space-y-4 sm:mt-5 print:block', { 'max-sm:hidden': !open[g.title] }]"><AnswerSummary v-for="a in g.answers" :key="a.key" :answer="a" /></ul>
       </section>
 
       <section v-if="attendance" class="mt-6 sm:mt-12" data-keep>
@@ -96,11 +97,7 @@ const attendance = computed(() => {
     </template>
 
     <template v-else>
-      <ReviewProgress class="mt-9" :count="data.reviewCount" :min="min" />
-      <p class="mt-2 max-w-reading font-reading text-reading">
-        El resumen y las reseñas se publican a partir de {{ min }}. Con menos sería fácil adivinar quién ha escrito cada una, y la media diría muy poco.
-      </p>
-      <BaseButton class="mt-6 print:hidden" :to="reviewTo">Reseñar esta asignatura</BaseButton>
+      <EmptyState class="mt-9" title="Aún no hay reseñas"><p>Si la has cursado con {{ professor }}, puedes escribir la primera.</p></EmptyState>
       <ReplyNote v-if="data.reply" class="mt-10" :reply="data.reply" :professor="professor" />
     </template>
   </div>

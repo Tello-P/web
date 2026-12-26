@@ -11,6 +11,7 @@ use App\Entity\Review;
 use App\Entity\User;
 use App\Enum\DataRequestStatus;
 use App\Enum\DataRequestType;
+use App\Enum\DataSubject;
 use App\Enum\ProfessorStatus;
 use App\Enum\ReportStatus;
 use App\Repository\DataRequestRepository;
@@ -113,6 +114,10 @@ final class DataRequestResolutionProcessor implements ProcessorInterface
             throw new ConflictHttpException('La identidad solo se acredita sobre una solicitud en revisión (in_review).');
         }
 
+        if (null === $dataRequest->getEmailConfirmedAt()) {
+            throw new ConflictHttpException('Todavía no ha confirmado su correo: podría haberlo escrito otra persona.');
+        }
+
         $dataRequest->setIdentityVerifiedAt(new \DateTimeImmutable())->setIdentityVerifiedBy($admin);
     }
 
@@ -138,15 +143,30 @@ final class DataRequestResolutionProcessor implements ProcessorInterface
         // Art. 12.4 RGPD: hay que decir que no se atiende, por qué y ante quién
         // se puede reclamar. La nota de resolución es interna y no se envía: si
         // el motivo es otro, el admin tiene que contarlo aparte.
-        $this->notifier->queue(
-            $dataRequest->getRequesterEmail(),
+        $this->answer(
+            $dataRequest,
             'Sobre tu solicitud en DocentRate',
-            sprintf(
-                "Hola:\n\nHemos revisado tu %s del %s y no la hemos podido atender. Suele ser porque no hemos podido comprobar la identidad de quien la envía.\n\nPuedes enviar otra desde la web con más información. Si no estás de acuerdo, también puedes reclamar ante la Agencia Española de Protección de Datos (www.aepd.es).",
-                $dataRequest->getType()->label(),
-                $dataRequest->getCreatedAt()->format('d/m/Y'),
-            ),
+            sprintf('Hemos revisado tu %s del %s y no la hemos podido atender.', $dataRequest->getType()->label(), $dataRequest->getCreatedAt()->format('d/m/Y')),
+            (DataSubject::Account === $dataRequest->getSubject() ? '' : "Suele ser porque no hemos podido comprobar la identidad de quien la envía.\n\nPuedes enviar otra desde la web con más información. ")
+                .'Si no estás de acuerdo, puedes reclamar ante la Agencia Española de Protección de Datos (www.aepd.es).',
         );
+    }
+
+    /**
+     * La nota es interna, salvo con cuenta: el admin no ve ese correo, así que
+     * es su única forma de contestar.
+     */
+    private function answer(DataRequest $dataRequest, string $subject, string $outcome, string $detail): void
+    {
+        $fromAccount = DataSubject::Account === $dataRequest->getSubject();
+        $account = $dataRequest->getAccount();
+        $to = $fromAccount ? ($account?->isDeleted() ? null : $account?->getEmail()) : $dataRequest->getRequesterEmail();
+        if (null === $to || '' === $to) {
+            return;
+        }
+
+        $reply = $fromAccount ? $dataRequest->getResolutionNote() : null;
+        $this->notifier->queue($to, $subject, implode("\n\n", array_filter(['Hola:', $outcome, $reply, $detail])));
     }
 
     private function resolve(DataRequest $dataRequest, User $admin): void
@@ -163,7 +183,8 @@ final class DataRequestResolutionProcessor implements ProcessorInterface
         }
 
         $professor = $dataRequest->getProfessor();
-        $withdraws = \in_array($dataRequest->getType(), [DataRequestType::Supresion, DataRequestType::Oposicion], true);
+        // Con cuenta o de otra persona no hay ficha que retirar.
+        $withdraws = DataSubject::Professor === $dataRequest->getSubject() && \in_array($dataRequest->getType(), [DataRequestType::Supresion, DataRequestType::Oposicion], true);
         if ($withdraws && null === $professor) {
             throw new ConflictHttpException('Asocia antes la ficha del docente: sin ella no se sabe qué hay que retirar.');
         }
@@ -178,26 +199,27 @@ final class DataRequestResolutionProcessor implements ProcessorInterface
             DataRequestType::Supresion === $dataRequest->getType()
                 ? $this->applySupresion($professor, $dataRequest, $admin)
                 : $this->applyOposicion($professor, $admin);
+        } elseif (DataSubject::Other === $dataRequest->getSubject() && DataRequestType::Supresion === $dataRequest->getType()) {
+            $this->erasure->eraseContact($dataRequest);
         }
     }
 
     private function notifyResolved(DataRequest $dataRequest): void
     {
-        $this->notifier->queue(
-            $dataRequest->getRequesterEmail(),
+        $professor = DataSubject::Professor === $dataRequest->getSubject();
+        $this->answer(
+            $dataRequest,
             'Hemos resuelto tu solicitud en DocentRate',
-            sprintf(
-                "Hola:\n\nHemos resuelto tu %s del %s. %s",
-                $dataRequest->getType()->label(),
-                $dataRequest->getCreatedAt()->format('d/m/Y'),
-                match ($dataRequest->getType()) {
-                    DataRequestType::Supresion => 'Hemos borrado tu nombre y tu ficha, junto con sus valoraciones, y nadie podrá volver a proponerla. También hemos borrado tus datos de contacto, así que este es el último mensaje que recibes sobre esto.',
-                    DataRequestType::Oposicion => 'Tu ficha y sus valoraciones ya no son públicas, y no se admiten reseñas nuevas.',
-                    DataRequestType::Rectificacion => 'Hemos corregido los datos que nos indicaste.',
-                    DataRequestType::Acceso => 'Te enviamos la información que tenemos sobre ti en un correo aparte.',
-                    DataRequestType::Replica => 'Hemos cerrado la petición con lo que hemos hablado contigo.',
-                },
-            ),
+            sprintf('Hemos resuelto tu %s del %s.', $dataRequest->getType()->label(), $dataRequest->getCreatedAt()->format('d/m/Y')),
+            match ($dataRequest->getType()) {
+                DataRequestType::Supresion => $professor
+                    ? 'Hemos borrado tu nombre y tu ficha, junto con sus valoraciones, y nadie podrá volver a proponerla. También hemos borrado tus datos de contacto, así que este es el último mensaje que recibes sobre esto.'
+                    : 'Hemos borrado los datos que teníamos sobre ti, también los de contacto: este es el último mensaje que recibes sobre esto.',
+                DataRequestType::Oposicion => $professor ? 'Tu ficha y sus valoraciones ya no son públicas, y no se admiten reseñas nuevas.' : '',
+                DataRequestType::Rectificacion => $professor ? 'Hemos corregido los datos que nos indicaste.' : '',
+                DataRequestType::Acceso => 'Te enviamos la información que tenemos sobre ti en un correo aparte.',
+                DataRequestType::Replica => 'Hemos cerrado la petición con lo que hemos hablado contigo.',
+            },
         );
     }
 

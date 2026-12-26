@@ -70,12 +70,12 @@ Dominio: `University → Degree → Subject`; `ProfessorSubject` une `Professor`
 
 1. El email nunca sale por la API, ni para admins. No añadirle `Groups`.
 2. Reseñas sin texto libre. El único texto redactado que se publica es la réplica del docente, y la publica un admin.
-3. En público, una reseña no lleva autor, fecha ni `id` interno: solo `publicId` y curso. Nada por debajo de 5 (`ProfessorSubject::MIN_PUBLIC_REVIEWS`), tampoco restando.
+3. En público, una reseña no lleva autor, fecha ni `id` interno: solo `publicId` y curso.
 4. La media solo se toca pasando por `ReviewAggregate`; nada de copiar la condición en un processor.
-5. Una reseña activa por usuario y `ProfessorSubject`; reemplazo a los 30 días. Hasta 5 etiquetas, solo del catálogo. Sin reseñas no se muestra nota, nunca un 0.
+5. Una reseña activa por usuario y `ProfessorSubject`; reemplazo a los 30 días. Hasta 5 etiquetas, solo del catálogo. La media sale desde la primera reseña; con menos de 5 (`ProfessorSubject::FEW_REVIEWS`) solo se avisa. Sin reseñas no hay nota, nunca un 0.
 6. Docente, grado, asignatura o vínculo creado por `ROLE_USER` nace `pending`: solo lo ven su autor y los admins (`CatalogVisibility`). Todo lo público exige que estén aprobados los cuatro.
 7. Las denuncias nunca retiran contenido automáticamente. El aviso público lo decide solo `ReportFlag`.
-8. Supresión RGPD: exige identidad verificada.
+8. Solicitudes sobre datos: siempre se sabe de quién son y exigen identidad verificada, y antes el correo confirmado o la sesión de la cuenta. El correo de una cuenta no se enseña ni aquí.
 9. `ROLE_ADMIN` solo se concede en BD.
 10. La seguridad vive en el backend; los guards del router son solo UX.
 11. Toda escritura pública lleva rate limiter. Los límites base son los de producción; los laxos, en `config/packages/dev/`.
@@ -105,7 +105,7 @@ No adelantar trabajo de una fase posterior sin que lo pida.
 ### Decisiones para el rediseño y el piloto
 
 - **Ningún texto libre público sin pasar por el admin.** Fuera comentarios; la réplica del docente es libre, pero la publica el admin tras hablar con él y acreditar su identidad; lo que propone un usuario no se ve hasta que lo aprueba un admin.
-- Resumen y reseñas individuales públicos, los dos solo desde 5 reseñas por docente y asignatura. Sin autor, alias ni fecha: solo el curso. En público, `publicId`; el `id` (UUID v7) revela la hora.
+- Resumen y reseñas individuales públicos desde la primera reseña; con menos de 5 se avisa. Sin autor, alias ni fecha: solo el curso. En público, `publicId`; el `id` (UUID v7) revela la hora.
 - Todo contenido denunciado lleva un aviso público automático («Alguien ha denunciado este contenido. Puede contener errores.») hasta que se resuelve. No oculta nada. Tras desestimar una denuncia, las nuevas no lo reactivan solas durante 30 días.
 - 3 notas y 10 preguntas. Reseñar solo en la propia universidad.
 - Fichas de docentes con `noindex`.
@@ -115,18 +115,17 @@ No adelantar trabajo de una fase posterior sin que lo pida.
 
 ## Estado (22-12-2026)
 
-Fases 1 y 2 hechas: servidor, diseño y todas las pantallas nuevas. Tests: PHPUnit 244, Vitest 593, Playwright 208 por navegador.
+Fases 1 y 2 hechas: servidor, diseño y todas las pantallas nuevas. Tests: PHPUnit 251, Vitest 612, Playwright 214 por navegador.
 
 ### Bloquea el lanzamiento
 
-- [ ] **Validación jurídica** de `legal/`, incluida la LIA. Preguntar también si se aplica el art. 20.4 de la Ley de Consumidores (reseñas de los últimos 30 días, derecho de respuesta).
+- [ ] **Validación jurídica** de `legal/`, incluida la LIA. Preguntar también si es asumible publicar sin un mínimo de reseñas (el docente puede deducir quién escribe) y si se aplica el art. 20.4 de la Ley de Consumidores (reseñas de los últimos 30 días, derecho de respuesta).
 - [ ] SMTP real sin probar.
 - [ ] **Datos del propietario** en `frontend/src/config/legal.ts`: titular, contacto, proveedores, plazos y cómo se acredita la identidad. Sale como «Pendiente» en la web. `validated: true` solo tras la revisión jurídica.
 - [ ] Universidad y grado del piloto, con sus dominios de correo. Precargar el catálogo.
 
 ### Pendiente
 
-- [ ] Al pasar de 5 a 6 reseñas se puede deducir cuál es la nueva. Se evitaría publicando por tandas.
 - [ ] Revisar las etiquetas sembradas por `Version20260623082657`: sin acentos y repiten preguntas del formulario.
 - [ ] Imagen de vista previa al compartir: necesita el dominio definitivo.
 - [ ] Probar con lector de pantalla y móviles reales.

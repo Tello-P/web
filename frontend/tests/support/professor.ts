@@ -10,7 +10,7 @@ const base = {
 
 export const publishedSubject = (o: Partial<PublishedSubject> = {}): PublishedSubject => ({
   ...base, professorSubject: '/api/professor_subjects/ps1', subject: { id: 's1', name: 'Cálculo', year: 1 },
-  reviewCount: 12, missing: 0, published: true, scores: { global: score, difficulty: score, workload: score },
+  reviewCount: 12, published: true, scores: { global: score, difficulty: score, workload: score },
   questions: [{ key: 'explainsWell', yes: 8, no: 2 }], attendance: { essential: 4, counts: 3, optional: 1 }, tags: [],
   academicYears: { from: 2023, to: 2025 }, ...o,
 })
@@ -21,7 +21,7 @@ export const summary = (o: Partial<ProfessorSummary> = {}): ProfessorSummary => 
   subjects: [
     publishedSubject(),
     publishedSubject({ professorSubject: '/api/professor_subjects/ps2', subject: { id: 's2', name: 'Álgebra', year: 2 } }),
-    { ...base, professorSubject: '/api/professor_subjects/ps3', subject: { id: 's3', name: 'Física', year: 2 }, reviewCount: 3, missing: 2, published: false },
+    { ...base, professorSubject: '/api/professor_subjects/ps3', subject: { id: 's3', name: 'Física', year: 2 }, reviewCount: 0, published: false },
   ],
   ...o,
 })

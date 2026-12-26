@@ -7,12 +7,17 @@ use ApiPlatform\State\ProcessorInterface;
 use App\ApiResource\DataRequestInput;
 use App\Entity\DataRequest;
 use App\Entity\Professor;
+use App\Entity\User;
 use App\Enum\DataRequestType;
+use App\Enum\DataSubject;
 use App\Repository\ProfessorRepository;
+use App\Repository\UniversityDomainRepository;
 use App\Service\Notifier;
 use Doctrine\ORM\EntityManagerInterface;
+use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\HttpFoundation\RequestStack;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 use Symfony\Component\RateLimiter\RateLimiterFactory;
 use Symfony\Component\Uid\Uuid;
@@ -45,6 +50,10 @@ final class DataRequestProcessor implements ProcessorInterface
         #[Autowire(param: 'data_request.sla_days')]
         private readonly int $dataRequestSlaDays,
         private readonly Notifier $notifier,
+        private readonly Security $security,
+        private readonly UniversityDomainRepository $domains,
+        #[Autowire(env: 'FRONTEND_BASE_URL')]
+        private readonly string $frontendBaseUrl,
     ) {
     }
 
@@ -61,13 +70,24 @@ final class DataRequestProcessor implements ProcessorInterface
             throw new TooManyRequestsHttpException(null, 'Demasiadas solicitudes. Inténtalo más tarde.');
         }
 
-        $dataRequest = new DataRequest();
-        $dataRequest->setType($data->type)
-            ->setRequesterName($data->requesterName)
-            ->setRequesterEmail($data->requesterEmail)
-            ->setRequesterMessage($data->message)
-            ->setProfessor($this->resolveProfessorWithoutLeaking($data->professor))
+        \assert(null !== $data->subject);
+        $dataRequest = (new DataRequest())
+            ->setType($data->type)
+            ->setSubject($data->subject)
+            ->setAbout(self::nullIfBlank($data->about))
+            ->setRequesterMessage(self::nullIfBlank($data->message))
             ->setSlaDeadline((new \DateTimeImmutable())->modify(sprintf('+%d days', $this->dataRequestSlaDays)));
+
+        if (DataSubject::Account === $data->subject) {
+            $this->fillFromAccount($dataRequest);
+        } else {
+            $dataRequest->setRequesterName(trim($data->requesterName))
+                ->setRequesterEmail(trim($data->requesterEmail))
+                ->setEmailDomain($this->domains->findOneByEmail($data->requesterEmail));
+        }
+        if (DataSubject::Professor === $data->subject) {
+            $dataRequest->setProfessor($this->resolveProfessorWithoutLeaking($data->professor));
+        }
 
         if ('' !== $data->honeypot) {
             // Deliberadamente sin persist()/flush(): la respuesta del
@@ -75,38 +95,70 @@ final class DataRequestProcessor implements ProcessorInterface
             return $dataRequest;
         }
 
+        $token = null === $dataRequest->getEmailConfirmedAt() ? $dataRequest->issueEmailToken() : null;
         $this->entityManager->persist($dataRequest);
         $this->entityManager->flush();
 
-        $this->notify($dataRequest);
+        null !== $token ? $this->askToConfirm($dataRequest, $token) : $this->notifier->queueForAdmin(...self::adminNotice($dataRequest));
+        $this->notifier->send();
 
         return $dataRequest;
     }
 
-    private function notify(DataRequest $dataRequest): void
+    /**
+     * La sesión ya acredita quién es. No se copia su correo: la cola lo enseñaría
+     * a los administradores junto a la cuenta (ver CLAUDE.md, regla 1).
+     */
+    private function fillFromAccount(DataRequest $dataRequest): void
     {
-        $received = $dataRequest->getCreatedAt()->format('d/m/Y');
-        $deadline = $dataRequest->getSlaDeadline()->format('d/m/Y');
-
-        if (DataRequestType::Replica === $dataRequest->getType()) {
-            $subject = 'Hemos recibido tu petición de réplica';
-            $next = 'Una persona de DocentRate se pondrá en contacto contigo para hablarlo y comprobar tu identidad. No publicaremos nada hasta que hayamos acordado el texto contigo.';
-        } else {
-            $subject = 'Hemos recibido tu solicitud sobre tus datos';
-            $next = sprintf("Antes de resolverla tenemos que comprobar que eres la persona afectada: te escribiremos para decirte cómo.\n\nTe contestaremos antes del %s.", $deadline);
+        $user = $this->security->getUser();
+        if (!$user instanceof User) {
+            throw new AccessDeniedHttpException('Entra en tu cuenta para pedirlo desde ella.');
         }
+
+        $dataRequest->setAccount($user)
+            ->setRequesterName('Cuenta de estudiante')
+            ->setIdentityVerifiedAt(new \DateTimeImmutable())
+            ->confirmEmail();
+    }
+
+    /** Hasta que confirme el correo no se avisa al admin: puede ser de otra persona. */
+    private function askToConfirm(DataRequest $dataRequest, string $token): void
+    {
+        $next = DataRequestType::Replica === $dataRequest->getType()
+            ? 'Después, una persona de DocentRate se pondrá en contacto contigo para hablarlo y comprobar tu identidad. No publicaremos nada hasta que hayamos acordado el texto contigo.'
+            : sprintf('Después comprobaremos que eres la persona a la que se refieren los datos y te contestaremos aquí antes del %s.', $dataRequest->getSlaDeadline()->format('d/m/Y'));
 
         $this->notifier->queueAcknowledgement(
             $dataRequest->getRequesterEmail(),
-            $subject,
-            sprintf("Hola:\n\nHemos recibido tu %s el %s. %s\n\nSi no la has enviado tú, puedes ignorar este mensaje.", $dataRequest->getType()->label(), $received, $next),
+            'Confirma tu solicitud en DocentRate',
+            sprintf(
+                "Hola:\n\nHemos recibido una %s con este correo. Para que la atendamos, abre este enlace y confirma que la has enviado tú:\n\n%s\n\n%s\n\nSi no la has enviado tú, ignora este mensaje: no haremos nada.",
+                $dataRequest->getType()->label(),
+                rtrim($this->frontendBaseUrl, '/').'/confirmar-solicitud?token='.$token,
+                $next,
+            ),
         );
-        // Sin datos de la persona: ese buzón queda fuera de una supresión.
-        $this->notifier->queueForAdmin(
+    }
+
+    /**
+     * Sin datos de la persona: ese buzón queda fuera de una supresión.
+     *
+     * @return array{string, string}
+     */
+    public static function adminNotice(DataRequest $dataRequest): array
+    {
+        return [
             sprintf('Nueva solicitud: %s', $dataRequest->getType()->value),
-            sprintf('Ha llegado una %s. Hay que contestar antes del %s. Los datos están en la cola de solicitudes:', $dataRequest->getType()->label(), $deadline),
-        );
-        $this->notifier->send();
+            sprintf('Ha llegado una %s. Hay que contestar antes del %s. Los datos están en la cola de solicitudes:', $dataRequest->getType()->label(), $dataRequest->getSlaDeadline()->format('d/m/Y')),
+        ];
+    }
+
+    private static function nullIfBlank(?string $text): ?string
+    {
+        $text = trim($text ?? '');
+
+        return '' === $text ? null : $text;
     }
 
     private function resolveProfessorWithoutLeaking(?string $iri): ?Professor

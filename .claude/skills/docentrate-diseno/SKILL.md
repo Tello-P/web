@@ -34,7 +34,7 @@ En `frontend/src/styles/tokens.css`; la base, en `base.css`, se activa con la cl
 1. **Nunca una media sola.** Nota, reparto y procedencia van juntos: `ScoreFigure`. Formato `7,3 / 10`, sin partir.
 2. **Procedencia bajo cada cifra:** cuántos, quiénes y qué cursos. Al sumar asignaturas se cuentan **reseñas**, no estudiantes: una persona puede haber cursado dos.
 3. **Un punto = un estudiante** (en «En conjunto», una reseña). Mismo tamaño siempre; solo encoge si una columna no cabe. Con pocas reseñas, el gráfico se ve pequeño a propósito.
-4. **Menos de 5:** ni nota, ni respuestas, ni reseñas. `ReviewProgress`: «3 de 5: faltan 2». Nunca un 0. La misma regla para cada pregunta con menos de 5 respuestas.
+4. **La nota sale desde la primera reseña.** Con menos de 5, `FewReviewsNotice` al lado: avisa y no oculta. Sin ninguna, `EmptyState`, nunca un 0. El tramo central («Al menos la mitad…») solo desde 5.
 5. **Un solo color para todos los valores.** Ni rojo/verde ni adjetivos sobre la nota. Los extremos se rotulan («Muy fácil», «Muy difícil»).
 6. **Sin contestar no es «no».** Se cuenta sobre quienes contestaron: «8 de 10 dicen que explica bien».
 7. **Manda la asignatura.** «En conjunto» va al final y avisa de que mezcla.
@@ -43,9 +43,10 @@ En `frontend/src/styles/tokens.css`; la base, en `base.css`, se activa con la cl
 
 ## Reseñas, respuestas y denuncias
 
+- **Cada acción, en un solo sitio de la pantalla.** Dos botones que hacen lo mismo se quedan en uno.
 - **Reseña (`ReviewRow`):** curso, tres notas, solo lo contestado y etiquetas. Sin nombre, alias ni fecha. Lo contestado se dice con sustantivos («correcciones rápidas»), que valen tras «Sí» y tras «No». Filas con filete, nunca tarjetas. La propia lleva el punto amarillo y «Editar», no «Útil» ni «Denunciar».
 - **Ningún punto del resumen enlaza, resalta ni filtra una reseña concreta.**
-- **Respuesta del docente (`ReplyNote`):** texto plano con sus saltos de línea, jamás `v-html`. Rótulo «Respuesta de …», «Identidad comprobada» y fecha. Sale también con menos de 5 reseñas. Se pliega solo en móvil y por encima de 700 caracteres.
+- **Respuesta del docente (`ReplyNote`):** texto plano con sus saltos de línea, jamás `v-html`. Rótulo «Respuesta de …», «Identidad comprobada» y fecha. Sale aunque no haya reseñas. Se pliega solo en móvil y por encima de 700 caracteres.
 - **Contenido denunciado (`ReportedNotice`):** texto literal «Alguien ha denunciado este contenido. Puede contener errores.», con icono y a tres niveles (página, asignatura, reseña). Habla del contenido, nunca del docente. Sin rojo. No dice quién, cuántas veces ni por qué, y no oculta nada.
 - **«¿Ves un error? Avísanos»** está en todas las fichas. Al enviar: «Recibido, lo estamos revisando».
 
@@ -64,7 +65,7 @@ Español de España, de tú, frases cortas y verbos concretos. «Docente», no �
 
 | Sí | No |
 |---|---|
-| «Con menos de cinco reseñas no enseñamos nada.» | «¡Sé el primero en valorar!» |
+| «Solo hay 3 reseñas. Tómala como una pista.» | «¡Sé el primero en valorar!» |
 | «Esta aula está vacía» (404) | «Ups, error 404» |
 | «Falta tu punto» | «Únete a la comunidad» |
 
@@ -76,7 +77,7 @@ Español de España, de tú, frases cortas y verbos concretos. «Docente», no �
 |---|---|
 | `layout` | `AppShell` (lo pone `App.vue`), `SiteHeader`, `SiteFooter`, `StatusBar`, `navigation.ts` (menús), `ErrorPage`, `NarrowPage`, `EmptyClassroom`, `WordMark` |
 | `ui` | `BaseButton`, `TextField`, `SelectField`, `ScaleField`, `YesNoField`, `ChoiceField`, `TagPicker`, `BaseDialog`, `NoticeBox`, `EmptyState`, `LoadError`, `LoadingNote`, `FieldError`, `HoneypotField` |
-| `ratings` | `ScoreFigure`, `DotPlot`, `DotStrip`, `ScoreTrack`, `ProvenanceLine`, `AnswerSummary`, `ReviewProgress`, `ReplyNote`, `ReportedNotice`, `CalculationDialog`, `ThresholdDemo` |
+| `ratings` | `ScoreFigure`, `DotPlot`, `DotStrip`, `ScoreTrack`, `ProvenanceLine`, `AnswerSummary`, `FewReviewsNotice`, `ReplyNote`, `ReportedNotice`, `CalculationDialog`, `ThresholdDemo` |
 | `review` | `ReviewForm`, `ReviewList`, `ReviewRow`, `ReviewBody`, `ReportDialog` |
 | `professor` | `ProfessorReport`, `SubjectReport`, `ProfessorRow`; conectados: `ProfessorReviews`, `UnpublishedProfessor`, `PendingProposals` |
 | `search` | `SearchBox`; conectado: `SiteSearch` |

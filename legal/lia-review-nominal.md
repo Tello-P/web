@@ -41,8 +41,9 @@ reseña no se expone; el profesor reseñado sí queda identificado).
     un catálogo que solo mantiene la administración, lo que reduce
     drásticamente la superficie de difamación. No hay comentarios de usuarios. El único texto redactado que
     se publica es la réplica del propio profesor, y lo publica la administración.
-  - Ni las cifras ni las reseñas de un profesor en una asignatura se publican hasta reunir 5 reseñas, y
-    las cifras generales suman solo las asignaturas que llegan a ese mínimo.
+  - Las cifras se publican siempre con el número de reseñas y su reparto y, con menos de 5, con un aviso de que
+    son poco fiables. **No hay un mínimo de reseñas para publicar**: es una decisión del titular que reduce las
+    garantías de esta ponderación y debe valorarse en la revisión jurídica.
   - Cada usuario solo puede reseñar a profesores de su propia universidad, y declara haber cursado la
     asignatura con ese profesor.
   - Derecho de réplica: el profesor, una vez acreditada su identidad, puede hacer publicar un texto junto a
@@ -57,8 +58,8 @@ reseña no se expone; el profesor reseñado sí queda identificado).
     obligatoria antes de resolver y con un bloqueo que impide volver a proponer a quien se suprimió (ver [SLA](rights-exercise-sla.md)).
   - El autor de la reseña nunca se expone (ni correo ni identificador, con tests que lo verifican; las cuentas no
     tienen alias). Tampoco se publica la fecha de la reseña, solo el curso académico, y su identificador público
-    es aleatorio. Queda un riesgo residual: comparando la ficha en dos momentos puede deducirse qué reseña es
-    nueva.
+    es aleatorio. Queda un riesgo residual: con pocas
+    reseñas, el docente puede deducir quién las ha escrito. Se avisa al estudiante antes de publicar.
 
 ## 3. Conclusión
 

@@ -31,8 +31,7 @@ const send = () => page().find('form').trigger('submit').then(flushPromises)
 
 it('parte de la universidad de la cuenta y marca lo que sigue pendiente', async () => {
   await open()
-  expect(pageText()).toContain('Universidad: Universidad de Prueba')
-  expect(server.callsTo('GET /api/universities')).toHaveLength(0)
+  expect((field(page(), 'Universidad').element as unknown as HTMLSelectElement).value).toBe('u1')
   expect(options(field(page(), 'Grado'))).toEqual(['Elige uno', 'Informática', 'Física (pendiente de aprobar)', 'No está en la lista'])
 })
 

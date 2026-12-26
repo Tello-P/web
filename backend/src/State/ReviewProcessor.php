@@ -61,7 +61,13 @@ final class ReviewProcessor implements ProcessorInterface
             // bajar la nota de un profesor tantas veces como se quisiera.
             $this->consumeWriteLimit($user);
 
-            return $this->update($this->loadEditable($id), $data);
+            $review = $this->loadEditable($id);
+            // Borrarla sí se puede; editarla no serviría de nada.
+            if (!\in_array($review->getProfessorSubject()->getAvailability(), ['public', 'pending'], true)) {
+                throw new ConflictHttpException('Esta reseña ya no se puede editar: la ficha o la asignatura se han retirado.');
+            }
+
+            return $this->update($review, $data);
         }
 
         return $this->createOrCooldown($data, $user);

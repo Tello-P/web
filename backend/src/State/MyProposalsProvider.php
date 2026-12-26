@@ -34,10 +34,15 @@ final class MyProposalsProvider implements ProviderInterface
     public function provide(Operation $operation, array $uriVariables = [], array $context = []): array
     {
         $user = $this->security->getUser();
-        if (!$user instanceof User) {
-            return [];
-        }
 
+        return $user instanceof User ? $this->of($user) : [];
+    }
+
+    /**
+     * @return list<MyProposal>
+     */
+    public function of(User $user): array
+    {
         $pending = ['createdBy' => $user, 'status' => CatalogStatus::Pending];
         $order = ['id' => 'ASC'];
         $proposals = [];

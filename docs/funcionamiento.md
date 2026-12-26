@@ -60,26 +60,25 @@ crear administradores sería el objetivo más valioso de todo el sistema.
 | Buscar profesores | `GET /api/professors/search?q=` (nombre, asignatura o universidad) o `?name=` (solo nombre) | Búsqueda tolerante a erratas y acentos (índice trigram). Solo aprobados; con sesión, también las propias propuestas pendientes. Los nombres de grado y asignatura siguen la misma regla |
 | Listar y filtrar profesores | `GET /api/professors` | **Solo los aprobados** (`published`) |
 | Ver la ficha de un profesor | `GET /api/professors/{id}` | Solo si está aprobado. `rating` es su nota pública, o nada si aún no la tiene |
-| Ver el resumen de un profesor | `GET /api/professors/{id}/summary` | Cifras generales y por asignatura, desde 5 reseñas (ver 3.1) |
-| Leer reseñas | `GET /api/reviews?professor=` o `?professorSubject=` | Desde 5 reseñas de esa asignatura; el filtro es obligatorio y hay un máximo de 100 por página. Primero las más útiles; con `sort=recent`, los cursos más recientes |
+| Ver el resumen de un profesor | `GET /api/professors/{id}/summary` | Cifras generales y por asignatura (ver 3.1) |
+| Leer reseñas | `GET /api/reviews?professor=` o `?professorSubject=` | El filtro es obligatorio y hay un máximo de 100 por página. Primero las más útiles; con `sort=recent`, los cursos más recientes |
 | Consultar el catálogo | `GET /api/universities`, `/degrees`, `/subjects`, `/professor_subjects` | Solo lo publicado, y solo si también lo está aquello de lo que cuelga |
 | Denunciar | `POST /api/reports` | Formulario público, sin cuenta (ver 5.5) |
 | Ejercer derechos sobre sus datos | `POST /api/data_requests` | Formulario público, sin cuenta |
 | Registrarse, entrar, recuperar contraseña | `/register`, `/login`, `/password/reset-request` | — |
 
-### 3.1 El mínimo de 5 reseñas
-
-La unidad es la pareja profesor-asignatura. **Con menos de 5 reseñas que cuentan no se publica nada de
-ella**, salvo cuántas tiene y cuántas faltan: con menos, un profesor podría deducir qué alumno escribió qué.
+### 3.1 Cuándo se ve una reseña y cuándo se avisa
 
 Una reseña cuenta si está publicada (no oculta por moderación), no está borrada y su autor no está
-suspendido. Es pública si, además, su profesor está aprobado y su pareja tiene 5 o más que cuentan. Si una
-pareja baja de 5, desaparecen a la vez sus cifras y todas sus reseñas.
+suspendido. Es pública si, además, están aprobados su profesor, la asignatura, el grado y el vínculo.
+
+**La media se calcula y se enseña desde la primera reseña.** Con menos de 5
+(`ProfessorSubject::FEW_REVIEWS`) la web avisa de que es poco fiable, y no oculta nada. Sin ninguna no hay
+nota, nunca un 0.
 
 **El resumen** (`GET /api/professors/{id}/summary`) da, por asignatura, la media y el reparto de cada nota,
 los síes y noes de cada pregunta, la asistencia, las etiquetas y los cursos. Las cifras generales
-(`overall`) y la nota del listado y del buscador (`rating`) **suman solo las asignaturas que ya llegan a 5**:
-si sumaran todas, restando se obtendrían las que no se enseñan.
+(`overall`) y la nota del listado y del buscador (`rating`) suman todas las asignaturas publicadas.
 
 **Las reseñas sueltas** salen con las notas, las respuestas contestadas, el curso, las etiquetas y cuántos
 «Útil» tienen. Con sesión se añade si es propia y si se ha marcado. Nunca llevan autor, alias ni fecha.
@@ -102,7 +101,7 @@ mientras haya una denuncia pendiente. No oculta nada ni cambia ninguna cifra.
 - **Saber que algo está pendiente de aprobar.** Ni en listados, ni por enlace, ni en la búsqueda, ni
   en un mensaje de error.
 - **Ver qué dominios de correo dan acceso** (`/api/university_domains`, solo administración).
-- **Saber quién escribió una reseña, ni cuándo**, ni ver las cifras de una asignatura con menos de 5.
+- **Saber quién escribió una reseña, ni cuándo**.
 - Escribir en público. Lo único que puede enviar son denuncias y solicitudes, que son privadas.
 
 ---
@@ -170,7 +169,7 @@ reseña se queda sin etiquetas, igual que cualquier otra respuesta opcional omit
 
 Qué implica publicar:
 
-- Si la pareja tiene 5 o más reseñas, entra **inmediatamente** en sus cifras y se ve en la ficha. No hay revisión previa de
+- Entra **inmediatamente** en las cifras y se ve en la ficha. No hay revisión previa de
   reseñas: la moderación es posterior y por denuncia.
 - **No se publica nada de su autor**, ni siquiera un alias que permita juntar sus reseñas. La vinculación
   existe por dentro: hace falta para que cada uno gestione las suyas y para moderar.
@@ -186,6 +185,10 @@ nuevo envío reemplaza la anterior en lugar de fallar.
 **Editar** (`PUT`) está permitido siempre sobre la propia reseña, pero consume el mismo límite de
 frecuencia que crear (10 escrituras por hora). Sin ese límite, editar era la puerta trasera del
 enfriamiento: se podía subir y bajar la nota de un profesor tantas veces como se quisiera.
+
+**Si se retira la ficha, el grado, la asignatura o el vínculo**, la reseña sigue en «Mis reseñas» como
+«Eliminada», con qué se retiró (`availability`). Se puede borrar pero no editar (409). De un docente nunca se
+dice por qué.
 
 **Borrar** (`DELETE`) es un borrado lógico: la reseña desaparece de las lecturas públicas y su nota
 sale de la media, pero la fila permanece para que el histórico de moderación siga teniendo sentido.
@@ -266,6 +269,8 @@ mecanismo de censura colectiva contra un profesor incómodo.
 | Acción | Detalle |
 |---|---|
 | Cambiar la contraseña | `POST /password/change`, **exige la contraseña actual** aunque haya sesión abierta |
+| Descargar sus datos | `POST /api/me/export`: todo lo unido a la cuenta, también las reseñas borradas. **Exige la contraseña** |
+| Otra petición sobre sus datos | `POST /api/data_requests` con `subject: account` (ver 6.5) |
 | Darse de baja | `DELETE /api/users/{id}`, solo la propia |
 
 **Qué implica darse de baja**, exactamente:
@@ -348,7 +353,7 @@ Banear a un usuario, en un solo movimiento:
 - Le impide iniciar sesión.
 - **Retira todas sus reseñas de las medias** de los profesores, marcándolas como excluidas. También las
   que ya estaban ocultas: restaurar una mientras dura la suspensión no la devuelve a la media.
-- Las quita de las lecturas públicas y del mínimo de 5.
+- Las quita de las lecturas públicas.
 
 Desbanear lo revierte, con un matiz: **no devuelve a la media una reseña que un administrador ocultó
 mientras el usuario estaba suspendido**. Ese matiz era un error real —el sistema sumaba y restaba la
@@ -366,15 +371,28 @@ nada, tras corregir el dato) o `dismiss` (desestimar).
 Dar la razón **aplica la retirada automáticamente** según el objetivo: oculta la reseña (y sale de la
 media) o el docente. Sobre asignaturas y grados no hay acción automática: el administrador decide si
 corrige los datos o los retira. Desestimar deja el contenido como está y silencia el aviso público
-durante 30 días. Si quien denunció dejó un correo, recibe la decisión. Una denuncia resuelta o
-desestimada es un estado final; reabrir un caso exige una denuncia nueva.
+durante 30 días. Si quien denunció dejó un correo, recibe la decisión. Dar la razón cierra también las
+demás denuncias pendientes de lo mismo. Una denuncia resuelta o desestimada es un estado final; reabrir un
+caso exige una denuncia nueva.
 
 ### 6.5 Resolver solicitudes de derechos (RGPD) y de réplica
 
 Llegan por `POST /api/data_requests`: acceso, rectificación, supresión, oposición y **réplica**, que no es
-un derecho del RGPD pero sigue el mismo circuito. Al recibirla se envía un acuse a quien la presenta y
-un aviso a `ADMIN_EMAIL` (si está definido), que solo dice el tipo y el plazo. La respuesta pública no
-revela si la ficha indicada existe.
+un derecho del RGPD pero sigue el mismo circuito. `subject` dice de quién son los datos:
+
+| `subject` | Quién | Tiene que indicar | Cómo se acredita |
+|---|---|---|---|
+| `professor` | Docente con ficha | Su ficha, o su universidad y asignaturas (`about`) | Confirma el correo y un admin comprueba la identidad |
+| `account` | Quien tiene cuenta | El mensaje. Solo rectificación y oposición: lo demás lo hace desde Mi cuenta | La sesión |
+| `other` | Otra persona, por ejemplo quien denunció sin cuenta | De qué nos conoce (`about`). No puede pedir réplica | Como el docente |
+
+**Confirmar el correo.** El acuse lleva un enlace (`/confirmar-solicitud`). Hasta que se abre no se avisa a
+`ADMIN_EMAIL` ni se puede acreditar la identidad: cualquiera puede escribir un correo ajeno. Confirmarlo
+prueba que el buzón es suyo, no quién es. El panel dice además si es de una universidad, de qué colectivo y si
+coincide con la de la ficha.
+
+La respuesta pública no revela si la ficha indicada existe. De una solicitud con cuenta no se enseña el correo
+al administrador, solo la cuenta: su **nota de resolución es la respuesta** y se envía.
 
 `GET /api/data_requests`, ordenadas por **fecha límite de SLA** (30 días desde su recepción): lo que
 antes vence, primero. El circuito es `pending` → `in_review` → `resolved` / `rejected`, y las
@@ -385,8 +403,8 @@ una recomendación del proceso, es un bloqueo del código: sin esa acreditación
 si quien pide borrar una ficha es la persona reseñada o alguien a quien le molestan sus valoraciones.
 Queda registrado qué administrador la verificó y cuándo.
 
-Al resolver o rechazar, el solicitante recibe un correo. **La nota de resolución es interna y no se
-envía**: si el motivo de un rechazo no es la falta de identidad, hay que contárselo aparte.
+Al resolver o rechazar, el solicitante recibe un correo. **Salvo con cuenta, la nota de resolución es interna
+y no se envía**: si el motivo de un rechazo no es la falta de identidad, hay que contárselo aparte.
 
 **Réplica.** El mensaje es privado. El acuse promete que alguien se pondrá en contacto antes de publicar
 nada, y resolverla **no publica nada**: la réplica la publica después un administrador.
@@ -409,6 +427,9 @@ públicos, no admite reseñas nuevas y ya no se puede restaurar.
   orden. Quien intente proponerlo otra vez recibe el 409 de siempre. Si la ficha no tenía asignaturas ni
   se sabe la universidad de quien la propuso, el bloqueo vale para todas.
 
+Si la supresión la pide otra persona (`other`), se borran su correo y su texto de denuncias y solicitudes
+cerradas.
+
 ### 6.6 Réplica del profesor
 
 `PUT` y `DELETE /api/admin/professor_subjects/{id}/reply`. El profesor no publica nada directamente: la pide,
@@ -416,7 +437,7 @@ el administrador habla con él, acredita su identidad y publica el texto acordad
 caracteres, sin HTML. Volver a enviarla la sustituye.
 
 Se guarda qué administrador la publicó y cuándo; en público salen solo el texto y el día, en el resumen y
-junto a su asignatura, aunque tenga menos de 5 reseñas. Desaparece con la ficha si el profesor se oculta, y
+junto a su asignatura, aunque no tenga reseñas. Desaparece con la ficha si el profesor se oculta, y
 se borra en una supresión.
 
 ### 6.7 Catálogo
@@ -484,8 +505,6 @@ todas las reseñas que la llevan: solo debe hacerse para corregir la redacción,
 - **Publicar una reseña con texto libre**: el modelo no tiene ese campo.
 - **Publicar texto propio**: el único texto redactado que se ve es la réplica de un profesor, y la publica
   un administrador.
-- **Ver las cifras o las reseñas de una asignatura con menos de 5**, ni restándolas de las generales. Los
-  administradores ven las reseñas, por su propia ruta.
 - **Borrar del todo una reseña.** El borrado siempre es lógico, salvo en una supresión por derechos.
 - **Denunciar dos veces el mismo contenido** con la misma cuenta y una denuncia ya pendiente.
 - **Publicar algo en el catálogo sin que lo apruebe un administrador.**
@@ -505,9 +524,9 @@ Honestidad sobre los límites actuales, para que nadie los descubra en producci�
   sistema hace, pero el LIA —la evaluación de interés legítimo que justifica publicar valoraciones
   nominales de personas identificadas— **no está firmado por un jurista**. Es el requisito que falta
   para poder abrir el sitio al público, y no lo cierra ninguna línea de código.
-- **Comparar la ficha en dos momentos distintos permite deducir una reseña.** Si una asignatura pasa de 5
-  a 6, quien guardó la versión anterior sabe cuál es la nueva y, aproximadamente, cuándo llegó. El mínimo
-  de 5 protege la foto de cada instante, no la película. Mitigarlo exigiría publicar por tandas.
+- **En una asignatura con pocas reseñas, el docente puede imaginar quién ha escrito cada una.** Se enseñan
+  desde la primera por decisión del propietario. Lo que queda para proteger al autor es no publicar su
+  nombre ni la fecha, y el aviso que se le da antes de publicar.
 - **Dos reseñas simultáneas de la misma pareja pueden descuadrar la nota del listado** (`rating`), que se
   suma en PHP. El resumen no se ve afectado: se cuenta en cada lectura. Lo detecta y corrige
   `app:professors:recalculate-aggregates`.
@@ -592,7 +611,7 @@ verificadas y altas con primera reseña. Solo cuenta filas: ni cookies ni datos 
 | Cómo se validan sus etiquetas | `backend/src/ApiResource/ReviewInput.php` y `backend/src/State/ReviewProcessor.php` (`resolveTags`) |
 | Cuándo una reseña es visible | `backend/src/Repository/ReviewRepository.php` (`publicQueryBuilder`) |
 | Cuándo una reseña cuenta en la media | `backend/src/Service/ReviewAggregate.php` |
-| Cuántas reseñas hacen falta para enseñar cifras | `ProfessorSubject::MIN_PUBLIC_REVIEWS` |
+| Con cuántas reseñas se deja de avisar | `ProfessorSubject::FEW_REVIEWS` |
 | De dónde salen las cifras del resumen | `backend/src/State/ProfessorSummaryProvider.php` |
 | Qué ve cada lector de una reseña | `PublicReviewOutput` (cualquiera) y `ReviewOutput` (autor y administración), en `backend/src/ApiResource/` |
 | Qué parte del catálogo ve cada uno | `backend/src/Doctrine/Extension/CatalogVisibility.php` |

@@ -32,7 +32,8 @@ describe('ficha', () => {
     expect(text).toContain('Informática, curso 1')
     expect(document.title).toContain('Marta Ruiz')
     expect(link(page(), 'ver la cola').attributes('href')).toBe('/admin/moderation')
-    expect(labels(page())).toContain('Dejar como está')
+    // Se decide en la propia denuncia, no en dos sitios.
+    expect(labels(page())).not.toContain('Ocultar la ficha')
   })
   it('sin publicar también se lee y se prepara su respuesta, avisando de cuándo se verá', async () => {
     server.on('GET /api/professors/p1', reply(professor({ status: 'hidden' }))).on(`GET ${REPLY}`, replies('La de antes')).on(`PUT ${REPLY}`, reply({}))

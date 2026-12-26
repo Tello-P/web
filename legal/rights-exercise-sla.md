@@ -9,17 +9,22 @@ complejos, con notificación al interesado del motivo de la prórroga dentro del
 ## 2. Canal de solicitud
 
 - **Profesores reseñados y terceros:** formulario público (`POST /api/data_requests`), sin necesidad
-  de cuenta. Registra tipo de derecho ejercido, nombre y email de contacto, mensaje y —si se conoce—
-  el profesor afectado. Admite también peticiones de réplica. Se envía un acuse de recibo por correo y un
+  de cuenta. Registra tipo de derecho ejercido, nombre y email de contacto, mensaje y de quién son
+  los datos: la ficha del profesor o, si no la encuentra, cómo localizarlos. Admite también peticiones de réplica. Se envía un acuse de recibo por correo y un
   aviso a la administración, sin datos personales. La respuesta del formulario es idéntica se identifique o no a un profesor existente, para no
   convertir el formulario en una forma de comprobar quién está en la base.
-- **Usuarios registrados:** cambio de contraseña y supresión de la cuenta
-  directamente desde los ajustes, sin pasar por este circuito ni esperar plazo alguno.
+- **Usuarios registrados:** descarga de sus datos (con la contraseña) y supresión de la cuenta directamente
+  desde los ajustes, sin esperar plazo alguno. Rectificación y oposición, desde la cuenta: la sesión acredita
+  la identidad.
 
 Cada solicitud registra su fecha límite de SLA en el momento de crearse, y la cola de administración
 se ordena por esa fecha: lo que antes vence, primero.
 
 ## 3. Verificación de identidad
+
+Primero, quien envía el formulario confirma su correo con un enlace. Sin eso no se puede dar por acreditada la
+identidad. Confirmarlo prueba que el buzón es suyo, no que sea la persona de la ficha: eso lo comprueba después
+un administrador.
 
 Acreditar la identidad es un paso obligatorio del circuito, no una recomendación: el sistema no deja
 resolver una solicitud sin haberla marcado como verificada, y registra qué administrador la acreditó

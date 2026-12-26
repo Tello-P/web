@@ -42,11 +42,11 @@ describe('acciones según tipo y estado', () => {
   const DATA = ['Ya lo he corregido', ...REPORT]
   it.each([
     ['Docente: Marta Ruiz', queueItem(), ['Aprobar', 'Rechazar', 'Corregir datos']],
-    ['Docente: Marta Ruiz', reported({}), [...DATA, 'Dejar como está', 'Ocultar la ficha', 'Rechazar', 'Corregir datos']],
+    ['Docente: Marta Ruiz', reported({}), [...DATA, 'Rechazar', 'Corregir datos']],
     ['Docente: Marta Ruiz', reported({ status: 'hidden' }), [...DATA, 'Restaurar la ficha', 'Corregir datos']],
     ['Asignatura: Marta Ruiz', reported({ type: 'subject' }), ['Ya lo he corregido', 'Desestimar', 'Añadir nota interna', 'Retirar', 'Corregir datos']],
     ['Vínculo: Marta Ruiz', queueItem({ type: 'professor_subject' }), ['Aprobar', 'Rechazar']],
-    ['Reseña: Reseña sobre Marta Ruiz', review, [...REPORT, 'Ocultar la reseña']],
+    ['Reseña: Reseña sobre Marta Ruiz', review, REPORT],
     ['Reseña: Reseña sobre Marta Ruiz', { ...review, status: 'hidden' }, REPORT],
     ['Pico de reseñas: Marta Ruiz', queueItem({ type: 'spike' }), []],
   ] as [string, ModerationQueueItem, string[]][])('%s', async (name, item, expected) => {
@@ -58,10 +58,7 @@ describe('acciones según tipo y estado', () => {
   it.each([
     ['Aprobar', queueItem(), 'professors/p1', 'approve', 'Aprobado: Marta Ruiz.'],
     ['Aprobar', queueItem({ type: 'professor_subject' }), 'professor_subjects/p1', 'approve', 'Aprobado: Marta Ruiz.'],
-    ['Dejar como está', reported({}), 'professors/p1', 'dismiss', 'se queda como estaba'],
-    ['Ocultar la ficha', reported({}), 'professors/p1', 'hide', 'está oculta'],
     ['Restaurar la ficha', reported({ status: 'hidden' }), 'professors/p1', 'restore', 'vuelve a ser pública'],
-    ['Ocultar la reseña', review, 'reviews/r1', 'hide', 'Reseña oculta'],
   ] as const)('«%s» no pregunta y cuenta en qué queda', async (name, item, path, action, text) => {
     queue(item)
     server.on(`POST /api/${path}/moderate`, reply({}))

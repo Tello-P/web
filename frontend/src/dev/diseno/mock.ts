@@ -99,7 +99,7 @@ function publish(pair: string, subject: { id: string; name: string; year: number
   const years = list.map((r) => r.academicYear)
   return {
     professorSubject: pair, subject, degree: { id: 'd1', name: 'Grado en Matemáticas' }, university,
-    reviewCount: list.length, missing: 0, published: true, scores: scores(list),
+    reviewCount: list.length, published: true, scores: scores(list),
     questions: keys.map((key) => ({ key, yes: count(list, (r) => r[key] === true), no: count(list, (r) => r[key] === false) })),
     attendance: {
       essential: count(list, (r) => r.attendance === 'essential'),
@@ -133,7 +133,7 @@ const s1 = publish('/api/professor_subjects/ps1', { ...calculus, year: 1 })
 const s2 = publish('/api/professor_subjects/ps2', { ...methods, year: 3 })
 const s3: SubjectSummary = {
   professorSubject: '/api/professor_subjects/ps3', subject: { ...geometry, year: 3 }, degree: { id: 'd1', name: 'Grado en Matemáticas' },
-  university, reviewCount: 3, missing: 2, published: false,
+  university, reviewCount: 0, published: false,
 }
 export const summary: ProfessorSummary = {
   minReviews: MIN,

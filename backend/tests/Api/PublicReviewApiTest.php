@@ -37,23 +37,21 @@ final class PublicReviewApiTest extends ApiTestCase
         return $this->json('/api/reviews?professorSubject='.$pair->getId().$extra, $token)['member'];
     }
 
-    public function testBelowFiveNothingIndividualIsReachable(): void
+    public function testReviewsAreVisibleFromTheFirstOneButNotRetiredOnes(): void
     {
         $professor = $this->professor();
-        $four = $this->pair($professor, [9, 8, 7, 6]);
-        $five = $this->pair($professor, [5, 5, 5, 5, 5], 'Cálculo');
+        $single = $this->pair($professor, [9]);
+        $two = $this->pair($professor, [5, 5], 'Cálculo');
+        $hidden = $this->reviewsOf($two)[0]->setStatus(ReviewStatus::Hidden);
+        $this->em->flush();
         $student = $this->login('curioso');
-        $visible = array_map(static fn (Review $r): string => (string) $r->getPublicId(), $this->reviewsOf($five));
 
         foreach ([null, $student] as $token) {
-            self::assertSame([], $this->list($four, $token));
-
-            $byProfessor = $this->json('/api/reviews?professor='.$professor->getId(), $token);
-            self::assertSame(5, $byProfessor['totalItems'], 'El total tampoco cuenta las que no se ven.');
-            self::assertEqualsCanonicalizing($visible, array_column($byProfessor['member'], 'publicId'));
+            self::assertCount(1, $this->list($single, $token));
+            self::assertCount(1, $this->list($two, $token));
+            self::assertSame(2, $this->json('/api/reviews?professor='.$professor->getId(), $token)['totalItems']);
         }
 
-        $hidden = $this->reviewsOf($four)[0];
         // Con el publicId exacto, y también con el id interno.
         foreach ([$hidden->getPublicId(), $hidden->getId()] as $id) {
             $this->assertUnreachable((string) $id, $student);
@@ -79,7 +77,7 @@ final class PublicReviewApiTest extends ApiTestCase
         self::assertSame(0, $this->em->getRepository(ReviewLike::class)->count([]));
     }
 
-    public function testInternalIdNeverWorksInPublicEvenAboveFive(): void
+    public function testInternalIdNeverWorksInPublic(): void
     {
         $pair = $this->pair($this->professor(), [5, 5, 5, 5, 5]);
 
@@ -97,31 +95,20 @@ final class PublicReviewApiTest extends ApiTestCase
     }
 
     /**
-     * Seis reseñas: retirar una la quita y deja cinco. Retirar otra deja cuatro y
-     * se llevan por delante a todas.
-     *
      * @param \Closure(Review): Review $retire
      */
     #[\PHPUnit\Framework\Attributes\DataProvider('waysOfNotCounting')]
-    public function testRetiredReviewsNeitherShowNorCountTowardsTheMinimum(\Closure $retire): void
+    public function testRetiredReviewsAreNotShown(\Closure $retire): void
     {
         $pair = $this->pair($this->professor(), [5, 5, 5, 5, 5, 5]);
-        [$first, $second, $other] = $this->reviewsOf($pair);
+        [$first, $other] = $this->reviewsOf($pair);
 
-        // Solo cambia la reseña, no el agregado guardado: el mínimo se cuenta de verdad.
         $retire($first);
         $this->em->flush();
         self::assertCount(5, $this->list($pair));
         self::assertNotContains((string) $first->getPublicId(), array_column($this->list($pair), 'publicId'));
         self::assertSame(404, $this->call('GET', '/api/reviews/'.$first->getPublicId())->getStatusCode());
         self::assertSame(200, $this->call('GET', '/api/reviews/'.$other->getPublicId())->getStatusCode());
-
-        $second = $this->em->find(Review::class, $second->getId());
-        self::assertNotNull($second);
-        $retire($second);
-        $this->em->flush();
-        self::assertSame([], $this->list($pair));
-        self::assertSame(404, $this->call('GET', '/api/reviews/'.$other->getPublicId())->getStatusCode());
     }
 
     public function testBanningAnAuthorThroughTheApiHidesTheirReviews(): void
@@ -132,7 +119,8 @@ final class PublicReviewApiTest extends ApiTestCase
         $response = $this->call('POST', '/api/users/'.$review->getUser()->getId().'/ban', $this->login('jefa', 'ROLE_ADMIN'), ['action' => 'ban']);
         self::assertSame(200, $response->getStatusCode());
 
-        self::assertSame([], $this->list($pair));
+        self::assertCount(4, $this->list($pair));
+        self::assertNotContains((string) $review->getPublicId(), array_column($this->list($pair), 'publicId'));
     }
 
     public function testReviewsOfANonPublicProfessorAreNotReachable(): void

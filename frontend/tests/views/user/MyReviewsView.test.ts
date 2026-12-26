@@ -19,6 +19,26 @@ it('enseña cada una con su estado y cómo editarla', async () => {
   expect(link(page(), 'Cálculo').attributes('href')).toBe('/professors/p1?asignatura=ps1')
 })
 
+it.each([
+  ['professor', 'Hemos retirado la ficha de este docente.'], ['degree', 'Hemos retirado el grado'], ['subject', 'Hemos retirado la asignatura'], ['link', 'ya no figura en la asignatura'],
+] as const)('retirada (%s): dice qué se quitó, sin enlace ni edición, y se puede borrar', async (availability, text) => {
+  server.on(LIST, reply(collection([ownReview({ availability })])))
+  await open()
+  expect(pageText()).toContain('Eliminada')
+  expect(pageText()).toContain(text)
+  expect(page().find('[aria-label^="Editar"]').exists()).toBe(false)
+  expect(page().find('a[href^="/professors/"]').exists()).toBe(false)
+  await page().find('[aria-label="Borrar la reseña de Cálculo"]').trigger('click')
+  expect(pageText()).toContain('La quitamos de esta lista.')
+})
+
+it('lo pendiente de aprobar se dice y se puede editar', async () => {
+  server.on(LIST, reply(collection([ownReview({ availability: 'pending' })])))
+  await open()
+  expect(pageText()).toContain('Pendiente de aprobar')
+  expect(page().find('[aria-label^="Editar"]').exists()).toBe(true)
+})
+
 it('borrar pide confirmación, y si falla se dice', async () => {
   await open()
   server.on('DELETE /api/reviews/r1', reply(null, 500))

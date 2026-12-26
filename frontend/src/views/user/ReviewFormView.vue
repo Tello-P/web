@@ -5,7 +5,6 @@ import { getByIri, getProfessor, getProfessorSummary } from '../../api/professor
 import { createReview, listMyReviews, updateReview } from '../../api/reviews'
 import { listReviewTags } from '../../api/reviewTags'
 import ErrorPage from '../../components/layout/ErrorPage.vue'
-import ReviewProgress from '../../components/ratings/ReviewProgress.vue'
 import ReviewForm from '../../components/review/ReviewForm.vue'
 import BaseButton from '../../components/ui/BaseButton.vue'
 import LoadError from '../../components/ui/LoadError.vue'
@@ -16,9 +15,10 @@ import { useAuthStore } from '../../stores/auth'
 import type { Degree, OwnReview, Professor, ProfessorSubject, Subject } from '../../types/api'
 import type { ReviewInput, SubjectSummary } from '../../types/ratings'
 import { draftKey, dropDraft, readDraft, saveDraft, type ReviewDraft } from '../../utils/draft'
+import { isWithdrawn } from '../../utils/reviews'
 import { errorMessage, errorStatus, existingReviewId } from '../../utils/errors'
 import { idOf } from '../../utils/iri'
-import { MIN_REVIEWS, plural, QUESTIONS } from '../../utils/ratings'
+import { plural, QUESTIONS } from '../../utils/ratings'
 
 /** Crear (`pairId`) o editar (`reviewId`) una reseña. */
 const { pairId, reviewId } = defineProps<{ pairId?: string; reviewId?: string }>()
@@ -50,6 +50,7 @@ async function load() {
     const review = mine.find((r) => (reviewId ? r.id === reviewId : idOf(r.professorSubject) === pairId)) ?? null
     if (review && !reviewId) return void router.replace({ name: 'review-edit', params: { id: review.id } })
     if (reviewId && !review) { state.value = 'missing'; return }
+    if (review && isWithdrawn(review)) return void router.replace({ name: 'my-reviews' })
 
     pair.value = await getByIri<ProfessorSubject>(review?.professorSubject ?? `/api/professor_subjects/${pairId}`)
     const [found, taught, active] = await Promise.all([
@@ -130,16 +131,12 @@ const page = computed(() => `/professors/${professor.value?.id}?asignatura=${pai
   <div v-else class="page pt-8 pb-16 sm:pt-12">
     <template v-if="state === 'done'">
       <h1 ref="heading" tabindex="-1" class="text-name font-extrabold tracking-[-0.025em]">{{ editing ? 'Reseña guardada' : 'Ya está tu punto' }}</h1>
-      <template v-if="result && result.reviewCount < MIN_REVIEWS">
-        <ReviewProgress class="mt-10" :count="result.reviewCount" :min="MIN_REVIEWS" mine />
-        <p class="mt-2 max-w-reading font-reading text-reading">Cuando {{ result.missing === 1 ? 'llegue una reseña más' : `lleguen ${result.missing} reseñas más` }} se publicará el resumen de {{ subject?.name }}.</p>
-      </template>
-      <template v-else-if="result">
+      <template v-if="result">
         <!-- Tu punto, entre los demás. Con más de sesenta, la cifra lo dice mejor. -->
         <div v-if="result.reviewCount <= 60" class="mt-9 flex max-w-reading flex-wrap gap-2 [--dot:1.75rem]" aria-hidden="true">
           <span v-for="i in result.reviewCount" :key="i" :class="['dot animate-land', { 'dot-you': i === result.reviewCount }]" />
         </div>
-        <p class="mt-6 max-w-reading font-reading text-lead">Tu reseña ya cuenta: sois {{ plural(result.reviewCount, 'estudiante', 'estudiantes') }} en {{ subject?.name }}.</p>
+        <p class="mt-6 max-w-reading font-reading text-lead">{{ result.reviewCount === 1 ? `Eres la primera persona que reseña ${subject?.name}.` : `Tu reseña ya cuenta: sois ${plural(result.reviewCount, 'estudiante', 'estudiantes')} en ${subject?.name}.` }}</p>
       </template>
       <p v-else class="mt-5 max-w-reading font-reading text-lead">Se verá cuando aprobemos la propuesta. Te avisaremos por correo.</p>
       <p class="mt-3 max-w-reading font-reading text-reading">Puedes cambiarla o borrarla cuando quieras en <RouterLink class="link" to="/mis-resenas">Mis reseñas</RouterLink>.</p>

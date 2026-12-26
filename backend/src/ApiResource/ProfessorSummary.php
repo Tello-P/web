@@ -9,9 +9,8 @@ use App\Entity\ProfessorSubject;
 use App\State\ProfessorSummaryProvider;
 
 /**
- * Cifras públicas de un docente. Por debajo de MIN_PUBLIC_REVIEWS, de una pareja
- * solo se dice cuántas reseñas tiene y cuántas faltan; y "overall" suma solo las
- * publicadas, para que restando no salga una reseña suelta.
+ * Cifras públicas de un docente, desde la primera reseña. Con pocas (menos de
+ * FEW_REVIEWS) la web lo avisa.
  *
  * @phpstan-type Score array{average: float, distribution: list<int>}
  * @phpstan-type Scores array{global: Score, difficulty: Score, workload: Score}
@@ -22,7 +21,6 @@ use App\State\ProfessorSummaryProvider;
  *     university: array{id: string, name: string, acronym: string},
  *     reported: bool,
  *     reviewCount: int,
- *     missing: int,
  *     published: bool,
  *     scores: Scores|null,
  *     questions: list<array{key: string, yes: int, no: int}>|null,
@@ -44,7 +42,8 @@ final class ProfessorSummary
     #[ApiProperty(readable: false, identifier: true)]
     public string $id = '';
 
-    public int $minReviews = ProfessorSubject::MIN_PUBLIC_REVIEWS;
+    /** Con menos, la web avisa de que la cifra es poco fiable. No oculta nada. */
+    public int $minReviews = ProfessorSubject::FEW_REVIEWS;
 
     /** Aviso automático: el docente tiene una denuncia pendiente (ver ReportFlag). */
     public bool $reported = false;

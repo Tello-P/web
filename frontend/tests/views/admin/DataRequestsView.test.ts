@@ -183,3 +183,40 @@ it('abiertas y cerradas van aparte; ninguna, vacía; un fallo, reintento', async
   expect(page().findAll('h2').at(-1)!.text()).toContain('Cerradas')
   expect(pageText().indexOf('Nueva')).toBeLessThan(pageText().indexOf('Vieja'))
 })
+
+it('sin confirmar el correo no se puede verificar la identidad', async () => {
+  list({ status: 'in_review', emailConfirmedAt: null, about: 'UDP, Cálculo' })
+  await setup()
+  expect(pageText()).toContain('Correo sin confirmar.')
+  expect(pageText()).toContain('Cómo encontrar sus datos: UDP, Cálculo')
+  expect(labels(row('Supresión, Marta Ruiz'))).not.toContain('Verificar identidad')
+  expect(pageText()).toContain('Falta que abra el enlace')
+})
+
+it.each([
+  [{ kind: 'staff', matchesProfessor: true }, 'Es un correo de personal de UDP.', false],
+  [{ kind: 'student', matchesProfessor: false }, 'Es un correo de estudiante de UDP.', true],
+] as const)('de quién es el correo %#', async (at, text, warns) => {
+  list({ institutionalEmail: { university: 'UDP', ...at } })
+  await setup()
+  expect(pageText()).toContain(text)
+  expect(pageText().includes('No es la universidad de la ficha.')).toBe(warns)
+})
+
+it('desde una cuenta: sin correo ni ficha, y la nota es la respuesta', async () => {
+  list({ ...verified, subject: 'account', type: 'rectificacion', requesterName: 'Cuenta de estudiante', requesterEmail: '', professor: null, account: '/api/users/a1' })
+  await setup()
+  expect(link(page(), 'esta cuenta').attributes('href')).toBe('/admin/people?cuenta=a1')
+  expect(pageText()).not.toContain('Ficha:')
+  expect(pageText()).toContain('contéstale en la nota')
+  await click(page(), 'Marcar resuelta')
+  expect(dialog().text()).toContain('lo que hayas escrito en la nota')
+})
+
+it('de otra persona: suprimir borra su contacto', async () => {
+  list({ ...verified, subject: 'other', professor: null })
+  await setup()
+  expect(pageText()).toContain('Al resolverla se borran su correo')
+  await click(page(), 'Marcar resuelta')
+  expect(dialog().text()).toContain('ese correo es el último')
+})

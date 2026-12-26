@@ -46,10 +46,10 @@ final class PublicReportApiTest extends PilotTestCase
         return $review;
     }
 
-    /** Las que faltan para que las reseñas de la pareja sean públicas. */
+    /** Otras reseñas alrededor de la que se denuncia. */
     private function publish(ProfessorSubject $pair): void
     {
-        for ($i = 0; $i < ProfessorSubject::MIN_PUBLIC_REVIEWS; ++$i) {
+        for ($i = 0; $i < 2; ++$i) {
             $this->review($pair, 'filler-'.$i);
         }
     }
@@ -342,5 +342,19 @@ final class PublicReportApiTest extends PilotTestCase
         $this->em->clear();
 
         self::assertSame('resolved', $this->api(200, 'POST', '/api/reports/'.$id.'/resolve', ['action' => 'uphold'], $admin)['status']);
+    }
+
+    public function testUpholdingClosesTheOtherReportsOfTheSameContentOnce(): void
+    {
+        $admin = $this->admin();
+        $professor = $this->iri($this->pair(), 'professor');
+        $body = ['professor' => $professor, 'reason' => 'inappropriate', 'contactEmail' => self::CONTACT];
+        $first = $this->api(201, 'POST', '/api/reports', $body)['id'];
+        $this->api(201, 'POST', '/api/reports', ['contactEmail' => 'otra@example.com'] + $body);
+
+        $this->api(200, 'POST', '/api/reports/'.$first.'/resolve', ['action' => 'uphold'], $admin);
+
+        self::assertCount(2, $this->mails(), 'Una respuesta a cada persona.');
+        self::assertNull($this->queued($admin, 'professor', basename($professor)));
     }
 }

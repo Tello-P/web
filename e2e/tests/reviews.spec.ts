@@ -10,7 +10,7 @@ const drafts = (page: Page) => page.evaluate(() => Object.keys(sessionStorage).f
 const tags = (page: Page) => page.getByRole('group', { name: 'Etiquetas que la describen' })
 
 test.describe('Publicar', () => {
-  test('desde la ficha, con todo lo opcional; la quinta la hace pública', async ({ page, make }) => {
+  test('desde la ficha, con todo lo opcional; se suma a las que había', async ({ page, make }) => {
     const { professor, subject, link } = await make.course()
     await make.fill(link, [4, 4, 4, 4])
     await openAs(page, await make.student(), `/professors/${professor.id}`)
@@ -50,12 +50,12 @@ test.describe('Publicar', () => {
     await expect(page.getByText('Tu reseña', { exact: true })).toBeVisible()
   })
 
-  test('si aún no llega a cinco, dice cuántas faltan', async ({ page, make }) => {
+  test('la primera reseña ya cuenta', async ({ page, make }) => {
     const { link } = await make.course()
     await openAs(page, await make.student(), `/resenar/${link.id}`)
     await fillReview(page, [7, 5, 5])
     await publish(page)
-    await expect(page.getByText('1 de 5: faltan 4')).toBeVisible()
+    await expect(page.getByText('Eres la primera persona que reseña')).toBeVisible()
   })
 
   test('sin lo obligatorio no se envía y señala cada fallo', async ({ page, make }) => {
@@ -360,4 +360,28 @@ test('los cursos que se ofrecen son el actual y los cinco anteriores', async ({ 
   for (let i = 0; i < 6; i++) {
     await expect(group.getByRole('radio', { name: academicYear(currentYear() - i) })).toHaveCount(1)
   }
+})
+
+test('si se retira la asignatura o el docente, la reseña sale como eliminada, con el motivo y sin editar', async ({
+  page,
+  make,
+}) => {
+  const user = await make.student()
+  const [bySubject, byProfessor] = [await make.course(), await make.course()]
+  const review = await make.review(user, bySubject.link)
+  await make.review(user, byProfessor.link)
+  await make.moderate('subjects', bySubject.subject.id, 'reject')
+  await make.moderate('professors', byProfessor.professor.id, 'hide')
+
+  await openAs(page, user, '/mis-resenas')
+  await expect(page.getByText('Hemos retirado la asignatura del catálogo.')).toBeVisible()
+  await expect(page.getByText('Hemos retirado la ficha de este docente.')).toBeVisible()
+  await expect(page.getByText('Eliminada', { exact: true })).toHaveCount(2)
+  await expect(page.getByRole('link', { name: /^Editar la reseña/ })).toHaveCount(0)
+  // Tampoco entrando por la dirección.
+  await open(page, `/mis-resenas/${review.id}/editar`)
+  await expect(page).toHaveURL('/mis-resenas')
+  await page.getByRole('button', { name: `Borrar la reseña de ${bySubject.subject.name}` }).click()
+  await page.getByRole('button', { name: 'Borrar reseña' }).click()
+  await expect(page.getByText('Eliminada', { exact: true })).toHaveCount(1)
 })

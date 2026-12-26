@@ -5,7 +5,6 @@ namespace App\State;
 use ApiPlatform\Metadata\Operation;
 use ApiPlatform\State\ProviderInterface;
 use App\ApiResource\ProfessorSearchResult;
-use App\Entity\ProfessorSubject;
 use App\Entity\User;
 use App\Enum\ProfessorStatus;
 use Doctrine\DBAL\Connection;
@@ -79,8 +78,8 @@ final class ProfessorSearchProvider implements ProviderInterface
                word_similarity(unaccent(:name), unaccent(p.full_name)) AS sim,
                -- Mismo criterio que Professor::getRating(). Ninguna unión multiplica
                -- las filas de ps, así que se puede sumar directamente.
-               SUM(ps.review_count) FILTER (WHERE ps.review_count >= :min_reviews AND '.self::PUBLIC_PAIR.')     AS review_count,
-               SUM(ps.sum_score_global) FILTER (WHERE ps.review_count >= :min_reviews AND '.self::PUBLIC_PAIR.') AS sum_score,
+               SUM(ps.review_count) FILTER (WHERE '.self::PUBLIC_PAIR.')     AS review_count,
+               SUM(ps.sum_score_global) FILTER (WHERE '.self::PUBLIC_PAIR.') AS sum_score,
                json_agg(DISTINCT u.acronym) FILTER (WHERE u.acronym IS NOT NULL) AS university_acronyms,
                json_agg(DISTINCT d.name) FILTER (WHERE d.name IS NOT NULL) AS degree_names,
                json_agg(DISTINCT s.name) FILTER (WHERE s.name IS NOT NULL) AS subject_names
@@ -116,7 +115,6 @@ final class ProfessorSearchProvider implements ProviderInterface
                 'pattern' => '%'.$name.'%',
                 'limit' => self::MAX_RESULTS,
                 'everywhere' => $everywhere,
-                'min_reviews' => ProfessorSubject::MIN_PUBLIC_REVIEWS,
                 'sees_all' => $this->security->isGranted('ROLE_ADMIN'),
                 'user_id' => $user instanceof User ? (string) $user->getId() : null,
                 'pending' => ProfessorStatus::Pending->value,
@@ -128,7 +126,6 @@ final class ProfessorSearchProvider implements ProviderInterface
                 'pattern' => ParameterType::STRING,
                 'limit' => ParameterType::INTEGER,
                 'everywhere' => ParameterType::BOOLEAN,
-                'min_reviews' => ParameterType::INTEGER,
                 'sees_all' => ParameterType::BOOLEAN,
                 'user_id' => ParameterType::STRING,
                 'pending' => ParameterType::STRING,

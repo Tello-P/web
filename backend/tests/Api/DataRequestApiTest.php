@@ -3,6 +3,7 @@
 namespace App\Tests\Api;
 
 use ApiPlatform\Symfony\Bundle\Test\ApiTestCase;
+use App\Entity\DataRequest;
 use App\Entity\Degree;
 use App\Entity\Professor;
 use App\Entity\ProfessorSubject;
@@ -61,7 +62,7 @@ final class DataRequestApiTest extends ApiTestCase
         $response = $client->request('POST', '/api/data_requests', [
             'headers' => ['Content-Type' => 'application/ld+json'],
             'body' => json_encode([
-                'type' => 'acceso',
+                'subject' => 'professor', 'about' => 'UDP, Álgebra', 'type' => 'acceso',
                 'requesterName' => 'Juan Pérez',
                 'requesterEmail' => 'juan@example.com',
             ], \JSON_THROW_ON_ERROR),
@@ -81,7 +82,7 @@ final class DataRequestApiTest extends ApiTestCase
         $response = $client->request('POST', '/api/data_requests', [
             'headers' => ['Content-Type' => 'application/ld+json'],
             'body' => json_encode([
-                'type' => 'acceso',
+                'subject' => 'professor', 'about' => 'UDP, Álgebra', 'type' => 'acceso',
                 'requesterName' => 'Bot',
                 'requesterEmail' => 'bot@example.com',
                 'honeypot' => 'relleno-por-un-bot',
@@ -108,7 +109,7 @@ final class DataRequestApiTest extends ApiTestCase
         $response = $client->request('POST', '/api/data_requests', [
             'headers' => ['Content-Type' => 'application/ld+json'],
             'body' => json_encode([
-                'type' => 'rectificacion',
+                'subject' => 'professor', 'about' => 'UDP, Álgebra', 'type' => 'rectificacion',
                 'requesterName' => 'Ana',
                 'requesterEmail' => 'ana@example.com',
             ], \JSON_THROW_ON_ERROR),
@@ -143,7 +144,7 @@ final class DataRequestApiTest extends ApiTestCase
 
         $response = $client->request('POST', '/api/data_requests', [
             'headers' => ['Content-Type' => 'application/ld+json'],
-            'body' => json_encode(['type' => 'oposicion', 'requesterName' => 'Luis', 'requesterEmail' => 'luis@example.com'], \JSON_THROW_ON_ERROR),
+            'body' => json_encode(['subject' => 'professor', 'about' => 'UDP, Álgebra', 'type' => 'oposicion', 'requesterName' => 'Luis', 'requesterEmail' => 'luis@example.com'], \JSON_THROW_ON_ERROR),
         ]);
         $id = $response->toArray()['id'];
 
@@ -175,11 +176,13 @@ final class DataRequestApiTest extends ApiTestCase
 
         $response = $client->request('POST', '/api/data_requests', [
             'headers' => ['Content-Type' => 'application/ld+json'],
-            'body' => json_encode(['type' => 'supresion', 'requesterName' => 'Marta', 'requesterEmail' => 'marta@example.com'], \JSON_THROW_ON_ERROR),
+            'body' => json_encode(['subject' => 'professor', 'about' => 'UDP, Álgebra', 'type' => 'supresion', 'requesterName' => 'Marta', 'requesterEmail' => 'marta@example.com'], \JSON_THROW_ON_ERROR),
         ]);
         $id = $response->toArray()['id'];
 
         $adminToken = $this->jwtFor($client, $em, $hasher, 'dr-admin-3@uni.example', ['ROLE_ADMIN']);
+        $em->find(DataRequest::class, $id)?->confirmEmail();
+        $em->flush();
 
         $client->request('POST', "/api/data_requests/$id/resolve", ['auth_bearer' => $adminToken, 'headers' => ['Content-Type' => 'application/ld+json'], 'body' => json_encode(['action' => 'move_to_in_review'], \JSON_THROW_ON_ERROR)]);
         $client->request('POST', "/api/data_requests/$id/resolve", ['auth_bearer' => $adminToken, 'headers' => ['Content-Type' => 'application/ld+json'], 'body' => json_encode(['action' => 'verify_identity'], \JSON_THROW_ON_ERROR)]);
@@ -221,7 +224,7 @@ final class DataRequestApiTest extends ApiTestCase
         $response = $client->request('POST', '/api/data_requests', [
             'headers' => ['Content-Type' => 'application/ld+json'],
             'body' => json_encode([
-                'type' => 'supresion',
+                'subject' => 'professor', 'about' => 'UDP, Álgebra', 'type' => 'supresion',
                 'requesterName' => 'Profesor de Pruebas',
                 'requesterEmail' => 'profesor@uni-supresion.example',
                 'professor' => '/api/professors/'.$professorId,
@@ -230,6 +233,8 @@ final class DataRequestApiTest extends ApiTestCase
         $id = $response->toArray()['id'];
 
         $adminToken = $this->jwtFor($client, $em, $hasher, 'supresion-admin@uni.example', ['ROLE_ADMIN']);
+        $em->find(DataRequest::class, $id)?->confirmEmail();
+        $em->flush();
 
         $client->request('POST', "/api/data_requests/$id/resolve", ['auth_bearer' => $adminToken, 'headers' => ['Content-Type' => 'application/ld+json'], 'body' => json_encode(['action' => 'move_to_in_review'], \JSON_THROW_ON_ERROR)]);
         $client->request('POST', "/api/data_requests/$id/resolve", ['auth_bearer' => $adminToken, 'headers' => ['Content-Type' => 'application/ld+json'], 'body' => json_encode(['action' => 'verify_identity'], \JSON_THROW_ON_ERROR)]);
@@ -260,7 +265,7 @@ final class DataRequestApiTest extends ApiTestCase
         /** @var DataRequestRepository $dataRequests */
         $dataRequests = self::getContainer()->get(DataRequestRepository::class);
         $reloadedDataRequest = $dataRequests->find($id);
-        self::assertInstanceOf(\App\Entity\DataRequest::class, $reloadedDataRequest);
+        self::assertInstanceOf(DataRequest::class, $reloadedDataRequest);
         self::assertSame(DataRequestStatus::Resolved, $reloadedDataRequest->getStatus());
         self::assertNotNull($reloadedDataRequest->getIdentityVerifiedBy());
     }
@@ -276,9 +281,11 @@ final class DataRequestApiTest extends ApiTestCase
 
         $id = $client->request('POST', '/api/data_requests', [
             'headers' => ['Content-Type' => 'application/ld+json'],
-            'body' => json_encode(['type' => 'acceso', 'requesterName' => 'Eva', 'requesterEmail' => 'eva@example.com'], \JSON_THROW_ON_ERROR),
+            'body' => json_encode(['subject' => 'professor', 'about' => 'UDP, Álgebra', 'type' => 'acceso', 'requesterName' => 'Eva', 'requesterEmail' => 'eva@example.com'], \JSON_THROW_ON_ERROR),
         ])->toArray()['id'];
         $adminToken = $this->jwtFor($client, $em, $hasher, 'dr-admin-note@uni.example', ['ROLE_ADMIN']);
+        $em->find(DataRequest::class, $id)?->confirmEmail();
+        $em->flush();
 
         foreach ([['action' => 'move_to_in_review', 'resolutionNote' => 'DNI solicitado'], ['action' => 'verify_identity']] as $body) {
             $response = $client->request('POST', "/api/data_requests/$id/resolve", [

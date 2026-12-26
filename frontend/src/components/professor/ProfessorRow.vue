@@ -13,7 +13,7 @@ defineProps<{ professor: { id: string; fullName: string; rating?: Rating | null 
         <span class="block text-lead font-bold">{{ professor.fullName }}</span>
         <span v-if="detail" class="block text-note text-ink-soft">{{ detail }}</span>
       </span>
-      <span class="block shrink-0 text-note text-ink-soft tabular-nums">{{ professor.rating ? `${plural(professor.rating.reviewCount, 'reseña', 'reseñas')} en total` : 'Aún sin resumen' }}</span>
+      <span class="block shrink-0 text-note text-ink-soft tabular-nums">{{ professor.rating ? `${plural(professor.rating.reviewCount, 'reseña', 'reseñas')} en total` : 'Aún sin reseñas' }}</span>
     </RouterLink>
   </li>
 </template>

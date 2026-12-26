@@ -41,9 +41,9 @@ async function start() {
   loadFailed.value = false
   try {
     const me = await auth.loadMe()
-    // La universidad de la cuenta es la única en la que se puede reseñar.
+    await universities.load(undefined)
+    // Se empieza por la suya, pero se puede proponer en cualquiera.
     if (me.university) form.university = me.university.id
-    if (!me.university || isAdmin) await universities.load(undefined)
     ready.value = true
   } catch {
     loadFailed.value = true
@@ -158,6 +158,8 @@ function again() {
   tried.value = false
   finished.value = false
 }
+// Solo se reseña en la propia universidad.
+const canReview = computed(() => !!pairId.value && !isAdmin && form.university === auth.me?.university?.id)
 const waiting = computed(() => done.value.some((d) => d.status === 'pending'))
 </script>
 
@@ -172,9 +174,9 @@ const waiting = computed(() => done.value.some((d) => d.status === 'pending'))
           <dd class="text-lead font-bold">{{ d.name }}<span class="block text-body font-normal text-ink-soft">{{ d.status === 'pending' ? 'Pendiente de aprobar' : 'Publicado' }}</span></dd>
         </div>
       </dl>
-      <p v-if="pairId && !isAdmin" class="mt-8 max-w-reading font-reading text-reading">No hace falta esperar para reseñar: tu reseña contará desde que se apruebe.</p>
+      <p v-if="canReview" class="mt-8 max-w-reading font-reading text-reading">No hace falta esperar para reseñar: tu reseña contará desde que se apruebe.</p>
       <div class="mt-6 flex flex-wrap gap-3">
-        <BaseButton v-if="pairId && !isAdmin" :to="`/resenar/${pairId}`">Escribir la reseña</BaseButton>
+        <BaseButton v-if="canReview" :to="`/resenar/${pairId}`">Escribir la reseña</BaseButton>
         <BaseButton variant="secondary" @click="again">Proponer otra cosa</BaseButton>
       </div>
     </div>
@@ -185,8 +187,7 @@ const waiting = computed(() => done.value.some((d) => d.status === 'pending'))
       <LoadError v-if="loadFailed" class="mt-10" @retry="start" />
       <LoadingNote v-else-if="!ready" class="mt-10" />
       <form v-else ref="root" novalidate class="mt-10 space-y-8" @submit.prevent="submit">
-        <SelectField v-if="isAdmin || !auth.me?.university" v-model="form.university" label="Universidad" :error="errors.university || universities.error.value" :options="[{ value: '', text: 'Elige una' }, ...universities.items.value.map((u) => ({ value: u.id, text: u.name }))]" />
-        <p v-else><span class="font-semibold">Universidad:</span> {{ auth.me.university.name }}</p>
+        <SelectField v-model="form.university" label="Universidad" :error="errors.university || universities.error.value" :options="[{ value: '', text: 'Elige una' }, ...universities.items.value.map((u) => ({ value: u.id, text: u.name }))]" />
 
         <div class="space-y-4">
           <SelectField v-model="form.degree" label="Grado" :disabled="!form.university" :error="errors.degree || degrees.error.value" :options="list(degrees.items.value, 'Elige uno', 'No está en la lista')" />

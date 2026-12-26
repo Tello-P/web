@@ -2,7 +2,7 @@ import type { Attendance, Measure, QuestionKey, YearSpan } from '../types/rating
 
 const NBSP = '\u00a0'
 
-/** Igual que ProfessorSubject::MIN_PUBLIC_REVIEWS. El resumen trae el suyo en `minReviews`. */
+/** Con menos se avisa. Igual que ProfessorSubject::FEW_REVIEWS; el resumen trae el suyo en `minReviews`. */
 export const MIN_REVIEWS = 5
 const decimal = new Intl.NumberFormat('es-ES', { minimumFractionDigits: 1, maximumFractionDigits: 1 })
 const list = new Intl.ListFormat('es', { type: 'conjunction' })

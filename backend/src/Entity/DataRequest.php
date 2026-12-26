@@ -11,6 +11,7 @@ use App\ApiResource\DataRequestInput;
 use App\ApiResource\DataRequestResolutionInput;
 use App\Enum\DataRequestStatus;
 use App\Enum\DataRequestType;
+use App\Enum\DataSubject;
 use App\Repository\DataRequestRepository;
 use App\State\DataRequestProcessor;
 use App\State\DataRequestResolutionProcessor;
@@ -67,6 +68,36 @@ class DataRequest
     #[ORM\Column(name: 'requester_email', length: 180)]
     #[ApiProperty(writable: false, security: "is_granted('ROLE_ADMIN')")]
     private string $requesterEmail = '';
+
+    #[ORM\Column(name: 'data_subject', length: 20, enumType: DataSubject::class, options: ['default' => 'professor'])]
+    #[ApiProperty(writable: false, security: "is_granted('ROLE_ADMIN')")]
+    private DataSubject $subject = DataSubject::Professor;
+
+    /** Cómo encontrar sus datos, si no indicó una ficha. */
+    #[ORM\Column(length: 500, nullable: true)]
+    #[ApiProperty(writable: false, security: "is_granted('ROLE_ADMIN')")]
+    private ?string $about = null;
+
+    #[ORM\ManyToOne(targetEntity: User::class)]
+    #[ORM\JoinColumn(name: 'account_id', nullable: true, onDelete: 'SET NULL')]
+    #[ApiProperty(writable: false, security: "is_granted('ROLE_ADMIN')")]
+    private ?User $account = null;
+
+    // Solo prueba que el buzón es suyo, no quién es. Sin confirmarlo no se puede
+    // acreditar la identidad: cualquiera puede escribir un correo ajeno.
+    #[ORM\Column(name: 'email_confirmed_at', nullable: true)]
+    #[ApiProperty(writable: false, security: "is_granted('ROLE_ADMIN')")]
+    private ?\DateTimeImmutable $emailConfirmedAt = null;
+
+    /** SHA-256 del token enviado por correo. */
+    #[ORM\Column(name: 'email_token_hash', length: 64, unique: true, nullable: true)]
+    #[ApiProperty(readable: false, writable: false)]
+    private ?string $emailTokenHash = null;
+
+    #[ORM\ManyToOne(targetEntity: UniversityDomain::class)]
+    #[ORM\JoinColumn(name: 'email_domain_id', nullable: true, onDelete: 'SET NULL')]
+    #[ApiProperty(readable: false, writable: false)]
+    private ?UniversityDomain $emailDomain = null;
 
     // SET NULL, no NO ACTION: a diferencia de Report (donde el contenido
     // denunciado siempre existe ya), aquí el profesor puede no haberse
@@ -274,5 +305,90 @@ class DataRequest
         $this->resolvedAt = $resolvedAt;
 
         return $this;
+    }
+
+    public function getSubject(): DataSubject
+    {
+        return $this->subject;
+    }
+
+    public function setSubject(DataSubject $subject): static
+    {
+        $this->subject = $subject;
+
+        return $this;
+    }
+
+    public function getAbout(): ?string
+    {
+        return $this->about;
+    }
+
+    public function setAbout(?string $about): static
+    {
+        $this->about = $about;
+
+        return $this;
+    }
+
+    public function getAccount(): ?User
+    {
+        return $this->account;
+    }
+
+    public function setAccount(?User $account): static
+    {
+        $this->account = $account;
+
+        return $this;
+    }
+
+    public function getEmailConfirmedAt(): ?\DateTimeImmutable
+    {
+        return $this->emailConfirmedAt;
+    }
+
+    public function confirmEmail(): static
+    {
+        $this->emailConfirmedAt ??= new \DateTimeImmutable();
+
+        return $this;
+    }
+
+    public function issueEmailToken(): string
+    {
+        $token = bin2hex(random_bytes(32));
+        $this->emailTokenHash = hash('sha256', $token);
+
+        return $token;
+    }
+
+    public function setEmailDomain(?UniversityDomain $emailDomain): static
+    {
+        $this->emailDomain = $emailDomain;
+
+        return $this;
+    }
+
+    /**
+     * Si el correo es de una universidad, de cuál, de qué colectivo y si coincide
+     * con la de la ficha. Una pista para acreditar la identidad, no una prueba.
+     *
+     * @return array{university: string, kind: string, matchesProfessor: bool}|null
+     */
+    #[ApiProperty(writable: false, security: "is_granted('ROLE_ADMIN')")]
+    public function getInstitutionalEmail(): ?array
+    {
+        $university = $this->emailDomain?->getUniversity();
+        if (null === $this->emailDomain || null === $university) {
+            return null;
+        }
+
+        $matches = false;
+        foreach ($this->professor?->getProfessorSubjects() ?? [] as $link) {
+            $matches = $matches || $link->getSubject()->getDegree()->getUniversity() === $university;
+        }
+
+        return ['university' => $university->getName(), 'kind' => $this->emailDomain->getKind()->value, 'matchesProfessor' => $matches];
     }
 }

@@ -33,6 +33,10 @@ final class ReviewOutput
     #[Groups(['review:read'])]
     public string $status = '';
 
+    /** Ver ProfessorSubject::getAvailability(). */
+    #[Groups(['review:read'])]
+    public string $availability = '';
+
     /** A día (Y-m-d). */
     #[Groups(['review:read'])]
     public string $updatedAt = '';

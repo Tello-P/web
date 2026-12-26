@@ -125,7 +125,7 @@ async function submit() {
 
     <aside :class="['mt-14 lg:sticky lg:top-8 lg:mt-0', { 'max-lg:hidden': !preview }]" :aria-labelledby="`${id}-preview`">
       <h2 :id="`${id}-preview`" class="text-lead font-bold">Así se verá</h2>
-      <p class="mt-1 text-note text-ink-soft">Sin tu nombre, tu correo ni la fecha.</p>
+      <p class="mt-1 text-note text-ink-soft">Sin tu nombre, tu correo ni la fecha. Pero si hay pocas reseñas, tu docente podría imaginar quién eres.</p>
       <ul v-if="preview" class="@container mt-4"><ReviewRow :review="preview" preview /></ul>
       <p v-else class="mt-4 rounded-panel border-[1.5px] border-dashed border-edge p-5 text-ink-soft">Elige las tres notas y el curso y aparecerá aquí.</p>
     </aside>

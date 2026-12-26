@@ -10,7 +10,7 @@ import DotPlot from '../../src/components/ratings/DotPlot.vue'
 import ProvenanceLine from '../../src/components/ratings/ProvenanceLine.vue'
 import ReplyNote from '../../src/components/ratings/ReplyNote.vue'
 import ReportedNotice from '../../src/components/ratings/ReportedNotice.vue'
-import ReviewProgress from '../../src/components/ratings/ReviewProgress.vue'
+import FewReviewsNotice from '../../src/components/ratings/FewReviewsNotice.vue'
 import ReportDialog from '../../src/components/review/ReportDialog.vue'
 import ReviewForm from '../../src/components/review/ReviewForm.vue'
 import ReviewList from '../../src/components/review/ReviewList.vue'
@@ -111,15 +111,13 @@ describe('datos', () => {
   })
   it.each([
     [{ yes: 8, no: 2 }, '8 de 10 dicen que explica bien'], [{ yes: 1, no: 6 }, '1 de 7 dice que explica bien'],
-    [{ yes: 2, no: 0 }, 'Explica bien: solo 2 respuestas, aún no se resume'], [{ yes: 0, no: 0 }, 'Explica bien: nadie ha contestado'],
+    [{ yes: 2, no: 0 }, '2 de 2 dicen que explica bien'], [{ yes: 0, no: 0 }, 'Explica bien: nadie ha contestado'],
   ])('respuestas %j', async (n, text) => {
     expect(squash((await at(AnswerSummary, { answer: { key: 'explainsWell', ...n } })).text())).toBe(text)
   })
-  it.each([[0, '0 de 5: faltan 5'], [3, '3 de 5: faltan 2'], [4, '4 de 5: falta 1'], [5, '5 de 5']])('camino a cinco con %i', async (count, text) => {
-    const w = await at(ReviewProgress, { count, mine: count > 0 })
-    expect(squash(w.text())).toBe(text)
-    expect(w.findAll('.dot-missing')).toHaveLength(5 - count)
-    expect(w.findAll('.dot-you')).toHaveLength(count ? 1 : 0)
+  it.each([[1, 'Solo hay 1 reseña'], [4, 'Solo hay 4 reseñas'], [5, '']])('aviso de pocas con %i', async (count, text) => {
+    expect(squash((await at(FewReviewsNotice, { count, min: 5 })).text())).toContain(text)
+    expect(squash((await at(FewReviewsNotice, { count: 5, min: 5 })).text())).toBe('')
   })
 })
 
@@ -127,7 +125,7 @@ describe('de dónde salen los números', () => {
   it('se explica y se cierra', async () => {
     const w = await at(CalculationDialog, { min: 5 })
     await click(w, '¿De dónde salen estos números?')
-    expect(page().find('[role=dialog]').text()).toContain('Hasta que una asignatura reúne 5 reseñas')
+    expect(page().find('[role=dialog]').text()).toContain('Con menos de 5 te avisamos')
     await page().find('[aria-label=Cerrar]').trigger('click')
     await flushPromises()
     expect(page().find('[role=dialog]').exists()).toBe(false)
@@ -266,12 +264,13 @@ describe('ficha', () => {
     expect(panel(w).text()).toContain('Grado en Matemáticas, primer curso')
     expect(w.text()).not.toContain(NOTICE)
   })
-  it('por debajo de cinco no hay nota ni respuestas, pero sí réplica', async () => {
+  it('sin reseñas no hay nota, pero sí réplica', async () => {
     const w = await mount(reportedSummary)
     await w.findAll('[role=tab]')[2].trigger('mousedown', { button: 0 })
     await flushPromises()
     const p = panel(w)
-    expect(p.text()).toContain('3 de 5: faltan 2')
+    expect(p.text()).toContain('Aún no hay reseñas')
+    expect(p.findAll('a')).toHaveLength(0)
     expect(p.find('figure').exists()).toBe(false)
     expect(p.text()).toContain('Respuesta de Elena Vidal Montoro')
     expect(w.emitted('update:tab')).toEqual([['/api/professor_subjects/ps3']])
@@ -309,7 +308,7 @@ describe('ficha', () => {
   it('sin respuestas ni etiquetas suficientes, esas secciones no salen', async () => {
     const s = summary.subjects[0]
     if (!s.published) throw new Error('mock')
-    const w = await mount({ minReviews: 5, subjects: [{ ...s, degree: { id: 'd', name: 'Física' }, subject: { id: 's', name: 'Óptica' }, questions: [], tags: [], attendance: { essential: 1, counts: 0, optional: 0 } }] })
+    const w = await mount({ minReviews: 5, subjects: [{ ...s, degree: { id: 'd', name: 'Física' }, subject: { id: 's', name: 'Óptica' }, questions: [], tags: [], attendance: { essential: 0, counts: 0, optional: 0 } }] })
     expect(w.findAll('h3').map((h) => h.text())).toEqual(['Valoración global', 'Dificultad', 'Carga de trabajo', 'Respuesta de Elena Vidal Montoro'])
     expect(panel(w).find('header p').text()).toBe('Física')
   })

@@ -45,15 +45,12 @@ describe('reseña nueva', () => {
     expect(link(page(), 'Volver a la ficha').attributes('href')).toBe('/professors/p1?asignatura=ps1')
   })
 
-  it.each([
-    [{ reviewCount: 4, missing: 1 }, 'Cuando llegue una reseña más'], [{ reviewCount: 2, missing: 3 }, 'Cuando lleguen 3 reseñas más'],
-  ])('por debajo de cinco %j', async (counts, text) => {
-    const few = { ...publishedSubject(), ...counts, published: false as const }
-    server.on('POST /api/reviews', reply(ownReview(), 201)).on('GET /api/professors/p1/summary', reply(summary({ subjects: [few] })))
+  it.each([[1, 'Eres la primera persona que reseña Cálculo.'], [3, 'sois 3 estudiantes en Cálculo']])('con pocas (%i) también cuenta ya', async (reviewCount, text) => {
+    server.on('POST /api/reviews', reply(ownReview(), 201)).on('GET /api/professors/p1/summary', reply(summary({ subjects: [publishedSubject({ reviewCount })] })))
     await create()
     await fillIn()
     await send()
-    expect(pageText()).toContain(text)
+    expect(pageText().replace(/\u00a0/g, ' ')).toContain(text)
   })
 
   it('sobre algo pendiente de aprobar no hay cifras todavía', async () => {

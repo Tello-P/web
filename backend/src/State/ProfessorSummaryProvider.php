@@ -17,9 +17,8 @@ use Doctrine\DBAL\Connection;
 use Symfony\Component\Uid\Uuid;
 
 /**
- * GET /professors/{id}/summary. Las cifras se cuentan en la base y el mínimo de
- * reseñas se aplica en la propia consulta (HAVING): las de una pareja que no
- * llega no se leen siquiera.
+ * GET /professors/{id}/summary. Las cifras se cuentan en la base en cada
+ * lectura, desde la primera reseña.
  *
  * @phpstan-import-type Scores from ProfessorSummary
  * @phpstan-import-type SubjectSummary from ProfessorSummary
@@ -71,7 +70,6 @@ final class ProfessorSummaryProvider implements ProviderInterface
 
         $professorId = (string) $professor->getId();
         $pairs = $this->professorSubjects->findWithCatalogue($professor);
-        $counts = $this->countsByPair($professorId);
         // Solo las parejas publicadas: la suma general no puede incluir otras.
         $public = array_flip(array_map(static fn (ProfessorSubject $pair): string => (string) $pair->getId(), $pairs));
         $figures = array_intersect_key($this->figuresByPair($professorId), $public);
@@ -90,7 +88,6 @@ final class ProfessorSummaryProvider implements ProviderInterface
             $summary->subjects[] = self::subject(
                 $pair,
                 isset($reportedSubjects[(string) $subject->getId()]) || isset($reportedDegrees[(string) $degree->getId()]),
-                $counts[$pairId] ?? 0,
                 $figures[$pairId] ?? null,
                 $tags[$pairId] ?? [],
             );
@@ -100,22 +97,7 @@ final class ProfessorSummaryProvider implements ProviderInterface
     }
 
     /**
-     * @return array<string, int> id de la pareja → reseñas que cuentan
-     */
-    private function countsByPair(string $professorId): array
-    {
-        return array_map(intval(...), $this->connection->fetchAllKeyValue(
-            'SELECT r.professor_subject_id, COUNT(*)
-               FROM review r
-               JOIN professor_subject ps ON ps.id = r.professor_subject_id
-              WHERE ps.professor_id = :professor AND '.ReviewAggregate::COUNTS_SQL.'
-           GROUP BY r.professor_subject_id',
-            ['professor' => $professorId],
-        ));
-    }
-
-    /**
-     * Cifras de las parejas que llegan al mínimo, y solo de esas.
+     * Cifras de las parejas que tienen alguna reseña que cuenta.
      *
      * @return array<string, array<string, int>> id de la pareja → columna → valor
      */
@@ -140,16 +122,15 @@ final class ProfessorSummaryProvider implements ProviderInterface
                FROM review r
                JOIN professor_subject ps ON ps.id = r.professor_subject_id
               WHERE ps.professor_id = :professor AND '.ReviewAggregate::COUNTS_SQL.'
-           GROUP BY r.professor_subject_id
-             HAVING COUNT(*) >= :min',
-            ['professor' => $professorId, 'min' => ProfessorSubject::MIN_PUBLIC_REVIEWS],
+           GROUP BY r.professor_subject_id',
+            ['professor' => $professorId],
         );
 
         return array_map(static fn (array $row): array => array_map(intval(...), $row), $rows);
     }
 
     /**
-     * @param list<string> $pairIds solo parejas que llegan al mínimo
+     * @param list<string> $pairIds
      *
      * @return array<string, list<array{id: string, name: string, count: int}>>
      */
@@ -224,12 +205,12 @@ final class ProfessorSummaryProvider implements ProviderInterface
     }
 
     /**
-     * @param array<string, int>|null                           $figures null si no llega al mínimo
+     * @param array<string, int>|null                           $figures null si no tiene reseñas
      * @param list<array{id: string, name: string, count: int}> $tags
      *
      * @return SubjectSummary
      */
-    private static function subject(ProfessorSubject $pair, bool $reported, int $reviewCount, ?array $figures, array $tags): array
+    private static function subject(ProfessorSubject $pair, bool $reported, ?array $figures, array $tags): array
     {
         $subject = $pair->getSubject();
         $degree = $subject->getDegree();
@@ -255,8 +236,7 @@ final class ProfessorSummaryProvider implements ProviderInterface
             'degree' => ['id' => (string) $degree->getId(), 'name' => $degree->getName()],
             'university' => ['id' => (string) $university->getId(), 'name' => $university->getName(), 'acronym' => $university->getAcronym()],
             'reported' => $reported,
-            'reviewCount' => $figures['total'] ?? $reviewCount,
-            'missing' => max(0, ProfessorSubject::MIN_PUBLIC_REVIEWS - $reviewCount),
+            'reviewCount' => $figures['total'] ?? 0,
             'published' => null !== $figures,
             'scores' => null !== $figures ? self::scores($figures) : null,
             'questions' => $questions,

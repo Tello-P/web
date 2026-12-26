@@ -1,14 +1,13 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { MIN_REVIEWS } from '../../utils/ratings'
 import BaseButton from '../ui/BaseButton.vue'
-import DotPlot from './DotPlot.vue'
-import ReviewProgress from './ReviewProgress.vue'
+import FewReviewsNotice from './FewReviewsNotice.vue'
 import ScoreFigure from './ScoreFigure.vue'
 
-/** Enseña la regla de las cinco reseñas jugando con ella. Notas inventadas, y se dice. */
+/** Enseña cuánto se mueve la media con pocas reseñas. Notas inventadas, y se dice. */
 const MADE_UP = [7, 8, 5, 8, 6, 9, 7, 8, 7, 4, 8, 9, 6, 7, 10, 8, 7, 3, 8, 6]
-const START = 3
-const MIN = 5
+const START = 1
 const count = ref(START)
 const score = computed(() => {
   const values = MADE_UP.slice(0, count.value)
@@ -23,12 +22,8 @@ const score = computed(() => {
   <div class="flex flex-col rounded-panel bg-petrol-wash p-5 sm:min-h-[27rem] sm:p-8">
     <p class="text-note text-ink-soft">Asignatura inventada, notas inventadas</p>
     <div class="mt-5 flex-1" aria-live="polite">
-      <template v-if="count < MIN">
-        <ReviewProgress :count="count" :min="MIN" />
-        <p class="mt-2 font-reading text-reading">Hay {{ count }} reseñas, pero nadie puede ver qué dicen.</p>
-        <DotPlot class="mt-10" :distribution="Array(10).fill(0)" low="Muy baja" high="Muy alta" />
-      </template>
-      <ScoreFigure v-else wide measure="global" :score="score" :count="count" />
+      <ScoreFigure wide measure="global" :score="score" :count="count" />
+      <FewReviewsNotice class="mt-5" :count="count" :min="MIN_REVIEWS" />
     </div>
     <div class="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2">
       <BaseButton :disabled="count === MADE_UP.length" @click="count++">Añadir una reseña</BaseButton>

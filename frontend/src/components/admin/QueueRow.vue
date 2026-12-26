@@ -1,9 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { moderate } from '../../api/admin'
 import type { QueueItem } from '../../types/admin'
 import { statusLabel, TYPE_LABELS } from '../../utils/admin'
-import AdminAction from './AdminAction.vue'
 import EditItem from './EditItem.vue'
 import ModerationActions from './ModerationActions.vue'
 import ReportEntry from './ReportEntry.vue'
@@ -13,12 +11,6 @@ const { item, reload } = defineProps<{ item: QueueItem; reload: () => Promise<vo
 
 const sheet = computed(() => (item.professor ? { name: 'admin-professor', params: { id: item.professor.id } } : null))
 const editable = computed(() => (['professor', 'degree', 'subject'] as const).find((t) => t === item.type))
-
-async function hideReview() {
-  await moderate('review', item.id, 'hide')
-  await reload()
-  return 'Reseña oculta: ya no cuenta en la nota y sus denuncias quedan aceptadas. Puedes restaurarla desde la página del docente.'
-}
 </script>
 
 <template>
@@ -48,8 +40,7 @@ async function hideReview() {
         <RouterLink class="link inline-flex min-h-11 items-center font-semibold" :to="{ ...sheet, hash: '#resenas' }">Ver sus reseñas</RouterLink>
       </template>
       <template v-else-if="item.type === 'review'">
-        <AdminAction v-if="item.status === 'published'" label="Ocultar la reseña" :about="item.summary" :run="hideReview" />
-        <p v-else class="text-note text-ink-soft">Ya está oculta. Se restaura desde la página del docente.</p>
+        <p v-if="item.status !== 'published'" class="text-note text-ink-soft">Ya está oculta. Se restaura desde la página del docente.</p>
       </template>
       <template v-else-if="item.type !== 'spike'">
         <ModerationActions :id="item.id" :type="item.type" :name="item.summary" :status="item.status" :reported="item.reported" :proposed="!!item.proposedBy" :reload="reload" />

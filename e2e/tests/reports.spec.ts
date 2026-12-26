@@ -113,8 +113,8 @@ test.describe('Sin cuenta', () => {
     await action(item, 'Dar la razón').click()
     await outcome(otherPage, 'La reseña está oculta y ya no cuenta')
     await page.reload()
-    await expect(page.getByText('4 de 5: falta 1')).toBeVisible()
-    expect(await make.reviewsOf(professor)).toEqual([])
+    await expect(page.getByText(/Solo hay 4\s+reseñas/)).toBeVisible()
+    expect(await make.reviewsOf(professor)).toHaveLength(4)
   })
 
   test('un contenido ilegal exige explicación y correo', async ({ page, make, seed }) => {

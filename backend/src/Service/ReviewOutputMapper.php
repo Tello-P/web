@@ -50,6 +50,7 @@ final class ReviewOutputMapper
             $o->id = (string) $review->getId();
             $o->professor = ['id' => (string) $professor->getId(), 'fullName' => $professor->getFullName()];
             $o->status = $review->getStatus()->value;
+            $o->availability = $review->getProfessorSubject()->getAvailability();
             $o->updatedAt = $review->getUpdatedAt()->format('Y-m-d');
             self::fill($o, $review, $tags);
 

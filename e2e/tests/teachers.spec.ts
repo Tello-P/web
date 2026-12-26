@@ -2,13 +2,13 @@ import { test, expect } from '../support/fixtures'
 import { ADMIN } from '../support/env'
 import type { Factory, Professor } from '../support/api'
 import { reviewBody } from '../support/api'
-import { waitForMail } from '../support/mailpit'
+import { waitForLink, waitForMail } from '../support/mailpit'
 import { action, confirm, during, field, open, openAs, outcome, pick, row } from '../support/ui'
 import { letters, uid } from '../support/unique'
-import type { Page } from '@playwright/test'
+import type { APIRequestContext, Page } from '@playwright/test'
 
 /** Solicitud desde la propia ficha, como la haría el docente. */
-async function ask(page: Page, professor: Professor, need: string, message = '') {
+async function ask(page: Page, request: APIRequestContext, professor: Professor, need: string, message = '') {
   const name = `Titular ${letters(10)}`
   const email = `docente-${uid()}@correo.test`
   await open(page, `/professors/${professor.id}`)
@@ -22,8 +22,10 @@ async function ask(page: Page, professor: Professor, need: string, message = '')
     page.getByRole('button', { name: 'Enviar solicitud' }).click(),
   )
   expect(res.status()).toBe(201)
-  await expect(page.getByRole('heading', { name: 'Hemos recibido tu solicitud' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Confirma tu correo' })).toBeVisible()
   await expect(page.getByRole('main')).toContainText(email)
+  await open(page, await waitForLink(request, email, 'confirmar-solicitud'))
+  await expect(page.getByRole('heading', { name: 'Solicitud confirmada' })).toBeVisible()
   return { name, email }
 }
 
@@ -60,8 +62,8 @@ test('responder: lo pide el docente, lo publica el admin y sale junto a la asign
   test.slow()
   const { professor, subject } = await make.course()
   const wanted = `Lo que quiero decir ${uid()}`
-  const { name, email } = await ask(page, professor, 'Responder', wanted)
-  await waitForMail(request, email, 'Hemos recibido tu petición de réplica')
+  const { name, email } = await ask(page, request, professor, 'Responder', wanted)
+  expect(await waitForMail(request, email, 'Confirma tu solicitud')).toContain('No publicaremos nada')
 
   const item = await verify(otherPage, name)
   await expect(item).toContainText(wanted)
@@ -79,7 +81,7 @@ test('responder: lo pide el docente, lo publica el admin y sale junto a la asign
   await confirm(otherPage, 'Publicar la respuesta')
   await outcome(otherPage, `Respuesta publicada en ${subject.name}.`)
 
-  // Se ve aunque la asignatura no llegue a cinco reseñas.
+  // Se ve aunque la asignatura no tenga reseñas.
   await open(page, `/professors/${professor.id}`)
   const reply = page.getByRole('region', { name: `Respuesta de ${professor.fullName}` })
   await expect(reply).toContainText('Identidad comprobada')
@@ -98,7 +100,7 @@ test('responder: lo pide el docente, lo publica el admin y sale junto a la asign
   await confirm(otherPage, 'Borrar la respuesta')
   await outcome(otherPage, 'Respuesta borrada')
   await page.reload()
-  await expect(page.getByText('0 de 5: faltan 5')).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Aún no hay reseñas' })).toBeVisible()
   await expect(reply).toHaveCount(0)
 })
 
@@ -113,14 +115,14 @@ test('oposición y supresión acaban en la misma página, igual que un docente o
   guard.allow(/404/)
   const [opposed, erased, hidden] = [await make.published(), await make.published(), await make.published()]
 
-  const first = await ask(page, opposed.professor, 'Oponerme a aparecer')
+  const first = await ask(page, request, opposed.professor, 'Oponerme a aparecer')
   const opposition = await verify(otherPage, first.name)
   await action(opposition, 'Retirar y resolver').click()
   await confirm(otherPage, 'Retirar y resolver')
   await outcome(otherPage, 'la ficha ya no es pública')
   await waitForMail(request, first.email, 'Hemos resuelto tu solicitud')
 
-  const second = await ask(page, erased.professor, 'Borrar mis datos')
+  const second = await ask(page, request, erased.professor, 'Borrar mis datos')
   const suppression = await verify(otherPage, second.name)
   await action(suppression, 'Suprimir y resolver').click()
   await confirm(otherPage, 'Suprimir y resolver')
@@ -203,15 +205,41 @@ test('la API no resuelve sin acreditar la identidad', async ({ make }) => {
   expect((await make.getProfessor(professor.id)).fullName).toBe(professor.fullName)
 })
 
-test('sin venir de una ficha, pide los datos para encontrarla', async ({ page }) => {
+test('sin venir de una ficha, hay que buscarla o decir de quién se trata', async ({ page, make }) => {
+  const { professor } = await make.course()
   await open(page, '/para-docentes')
   await pick(page, '¿Qué necesitas?', 'Borrar mis datos')
   await field(page, 'Correo').fill('sin-arroba')
-  await page.getByRole('button', { name: 'Enviar solicitud' }).click()
+  const submit = page.getByRole('button', { name: 'Enviar solicitud' })
+  await submit.click()
+  await expect(page.getByText('Busca tu nombre y elige tu ficha.')).toBeVisible()
   await expect(page.getByText('Escribe tu nombre y apellidos.')).toBeVisible()
   await expect(page.getByText('Escribe un correo en el que podamos contestarte.')).toBeVisible()
-  await expect(page.getByText('Dinos tu universidad y qué asignaturas das')).toBeVisible()
-  await expect(field(page, 'Nombre y apellidos')).toBeFocused()
+  await field(page, 'Busca tu ficha por tu nombre').fill(professor.fullName)
+  await page.getByRole('radio', { name: professor.fullName }).check()
+  await expect(page.getByText('Busca tu nombre y elige tu ficha.')).toHaveCount(0)
+  await page.getByRole('button', { name: 'No la encuentro' }).click()
+  await expect(page.getByText('Dinos tu universidad y qué asignaturas das.')).toBeVisible()
+})
+
+test('sin confirmar el correo, el admin no puede dar por buena la identidad', async ({ page, otherPage, make }) => {
+  const name = `Titular ${letters(10)}`
+  await open(page, '/tus-datos')
+  await field(page, '¿De qué nos conoces?').fill('Denuncié una ficha con este correo')
+  await pick(page, '¿Qué necesitas?', 'Saber qué datos hay')
+  await field(page, 'Nombre y apellidos').fill(name)
+  await field(page, 'Correo').fill(`${uid()}@correo.test`)
+  await page.getByRole('button', { name: 'Enviar solicitud' }).click()
+  await expect(page.getByRole('heading', { name: 'Confirma tu correo' })).toBeVisible()
+
+  await openAs(otherPage, ADMIN, '/admin/data-requests')
+  const item = row(otherPage, new RegExp(`, ${name}$`))
+  await expect(item).toContainText('Correo sin confirmar.')
+  await expect(item).toContainText('Denuncié una ficha con este correo')
+  await action(item, 'Pasar a revisión').click()
+  await expect(item).toContainText('Falta que abra el enlace')
+  await expect(action(item, 'Verificar identidad')).toHaveCount(0)
+  expect(await make.admin.list('/api/data_requests')).not.toHaveLength(0)
 })
 
 test('se puede soltar la ficha si no era esa', async ({ page, seed }) => {
@@ -224,6 +252,8 @@ test('la respuesta pública no revela si la ficha existe, y la trampa para bots 
   const professor = await make.professor((await make.student()).api)
   const post = (body: object) =>
     make.anonymous.json<Record<string, unknown>>('POST', '/api/data_requests', {
+      subject: 'professor',
+      about: 'Universidad de Pruebas',
       type: 'acceso',
       requesterName: 'Nadie',
       requesterEmail: `${uid()}@correo.test`,

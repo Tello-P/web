@@ -35,7 +35,7 @@ final class LoadDemoCommandTest extends PilotTestCase
         $this->em->clear();
         $summary = $this->api(200, 'GET', '/api/professors/'.$professors[0]->getId().'/summary');
         self::assertSame([40, 12, 3], array_column($summary['subjects'], 'reviewCount'));
-        self::assertSame(52, $summary['overall']['reviewCount']);
+        self::assertSame(55, $summary['overall']['reviewCount']);
 
         $check = new CommandTester($application->find('app:professors:recalculate-aggregates'));
         $check->execute([]);

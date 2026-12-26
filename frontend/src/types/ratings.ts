@@ -25,7 +25,6 @@ interface SubjectSummaryBase {
   degree: { id: string; name: string }
   university: { id: string; name: string; acronym: string }
   reviewCount: number
-  missing: number
   reply?: TeacherReply | null
   /** Hay una denuncia pendiente. No se sabe de quién, cuántas ni por qué. */
   reported?: boolean
@@ -38,6 +37,7 @@ export interface PublishedSubject extends SubjectSummaryBase {
   tags: TagCount[]
   academicYears: YearSpan
 }
+/** Todavía sin ninguna reseña. */
 export interface PendingSubject extends SubjectSummaryBase { published: false }
 export type SubjectSummary = PublishedSubject | PendingSubject
 

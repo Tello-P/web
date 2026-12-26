@@ -22,7 +22,8 @@ _Última revisión técnica: 22 de diciembre de 2026._
   aparecen en filtraciones públicas conocidas.
 - **Reseñas:** puntuaciones, respuestas de opción cerrada sobre la asignatura y etiquetas elegidas de
   un catálogo cerrado, más el curso académico. No contiene texto libre. Se publican sin autor y
-  sin fecha, y solo cuando el profesor reúne al menos 5 reseñas en esa asignatura. La vinculación con la
+  sin fecha, desde la primera; si hay pocas, el docente podría deducir quién las ha escrito, y se avisa antes
+  de publicar. La vinculación con la
   cuenta se conserva internamente, para que su autor pueda gestionarla y para moderar.
 - **«Útil»:** qué reseñas marca cada usuario. En público solo se ve el total.
 - **Réplica del profesor:** texto acordado con él y publicado por la administración, con su fecha y el
@@ -31,8 +32,8 @@ _Última revisión técnica: 22 de diciembre de 2026._
   explicación y un correo de contacto. Son privados: la explicación solo la lee la administración, y el
   correo se usa únicamente para el acuse y para comunicar la decisión. En público solo se indica que el
   contenido tiene una denuncia pendiente, nunca quién la puso, cuándo, cuántas hay ni por qué.
-- **Solicitudes de derechos y de réplica:** tipo, nombre y correo de quien las presenta y su mensaje,
-  también privado.
+- **Solicitudes de derechos y de réplica:** tipo, nombre y correo de quien las presenta, cómo encontrar sus
+  datos, si confirmó el correo y su mensaje, también privado. Con cuenta, se une a ella y no se copia el correo.
 - **Huella de docentes suprimidos:** un código irreversible (HMAC) del nombre y la universidad, que
   impide volver a publicar a quien pidió su supresión sin conservar su nombre.
 - **Direcciones IP:** se usan de forma transitoria como clave de los límites de frecuencia
@@ -63,10 +64,10 @@ _Última revisión técnica: 22 de diciembre de 2026._
 
 Acceso, rectificación, supresión, oposición, portabilidad y limitación.
 
-- **Usuarios registrados:** cambio de contraseña y supresión de la cuenta
-  desde la propia aplicación, sin intermediarios.
-- **Profesores reseñados y terceros:** formulario público de solicitud, con verificación previa de
-  identidad antes de resolver. Ver el [SLA de ejercicio de derechos](rights-exercise-sla.md).
+- **Usuarios registrados:** acceso y portabilidad (descarga con contraseña), cambio de contraseña y supresión
+  de la cuenta desde la propia aplicación, sin intermediarios.
+- **Profesores reseñados y terceros:** formulario público de solicitud, con confirmación del correo y
+  verificación de identidad antes de resolver. Ver el [SLA de ejercicio de derechos](rights-exercise-sla.md).
 
 ## 6. Destinatarios y transferencias
 [A completar: proveedores de hosting/email, ¿transferencias fuera del EEE?]

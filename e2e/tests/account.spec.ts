@@ -1,6 +1,8 @@
 import { test, expect } from '../support/fixtures'
-import { PASSWORD } from '../support/env'
-import { during, field, openAs } from '../support/ui'
+import { ADMIN, PASSWORD } from '../support/env'
+import { during, field, openAs, pick } from '../support/ui'
+import { uid } from '../support/unique'
+import { readFileSync } from 'node:fs'
 
 test('cambiar la contraseña exige la actual', async ({ page, make, guard }) => {
   guard.allow(/4(03|22).*\/password\/change/)
@@ -44,7 +46,7 @@ test('darse de baja retira las reseñas, cierra la sesión y es definitivo', asy
   expect(res.status()).toBe(204)
   await expect(page).toHaveURL('/')
 
-  expect((await make.summary(professor)).subjects[0]).toMatchObject({ reviewCount: 4, published: false })
+  expect((await make.summary(professor)).subjects[0]).toMatchObject({ reviewCount: 4, published: true })
   expect((await make.anonymous.raw('POST', '/login', { email: user.email, password: user.password })).status()).toBe(
     401,
   )
@@ -52,4 +54,40 @@ test('darse de baja retira las reseñas, cierra la sesión y es definitivo', asy
 
   // Con el mismo correo se empieza de cero.
   await make.anonymous.json('POST', '/register', { email: user.email, plainPassword: user.password })
+})
+
+test('descargar mis datos exige la contraseña, y otra petición no enseña el correo al admin', async ({
+  page,
+  otherPage,
+  make,
+  guard,
+}) => {
+  guard.allow(/403.*\/api\/me\/export/)
+  const { link, subject } = await make.course()
+  const user = await make.student()
+  await make.review(user, link)
+  await openAs(page, user, '/settings')
+  const download = page.getByRole('button', { name: 'Descargar mis datos' })
+  await field(page, 'Tu contraseña').fill('no-es-la-mia')
+  await download.click()
+  await expect(page.getByText('La contraseña no es correcta.')).toBeVisible()
+  await field(page, 'Tu contraseña').fill(user.password)
+  const [file] = await Promise.all([page.waitForEvent('download'), download.click()])
+  const data = JSON.parse(readFileSync(await file.path(), 'utf8')) as {
+    cuenta: { correo: string }
+    resenas: { subject: { name: string } }[]
+  }
+  expect(data.cuenta.correo).toBe(user.email)
+  expect(data.resenas.map((r) => r.subject.name)).toEqual([subject.name])
+
+  const text = `Petición ${uid()}`
+  await pick(page, '¿Qué necesitas?', 'Corregir un dato')
+  await field(page, 'Explícanoslo').fill(text)
+  await page.getByRole('button', { name: 'Enviar petición' }).click()
+  await expect(page.getByText('Recibida.')).toBeVisible()
+  await openAs(otherPage, ADMIN, '/admin/data-requests')
+  const item = otherPage.getByRole('main').locator('li[data-row]').filter({ hasText: text })
+  await expect(item.getByRole('link', { name: 'esta cuenta' })).toBeVisible()
+  await expect(item).toContainText('Identidad verificada')
+  await expect(item).not.toContainText('@')
 })

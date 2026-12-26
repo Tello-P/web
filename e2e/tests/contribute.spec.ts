@@ -82,7 +82,7 @@ test('grado, asignatura y docente nuevos: invisibles hasta que se aprueban, lueg
   await otherPage.context().clearCookies()
   await open(otherPage, `/professors/${id}`)
   await expect(otherPage.getByRole('heading', { level: 1, name: professor })).toBeVisible()
-  await expect(otherPage.getByText('1 de 5: faltan 4')).toBeVisible()
+  await expect(otherPage.getByText(/Solo hay 1\s+reseña/)).toBeVisible()
   await page.reload()
   await expect(pending.getByRole('listitem')).toHaveCount(0)
 })
@@ -175,6 +175,24 @@ test('valida antes de enviar', async ({ page, make }) => {
   await expect(page.getByText('Escribe el nombre de la asignatura.')).toBeVisible()
   await expect(page.getByText('Escribe solo nombre y apellidos')).toBeVisible()
   expect(await make.admin.list(`/api/subjects?degree=${degree.id}`)).toEqual([])
+})
+
+test('la universidad se puede cambiar, y sus grados y asignaturas salen en la lista', async ({ page, make }) => {
+  const elsewhere = await make.newCampus()
+  const degree = await make.degree(make.admin, elsewhere.university)
+  const subject = await make.subject(degree)
+  const own = await make.degree()
+  await openAs(page, await make.student(), '/contribute')
+  await expect(field(page, 'Grado').locator('option', { hasText: own.name })).toHaveCount(1)
+  await choose(field(page, 'Universidad'), elsewhere.university.name)
+  await choose(field(page, 'Grado'), degree.name)
+  await choose(field(page, 'Asignatura'), subject.name)
+  await field(page, 'Docente').fill('Nadie Conocido')
+  await pick(page, '¿Quién es?', /nueva/)
+  await send(page)
+  await done(page)
+  // En otra universidad se puede proponer, pero no reseñar.
+  await expect(page.getByRole('link', { name: 'Escribir la reseña' })).toHaveCount(0)
 })
 
 test('un visitante entra antes de proponer', async ({ page }) => {

@@ -10,7 +10,7 @@ const PUBLIC = [
   ['/', 'home'], ['/buscar', 'search'], ['/browse', 'browse'], ['/login', 'login'], ['/register', 'register'],
   ['/reset-password', 'reset-password'], ['/verify-email', 'verify-email'],
   ['/professors/p1', 'professor-detail'], ['/403', 'forbidden'], ['/no/existe', 'not-found'],
-  ['/para-docentes', 'teachers'], ['/como-calculamos', 'calculation'], ['/como-moderamos', 'moderation-policy'],
+  ['/para-docentes', 'teachers'], ['/tus-datos', 'your-data'], ['/confirmar-solicitud', 'confirm-request'], ['/como-calculamos', 'calculation'], ['/como-moderamos', 'moderation-policy'],
   ['/normas', 'rules'], ['/contacto', 'contact'], ['/privacidad', 'privacy'], ['/aviso-legal', 'legal-notice'],
 ]
 

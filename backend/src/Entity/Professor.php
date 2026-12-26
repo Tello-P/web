@@ -25,8 +25,7 @@ use Doctrine\ORM\Mapping as ORM;
 use Symfony\Component\Uid\Uuid;
 use Symfony\Component\Validator\Constraints as Assert;
 
-// Las cifras se guardan en ProfessorSubject, no aquí: solo son públicas a
-// partir de MIN_PUBLIC_REVIEWS reseñas de esa pareja. Ver getRating().
+// Las cifras se guardan en ProfessorSubject, no aquí. Ver getRating().
 //
 // Sprint 4: I4.1 añade el Assert\Regex anti-inyección + normalización NFC de
 // fullName (ver setFullName), I4.4 añade el endpoint de moderación
@@ -173,10 +172,8 @@ class Professor
     }
 
     /**
-     * Nota pública: suma solo las parejas docente-asignatura que ya enseñan sus
-     * cifras. Con todas, bastaría restar las publicadas para deducir una reseña
-     * suelta de otra asignatura. null si no hay ninguna o si el docente no es
-     * público.
+     * Nota pública: suma las parejas docente-asignatura publicadas. null si no hay
+     * ninguna reseña o si el docente no es público.
      *
      * @return array{average: float, reviewCount: int}|null
      */
@@ -190,7 +187,7 @@ class Professor
         $sum = 0;
         $count = 0;
         foreach ($this->professorSubjects as $professorSubject) {
-            if ($professorSubject->isPublic() && $professorSubject->hasPublicFigures()) {
+            if ($professorSubject->isPublic()) {
                 $sum += $professorSubject->getSumScoreGlobal();
                 $count += $professorSubject->getReviewCount();
             }

@@ -26,13 +26,19 @@ export async function waitForMail(request: APIRequestContext, to: string, subjec
   return ((await res.json()) as { Text: string }).Text
 }
 
+const LINKS = {
+  'verify-email': 'Verifica tu cuenta',
+  'reset-password': 'Recupera tu contraseña',
+  'confirmar-solicitud': 'Confirma tu solicitud',
+}
+
 /** Espera el correo y devuelve la ruta (con token) del enlace que contiene. */
 export async function waitForLink(
   request: APIRequestContext,
   to: string,
-  kind: 'verify-email' | 'reset-password',
+  kind: keyof typeof LINKS,
 ): Promise<string> {
-  const text = await waitForMail(request, to, kind === 'verify-email' ? 'Verifica tu cuenta' : 'Recupera tu contraseña')
+  const text = await waitForMail(request, to, LINKS[kind])
   const link = text.match(new RegExp(`https?://\\S+/${kind}\\?token=\\S+`))?.[0]
   expect(link, 'enlace en el correo').toBeTruthy()
   const url = new URL(link!)

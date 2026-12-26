@@ -6,7 +6,7 @@ import CalculationDialog from '../../components/ratings/CalculationDialog.vue'
 import ProvenanceLine from '../../components/ratings/ProvenanceLine.vue'
 import ReplyNote from '../../components/ratings/ReplyNote.vue'
 import ReportedNotice from '../../components/ratings/ReportedNotice.vue'
-import ReviewProgress from '../../components/ratings/ReviewProgress.vue'
+import FewReviewsNotice from '../../components/ratings/FewReviewsNotice.vue'
 import ScoreFigure from '../../components/ratings/ScoreFigure.vue'
 import ReportDialog from '../../components/review/ReportDialog.vue'
 import ReviewRow from '../../components/review/ReviewRow.vue'
@@ -131,8 +131,8 @@ const many: ScoreSummary = { average: 6.9, distribution: [2, 4, 7, 13, 24, 38, 5
           <AnswerSummary :answer="{ key: 'allowsMaterialInExam', yes: 0, no: 0 }" />
         </ul>
       </SheetSection>
-      <SheetSection title="Camino a cinco">
-        <div class="grid gap-10 sm:grid-cols-2"><ReviewProgress :count="0" /><ReviewProgress :count="3" /><ReviewProgress :count="4" mine /><ReviewProgress :count="5" mine /></div>
+      <SheetSection title="Pocas reseñas">
+        <FewReviewsNotice :count="3" :min="5" />
       </SheetSection>
       <SheetSection title="Una reseña">
         <ul class="@container"><ReviewRow v-for="r in reviews.slice(0, 5)" :key="r.publicId" :review="r" /><ReviewRow :review="{ ...reviews[6], tags: [], attendance: null, explainsWell: null, accessible: null, gradesQuickly: null, hasRecordedClassesOrOnlineMaterial: null, hasPartialExams: null, examIsTest: null, allowsMaterialInExam: null, sharesSampleExams: null, examMatchesClass: null, likeCount: 0 }" show-subject /></ul>
