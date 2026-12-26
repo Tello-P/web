@@ -1,12 +1,34 @@
-
+# Solo desarrollo. `docker compose up` lo suma a compose.yaml por su cuenta; en
+# producción se nombran los ficheros y este no entra (ver README).
 services:
+  php:
+    # Con sh: en Windows el fichero puede perder el permiso de ejecución.
+    command: sh docker/php/dev.sh
+    depends_on:
+      mailer:
+        condition: service_started
+
+  frontend:
+    image: node:22-alpine
+    working_dir: /srv/frontend
+    command: sh -c "npm ci --no-audit --no-fund && npm run dev -- --host"
+    ports:
+      - "127.0.0.1:5173:5173"
+    volumes:
+      - ../frontend:/srv/frontend
+      # Aparte: los binarios de Linux no valen para el sistema anfitrión.
+      - frontend_modules:/srv/frontend/node_modules
+
 ###> symfony/mailer ###
   mailer:
     image: axllent/mailpit
     ports:
-      - "1025"
-      - "8025"
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
     environment:
       MP_SMTP_AUTH_ACCEPT_ANY: 1
       MP_SMTP_AUTH_ALLOW_INSECURE: 1
 ###< symfony/mailer ###
+
+volumes:
+  frontend_modules:

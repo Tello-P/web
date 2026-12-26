@@ -374,6 +374,45 @@ jobs:
           docker compose ps -a
           docker compose logs --no-color --tail 200
 
+  local:
+    name: Arranque en local
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+      # Lo mismo que dice el README, sin preparar nada antes.
+      - name: docker compose up
+        run: |
+          docker compose up -d
+          curl --silent --fail --retry 100 --retry-all-errors --retry-delay 5 http://localhost:8080/health
+          curl --silent --fail --retry 60 --retry-all-errors --retry-delay 3 -o /dev/null http://localhost:5173/
+          curl --silent --fail -o /dev/null http://localhost:8025/
+      - name: Datos de prueba, sesión y correo
+        run: |
+          cuenta='{"email":"estudiante@udp.test","password":"estudiante1234"}' # gitleaks:allow (fixtures)
+          token=$(curl --silent --fail -H 'Content-Type: application/json' -d "$cuenta" http://localhost:8080/login | jq -er .token)
+          curl --silent --fail -H "Authorization: Bearer $token" http://localhost:8080/api/me | jq -e '.university.acronym == "UDP"'
+          id=$(curl --silent --fail -G --data-urlencode 'q=Lucía Ferrer' http://localhost:8080/api/professors/search | jq -er '.member[0].id')
+          curl --silent --fail "http://localhost:8080/api/professors/$id/summary" \
+            | jq -e '[.subjects[].reviewCount] | sort == [3, 12, 40]'
+          curl --silent --fail -H 'Content-Type: application/json' \
+            -d "{\"email\":\"nueva@udp.test\",\"plainPassword\":\"$(openssl rand -hex 16)\"}" http://localhost:8080/register
+          curl --silent --fail --retry 10 --retry-all-errors http://localhost:8025/api/v1/messages | jq -e '.total >= 1'
+      - name: Volver a arrancar no repite ni borra nada
+        run: |
+          docker compose restart php
+          curl --silent --fail --retry 60 --retry-all-errors --retry-delay 3 http://localhost:8080/health
+          docker compose logs php | grep -c 'Cargando datos de prueba' | grep -qx 1
+          [ "$(stat -c %U vendor .env.local | sort -u)" = "$(id -un)" ]
+      - name: Registros
+        if: failure()
+        run: |
+          docker compose ps -a
+          docker compose logs --no-color --tail 200
+
   dependencias:
     name: Dependencias vulnerables
     runs-on: ubuntu-latest
@@ -413,7 +452,7 @@ jobs:
       - name: Workflows
         run: docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:latest -color
       - name: Scripts de shell
-        run: shellcheck --severity=warning start.sh backend/bin/backup.sh
+        run: shellcheck --severity=warning backend/bin/backup.sh backend/docker/php/dev.sh
 
   codeql:
     name: CodeQL
@@ -434,7 +473,7 @@ jobs:
   resultado:
     name: Resultado
     if: always()
-    needs: [backend-calidad, backend-tests, frontend, e2e, produccion, dependencias, secretos-y-scripts, codeql]
+    needs: [backend-calidad, backend-tests, frontend, e2e, produccion, local, dependencias, secretos-y-scripts, codeql]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

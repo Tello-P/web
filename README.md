@@ -3,50 +3,32 @@
 Reseñas de profesores universitarios por estudiantes verificados. API en Symfony 7 con API Platform,
 frontend en Vue 3 + Vite, PostgreSQL.
 
-## Puesta en marcha
+## Probar la web en tu ordenador
 
-### 1. Secretos locales
-
-El repositorio no contiene secretos: `backend/.env` deja `APP_SECRET` y `JWT_PASSPHRASE` vacíos a
-propósito. Cada entorno genera los suyos en `backend/.env.local`, que está ignorado por git:
+Hace falta [Docker Desktop](https://www.docker.com/products/docker-desktop/) (o Docker con Compose en Linux)
+y nada más.
 
 ```bash
 cd backend
-cat > .env.local <<EOF
-APP_SECRET=$(openssl rand -hex 32)
-JWT_PASSPHRASE=$(openssl rand -hex 32)
-EOF
-chmod 600 .env.local
+docker compose up
 ```
 
-### 2. Claves JWT
+La primera vez tarda unos minutos: descarga, crea los secretos locales, prepara la base de datos y carga
+datos inventados. Cuando salga «DocentRate lista», abre http://localhost:5173.
 
-Se firman con un par de claves propio de cada entorno, cifrado con la passphrase anterior:
+| Qué | Dónde |
+|---|---|
+| Web | http://localhost:5173 |
+| Correos que envía la web (no salen de tu ordenador) | http://localhost:8025 |
+| Administración | `admin@udp.test` / `admin1234` |
+| Estudiante | `estudiante@udp.test` / `estudiante1234` |
 
-```bash
-php bin/console lexik:jwt:generate-keypair
-```
+- **Registrarte:** con cualquier correo `@udp.test`; el enlace llega a la bandeja de arriba.
+- **Parar:** `Ctrl+C`. Los datos se conservan.
+- **Empezar de cero:** `docker compose down -v` y otra vez `docker compose up`.
 
-### 3. Base de datos y datos de prueba
-
-```bash
-docker compose up -d database
-php bin/console doctrine:migrations:migrate
-php bin/console doctrine:fixtures:load    # solo dev/test; aborta en cualquier otro entorno
-```
-
-Las fixtures crean `admin@udp.test` / `admin1234` (administrador) y `estudiante@udp.test` /
-`estudiante1234`. Son deliberadamente triviales y solo existen en desarrollo.
-
-### 4. Arrancar
-
-```bash
-./start.sh          # API en :8080 y frontend en :5173
-```
-
-Los correos de verificación y recuperación se envían al Mailpit del compose
-(`docker compose up -d mailer`, bandeja en http://localhost:8025). Con `MAILER_DSN=null://null`
-nadie puede activar su cuenta, porque el alta exige abrir el enlace del correo.
+Los secretos se crean en `backend/.env.local`, ignorado por git. Las cuentas y los datos de prueba solo
+existen en desarrollo.
 
 ## Comprobaciones
 

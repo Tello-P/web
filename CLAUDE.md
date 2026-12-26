@@ -45,7 +45,8 @@ cd e2e && npx playwright test --project=chromium   # con API, web y Mailpit en m
 
 - **E2E:** migrar y cargar fixtures con `APP_ENV=dev`; servir con `APP_ENV=e2e` (sin límites de frecuencia). Pasos exactos en el job `e2e` de la CI. Tras cambiar PHP: `APP_ENV=e2e php bin/console cache:clear`.
 - `php -S` necesita `-d variables_order=EGPCS` para ver las variables de entorno.
-- `./start.sh` arranca ambos en el host. `backend/.env` apunta a los hosts Docker `database` y `mailer`: fuera de Docker, definir `DATABASE_URL` y `MAILER_DSN` en `.env.local`.
+- **Toda la web en local:** `cd backend && docker compose up` (`compose.override.yaml` + `docker/php/dev.sh`). Carga datos inventados con `app:demo:load`.
+- Con PHP en el host, `backend/.env` no vale: apunta a los hosts Docker `database` y `mailer`. Definir `DATABASE_URL` y `MAILER_DSN` en el entorno.
 - Tests: `APP_ENV=test` añade el sufijo `_test` al nombre de la BD.
 - Usuarios de fixtures (solo dev/test): `admin@udp.test` / `admin1234`, `estudiante@udp.test` / `estudiante1234`.
 

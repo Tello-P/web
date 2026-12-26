@@ -1,0 +1,4 @@
+# Los ejecutan contenedores Linux: con finales de Windows fallan.
+*.sh text eol=lf
+backend/bin/* text eol=lf
+backend/docker/** text eol=lf
